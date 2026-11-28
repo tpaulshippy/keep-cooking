@@ -94,18 +94,44 @@ const FOOTNOTE_LINE_RE = /^\*/;
 const PASTED_STEP_VERB_RE = /^(add|mix|heat|bake|stir|cook|serve|top|pour|chop|diced|minced)/i;
 
 /** Header/meta lines (PREP/COOK/YIELD...) are never ingredients or steps.
- * Case-sensitive: ordinary sentences ("Make the batter", "Serve warm with
- * syrup") must not match. Mirrors api/src/clip.ts. */
+ * PREP/COOK/TOTAL match case-insensitively ("Prep: 5 min" is a header);
+ * MAKES/SERVES/SERVINGS/YIELD require a following digit so ordinary
+ * sentences ("Make the batter", "Serve warm with syrup") never match.
+ * Mirrors api/src/clip.ts. */
 function isMetaLine(line: string): boolean {
-  if (/^\s*(PREP|COOK|TOTAL(\s+TIME)?)\s*:/.test(line)) return true;
-  if (/\bPREP\s*:/.test(line) && /\bCOOK\s*:/.test(line)) return true;
-  if (/^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b/.test(line)) return true;
+  if (/^\s*(PREP|COOK|TOTAL(\s+TIME)?)\s*:/i.test(line)) return true;
+  if (/\bPREP\s*:/i.test(line) && /\bCOOK\s*:/i.test(line)) return true;
+  if (/^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b(?=\s*\d)/i.test(line)) return true;
   if (/^\s*[■●▪◾⬛]\s*/.test(line) && /\b(NINE|MAKES?|SERVES?|SERVINGS?|YIELD|PANCAKES?|-INCH)\b/.test(line)) return true;
   return false;
 }
 
 function minutesAfter(label: string, line: string): number | null {
-  const m = line.match(new RegExp(`${label}\\s*:?\\s*(\\d+)`, 'i'));
+  const lm = line.match(new RegExp(`${label}\\s*:?`, 'i'));
+  if (!lm || lm.index == null) return null;
+  // Scope to this label's segment: cut before the next header label so a
+  // combined "PREP: 5 min COOK: 10 min" line yields 5 and 10, not 15 and 15.
+  // Mirrors api/src/clip.ts.
+  const after = line.slice(lm.index + lm[0].length);
+  const cut = after.search(/\b(PREP|COOK|TOTAL(\s+TIME)?|MAKES?|SERVES?|SERVINGS?|YIELD)\b/i);
+  const seg = cut >= 0 ? after.slice(0, cut) : after;
+  let hours = 0;
+  let mins = 0;
+  let sawUnit = false;
+  for (const m of seg.matchAll(/(\d+)\s*(hours?|hrs?)\b/gi)) {
+    sawUnit = true;
+    hours += Number(m[1]) * 60;
+  }
+  for (const m of seg.matchAll(/(\d+)\s*(minutes?|mins?)\b/gi)) {
+    sawUnit = true;
+    mins += Number(m[1]);
+  }
+  if (sawUnit) {
+    const total = hours + mins;
+    if (!Number.isFinite(total) || total < 0 || total > 10080) return null;
+    return total;
+  }
+  const m = after.match(/^\s*(\d+)/);
   if (!m) return null;
   const n = Number(m[1]);
   if (!Number.isFinite(n) || n < 0 || n > 10080) return null;
@@ -180,7 +206,7 @@ function dehyphenateLines(lines: string[]): string[] {
       const nxt = lines[i + 1]!.trimStart().replace(/^([-•]\s+|\d+[.)]\s+)/, '');
       if (!/^[a-z]/.test(nxt)) break;
       const frag = cur.slice(0, -1).match(/([A-Za-z]+)$/)?.[1] ?? '';
-      const keepHyphen = /^(all|self|whole|well|semi|non|pre|re)$/i.test(frag);
+      const keepHyphen = /^(all|self|whole|well|semi|non|gluten|sugar|dairy|low|high|fat)$/i.test(frag);
       cur = keepHyphen ? cur + nxt : cur.slice(0, -1) + nxt;
       i++;
     }

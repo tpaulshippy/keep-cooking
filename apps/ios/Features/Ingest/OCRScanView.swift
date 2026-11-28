@@ -172,26 +172,71 @@ public enum OCRSplitter {
     }
 
     /// Generic header: PREP:/COOK:/YIELD: anywhere, or a leading
-    /// MAKES/SERVES/SERVINGS/YIELD header ("Makes 4 servings", "Serves 4"),
-    /// plus the legacy NINE+PANCAKES OCR header.
+    /// MAKES/SERVES/SERVINGS/YIELD header with a following digit
+    /// ("Makes 4 servings", "Serves 4" — but "Make the batter" and
+    /// "Serve warm with syrup." stay steps), plus the legacy
+    /// NINE+PANCAKES OCR header in header shape only (the line also
+    /// carries "■" or PREP/COOK/YIELD/INCH — "Divide into nine
+    /// pancakes" stays a step).
     static func isYieldHeader(_ line: String) -> Bool {
         let u = line.uppercased()
         if u.contains("PREP:") || u.contains("COOK:") || u.contains("YIELD:") { return true }
-        if line.range(of: #"^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b"#,
+        if line.range(of: #"^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b(?=\s*\d)"#,
                       options: [.regularExpression, .caseInsensitive]) != nil { return true }
         return u.contains("NINE") && u.contains("PANCAKES")
+            && (u.contains("■") || u.contains("PREP") || u.contains("COOK")
+                || u.contains("YIELD") || u.contains("INCH"))
     }
 
-    /// "PREP: 10 MIN" → 10. Clamped to 0...10080 like the API lane.
+    /// "PREP: 10 MIN" → 10; "COOK: 1 HR 15 MIN" → 75 (all hour
+    /// components ×60 plus all minute components within this label's
+    /// segment, up to the next PREP/COOK/YIELD/TOTAL header). No unit →
+    /// bare-number fallback after the label. Out of 0...10080 → nil —
+    /// the API lane rejects, never clamps.
     static func minutesAfter(_ label: String, _ line: String) -> Int? {
-        guard let rx = try? NSRegularExpression(pattern: label + #"\s*:?\s*(\d+)"#,
-                                                options: .caseInsensitive),
-              let m = rx.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+        guard let lr = line.range(of: label, options: .caseInsensitive) else { return nil }
+        let after = String(line[lr.upperBound...])
+        let seg: String
+        if let nr = after.range(of: #"\b(PREP|COOK|YIELD|TOTAL)\b"#,
+                               options: [.regularExpression, .caseInsensitive]) {
+            seg = String(after[..<nr.lowerBound])
+        } else {
+            seg = after
+        }
+        var total = 0
+        var sawUnit = false
+        if let rx = try? NSRegularExpression(pattern: #"(\d+)\s*(hours?|hrs?)\b"#,
+                                            options: .caseInsensitive) {
+            for m in rx.matches(in: seg, range: NSRange(seg.startIndex..., in: seg)) {
+                if m.numberOfRanges > 1, let r = Range(m.range(at: 1), in: seg),
+                   let n = Int(seg[r]) {
+                    total += n * 60
+                    sawUnit = true
+                }
+            }
+        }
+        if let rx = try? NSRegularExpression(pattern: #"(\d+)\s*(minutes?|mins?)\b"#,
+                                            options: .caseInsensitive) {
+            for m in rx.matches(in: seg, range: NSRange(seg.startIndex..., in: seg)) {
+                if m.numberOfRanges > 1, let r = Range(m.range(at: 1), in: seg),
+                   let n = Int(seg[r]) {
+                    total += n
+                    sawUnit = true
+                }
+            }
+        }
+        if sawUnit {
+            guard total >= 0, total <= 10080 else { return nil }
+            return total
+        }
+        guard let rx = try? NSRegularExpression(pattern: #"(\d+)"#),
+              let m = rx.firstMatch(in: seg, range: NSRange(seg.startIndex..., in: seg)),
               m.numberOfRanges > 1,
-              let r = Range(m.range(at: 1), in: line),
-              let n = Int(line[r])
+              let r = Range(m.range(at: 1), in: seg),
+              let n = Int(seg[r])
         else { return nil }
-        return min(max(n, 0), 10080)
+        guard n >= 0, n <= 10080 else { return nil }
+        return n
     }
 
     /// Soft-wrapped OCR fragment: starts lowercase, or the previous step has
@@ -236,7 +281,8 @@ public enum OCRSplitter {
 
     /// True when the fragment before a trailing "-" is a known compound
     /// prefix whose hyphen must survive the join ("all-", "self-", "well-",
-    /// "whole-", "semi-", "non-", "pre-", "re-").
+    /// "whole-", "semi-", "non-", "gluten-", "sugar-", "dairy-", "low-",
+    /// "high-", "fat-").
     static func compoundHyphenJoin(_ line: String) -> Bool {
         let stem = line.hasSuffix("-") ? String(line.dropLast()) : line
         var run = ""
@@ -245,7 +291,8 @@ public enum OCRSplitter {
             run.append(ch)
         }
         switch String(run.reversed()).lowercased() {
-        case "all", "self", "whole", "well", "semi", "non", "pre", "re": return true
+        case "all", "self", "whole", "well", "semi", "non",
+             "gluten", "sugar", "dairy", "low", "high", "fat": return true
         default: return false
         }
     }

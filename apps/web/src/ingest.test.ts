@@ -175,6 +175,46 @@ powder and salt.`;
     const s = parsePastedText('Soup\n2 cups broth\nwarm with addi-\ntional milk\nServe hot.');
     expect(s.steps?.map((x) => x.text).join(' ')).toContain('additional');
   });
+  it('meta lines: case-insensitive PREP/COOK, digit-gated MAKES/SERVES', () => {
+    // "Makes 4 servings" -> meta (skipped, never ingredient/step).
+    const makes = parsePastedText('T\n2 cups flour\nMakes 4 servings\nBake.');
+    expect(makes.ingredients?.map((i) => i.name)).toEqual(['flour']);
+    expect(makes.steps?.map((s) => s.text)).toEqual(['Bake.']);
+    // "Serves 4" -> meta.
+    const serves = parsePastedText('T\n2 cups flour\nServes 4\nBake.');
+    expect(serves.ingredients?.map((i) => i.name)).toEqual(['flour']);
+    expect(serves.steps?.map((s) => s.text)).toEqual(['Bake.']);
+    // "Make the batter" -> NOT meta (survives as a step).
+    const make = parsePastedText('T\n2 cups flour\nMake the batter\nBake.');
+    expect(make.steps?.map((s) => s.text)).toContain('Make the batter');
+    // "Serve warm with syrup" -> NOT meta.
+    const serve = parsePastedText('T\n2 cups flour\nServe warm with syrup\nBake.');
+    expect(serve.steps?.map((s) => s.text)).toContain('Serve warm with syrup');
+    // "Prep: 5 min" -> meta (case-insensitive header, minutes extracted).
+    const prep = parsePastedText('T\n2 cups flour\nPrep: 5 min\nBake.');
+    expect(prep.prepMinutes).toBe(5);
+    expect(prep.steps?.map((s) => s.text)).toEqual(['Bake.']);
+    // "PREP: 5 min COOK: 10 min" -> meta.
+    const both = parsePastedText('T\n2 cups flour\nPREP: 5 min COOK: 10 min\nBake.');
+    expect(both.prepMinutes).toBe(5);
+    expect(both.cookMinutes).toBe(10);
+    expect(both.steps?.map((s) => s.text)).toEqual(['Bake.']);
+  });
+  it('parses hour+minute durations and bare numbers', () => {
+    const hr = parsePastedText('T\nCOOK: 1 HR 15 MIN\n2 cups flour\nBake.');
+    expect(hr.cookMinutes).toBe(75);
+    const min = parsePastedText('T\nPREP: 10 MIN\n2 cups flour\nBake.');
+    expect(min.prepMinutes).toBe(10);
+    const bare = parsePastedText('T\nPREP: 5\n2 cups flour\nBake.');
+    expect(bare.prepMinutes).toBe(5);
+  });
+  it('dehyphenate keep-list: gluten keeps hyphen, pre rejoins', () => {
+    const g = parsePastedText('Bread\ngluten-\nfree flour\n2 cups water\nMix and bake.');
+    expect(g.ingredients?.[0]?.name).toBe('gluten-free flour');
+    const p = parsePastedText('Soup\n2 cups broth\nwarm with pre-\npare ahead\nServe hot.');
+    expect(p.steps?.map((x) => x.text).join(' ')).toContain('prepare');
+    expect(p.steps?.map((x) => x.text).join(' ')).not.toContain('pre-pare');
+  });
 });
 
 describe('preview round-trip', () => {

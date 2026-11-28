@@ -198,6 +198,8 @@ private fun ClipTab(
                                         stepLines = stepLines.split("\n").map { it.trim() }.filter { it.isNotEmpty() },
                                         source = rep.recipe.source ?: "clip",
                                         sourceUrl = rep.recipe.sourceUrl ?: urlText,
+                                        prepMinutes = rep.recipe.prepMinutes,
+                                        cookMinutes = rep.recipe.cookMinutes,
                                     ),
                                 )
                             }
@@ -308,6 +310,8 @@ private fun CaptionsTab(
                                         stepLines = stepLines.split("\n").map { it.trim() }.filter { it.isNotEmpty() },
                                         source = "caption:${platform.raw.lowercase()}",
                                         sourceUrl = linkText,
+                                        prepMinutes = rep.recipe.prepMinutes,
+                                        cookMinutes = rep.recipe.cookMinutes,
                                     ),
                                 )
                             }
@@ -403,6 +407,9 @@ private fun PasteTab(
                                         ings.joinToString("\n") { it.display ?: it.name }
                                     }
                                     stepLines = (rep.recipe.steps ?: emptyList()).joinToString("\n") { it.text }
+                                    // Server wins when present, local parse is the fallback.
+                                    prepMinutes = rep.recipe.prepMinutes ?: prepMinutes
+                                    cookMinutes = rep.recipe.cookMinutes ?: cookMinutes
                                 } catch (e: Exception) {
                                     reportStale = report != null
                                     val code = (e as? ClipClientError.HttpStatus)?.status
@@ -433,6 +440,15 @@ private fun PasteTab(
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = ingredientLines, onValueChange = { ingredientLines = it }, label = { Text("Ingredients") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 OutlinedTextField(value = stepLines, onValueChange = { stepLines = it }, label = { Text("Steps") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                if (prepMinutes != null || cookMinutes != null) {
+                    Text(
+                        listOfNotNull(
+                            prepMinutes?.let { "Prep $it min" },
+                            cookMinutes?.let { "Cook $it min" },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
         Card(Modifier.fillMaxWidth()) {
@@ -551,6 +567,15 @@ private fun ScanTab(onSaveRecipe: suspend (IngestDraft) -> String) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = ingredientLines, onValueChange = { ingredientLines = it }, label = { Text("Ingredients") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 OutlinedTextField(value = stepLines, onValueChange = { stepLines = it }, label = { Text("Steps") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                if (prepMinutes != null || cookMinutes != null) {
+                    Text(
+                        listOfNotNull(
+                            prepMinutes?.let { "Prep $it min" },
+                            cookMinutes?.let { "Cook $it min" },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
         Card(Modifier.fillMaxWidth()) {

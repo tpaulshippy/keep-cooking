@@ -158,7 +158,7 @@ final class IngredientParserTests: XCTestCase {
     }
 
     func testTemperatureAndDurationNotIngredients() {
-        for line in ["375 F", "375F oven", "375 degrees", "375°F", "15 minutes until golden."] {
+        for line in ["375 F", "375F oven", "375 degrees", "375 °F", "15 minutes until golden."] {
             XCTAssertNil(IngredientParser.parse(line).quantity, line)
         }
         // Short unitless noun phrases still count.
@@ -227,6 +227,52 @@ final class IngredientParserTests: XCTestCase {
         ])
         XCTAssertEqual(draft.ingredientLines, ["1 cup rice"])
         XCTAssertEqual(draft.stepLines, ["Stir well and serve."])
+    }
+
+    func testYieldHeaderRefinements() {
+        // Leading MAKES/SERVES headers need a following digit to skip.
+        XCTAssertTrue(OCRSplitter.isYieldHeader("Makes 4 servings"))
+        XCTAssertTrue(OCRSplitter.isYieldHeader("Serves 4"))
+        // Bare verbs are steps, not headers — kept.
+        XCTAssertFalse(OCRSplitter.isYieldHeader("Make the batter"))
+        XCTAssertFalse(OCRSplitter.isYieldHeader("Serve warm with syrup."))
+        // NINE+PANCAKES only counts in header shape (■/PREP/COOK/YIELD/INCH).
+        XCTAssertTrue(OCRSplitter.isYieldHeader("PREP: 5 min COOK: 10 min ■ NINE 4-INCH PANCAKES"))
+        XCTAssertFalse(OCRSplitter.isYieldHeader("Divide into nine pancakes"))
+        // Kept lines still land in steps, skipped lines never do.
+        let draft = OCRSplitter.split([
+            "Pancakes",
+            "PREP: 5 min COOK: 10 min ■ NINE 4-INCH PANCAKES",
+            "Serves 4",
+            "Make the batter.",
+            "Serve warm with syrup.",
+            "Divide into nine pancakes.",
+        ])
+        XCTAssertEqual(draft.stepLines, ["Make the batter.", "Serve warm with syrup.", "Divide into nine pancakes."])
+        XCTAssertEqual(draft.prepMinutes, 5)
+        XCTAssertEqual(draft.cookMinutes, 10)
+    }
+
+    func testMinutesAfterHoursAndMinutes() {
+        XCTAssertEqual(OCRSplitter.minutesAfter("COOK", "COOK: 1 HR 15 MIN"), 75)
+        XCTAssertEqual(OCRSplitter.minutesAfter("PREP", "PREP: 1 hour 30 minutes"), 90)
+        XCTAssertEqual(OCRSplitter.minutesAfter("PREP", "PREP: 10"), 10)
+        XCTAssertNil(OCRSplitter.minutesAfter("PREP", "PREP: 20000 MIN"))
+        XCTAssertNil(OCRSplitter.minutesAfter("PREP", "PREP: 20000"))
+        // Combined header stays scoped per label.
+        XCTAssertEqual(OCRSplitter.minutesAfter("PREP", "PREP: 10 MIN COOK: 15 MIN"), 10)
+        XCTAssertEqual(OCRSplitter.minutesAfter("COOK", "PREP: 10 MIN COOK: 15 MIN"), 15)
+    }
+
+    func testCompoundHyphenJoinPantryPrefixes() {
+        XCTAssertEqual(
+            OCRSplitter.joinHyphenBreaks(["gluten-", "free flour"]),
+            ["gluten-free flour"]
+        )
+        XCTAssertEqual(
+            OCRSplitter.joinHyphenBreaks(["pre-", "pare the pan"]),
+            ["prepare the pan"]
+        )
     }
 
     func testOcrDraftTimesAndFootnote() {

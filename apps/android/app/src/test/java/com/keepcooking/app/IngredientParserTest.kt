@@ -190,6 +190,54 @@ class IngredientParserTest {
         assertEquals(listOf("Stir well and serve."), draft.stepLines)
     }
 
+    @Test fun `yield header refinements`() {
+        // Leading MAKES/SERVES headers need a following digit to skip.
+        assertTrue(OcrSplitter.isYieldHeader("Makes 4 servings"))
+        assertTrue(OcrSplitter.isYieldHeader("Serves 4"))
+        // Bare verbs are steps, not headers — kept.
+        assertFalse(OcrSplitter.isYieldHeader("Make the batter"))
+        assertFalse(OcrSplitter.isYieldHeader("Serve warm with syrup."))
+        // NINE+PANCAKES only counts in header shape (■/PREP/COOK/YIELD/INCH).
+        assertTrue(OcrSplitter.isYieldHeader("PREP: 5 min COOK: 10 min ■ NINE 4-INCH PANCAKES"))
+        assertFalse(OcrSplitter.isYieldHeader("Divide into nine pancakes"))
+        // Kept lines still land in steps, skipped lines never do.
+        val draft = OcrSplitter.split(
+            listOf(
+                "Pancakes",
+                "PREP: 5 min COOK: 10 min ■ NINE 4-INCH PANCAKES",
+                "Serves 4",
+                "Make the batter.",
+                "Serve warm with syrup.",
+                "Divide into nine pancakes.",
+            ),
+        )
+        assertEquals(listOf("Make the batter.", "Serve warm with syrup.", "Divide into nine pancakes."), draft.stepLines)
+        assertEquals(5, draft.prepMinutes)
+        assertEquals(10, draft.cookMinutes)
+    }
+
+    @Test fun `minutes after hours and minutes`() {
+        assertEquals(75, OcrSplitter.minutesAfter("COOK", "COOK: 1 HR 15 MIN"))
+        assertEquals(90, OcrSplitter.minutesAfter("PREP", "PREP: 1 hour 30 minutes"))
+        assertEquals(10, OcrSplitter.minutesAfter("PREP", "PREP: 10"))
+        assertNull(OcrSplitter.minutesAfter("PREP", "PREP: 20000 MIN"))
+        assertNull(OcrSplitter.minutesAfter("PREP", "PREP: 20000"))
+        // Combined header stays scoped per label.
+        assertEquals(10, OcrSplitter.minutesAfter("PREP", "PREP: 10 MIN COOK: 15 MIN"))
+        assertEquals(15, OcrSplitter.minutesAfter("COOK", "PREP: 10 MIN COOK: 15 MIN"))
+    }
+
+    @Test fun `compound hyphen join pantry prefixes`() {
+        assertEquals(
+            listOf("gluten-free flour"),
+            OcrSplitter.joinHyphenBreaks(listOf("gluten-", "free flour")),
+        )
+        assertEquals(
+            listOf("prepare the pan"),
+            OcrSplitter.joinHyphenBreaks(listOf("pre-", "pare the pan")),
+        )
+    }
+
     @Test fun `ocr draft times and footnote`() {
         val pancake = OcrSplitter.split(pancakeOcrLines)
         assertEquals(10, pancake.prepMinutes)

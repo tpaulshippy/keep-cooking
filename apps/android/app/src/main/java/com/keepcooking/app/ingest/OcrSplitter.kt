@@ -19,7 +19,7 @@ data class OcrDraft(
 object OcrSplitter {
     private val numberedStepRegex = Regex("""^\d+[.)](\s+|$)""")
     private val footnoteRegex = Regex("""^\*+\s*""")
-    private val metaHeaderRegex = Regex("""^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b""", RegexOption.IGNORE_CASE)
+    private val metaHeaderRegex = Regex("""^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b(?=\s*\d)""", RegexOption.IGNORE_CASE)
 
     /**
      * First non-empty line = title. PREP/COOK/YIELD (or MAKES/SERVES) headers
@@ -102,19 +102,44 @@ object OcrSplitter {
     }
 
     /** Generic header: PREP:/COOK:/YIELD: anywhere, or a leading
-     * MAKES/SERVES/SERVINGS/YIELD header ("Makes 4 servings", "Serves 4"),
-     * plus the legacy NINE+PANCAKES OCR header. */
+     * MAKES/SERVES/SERVINGS/YIELD header with a following digit
+     * ("Makes 4 servings", "Serves 4" — but "Make the batter" and
+     * "Serve warm with syrup." stay steps), plus the legacy
+     * NINE+PANCAKES OCR header in header shape only (the line also
+     * carries "■" or PREP/COOK/YIELD/INCH — "Divide into nine
+     * pancakes" stays a step). */
     fun isYieldHeader(line: String): Boolean {
         val u = line.uppercase()
         if (u.contains("PREP:") || u.contains("COOK:") || u.contains("YIELD:")) return true
         if (metaHeaderRegex.containsMatchIn(line)) return true
-        return u.contains("NINE") && u.contains("PANCAKES")
+        return u.contains("NINE") && u.contains("PANCAKES") &&
+            (u.contains("■") || u.contains("PREP") || u.contains("COOK") ||
+                u.contains("YIELD") || u.contains("INCH"))
     }
 
-    /** "PREP: 10 MIN" → 10. Clamped to 0...10080 like the API lane. */
+    /** "PREP: 10 MIN" → 10; "COOK: 1 HR 15 MIN" → 75 (all hour
+     * components ×60 plus all minute components within this label's
+     * segment, up to the next PREP/COOK/YIELD/TOTAL header). No unit →
+     * bare-number fallback after the label. Out of 0...10080 → null —
+     * the API lane rejects, never clamps. */
     fun minutesAfter(label: String, line: String): Int? {
-        val m = Regex(label + """\s*:?\s*(\d+)""", RegexOption.IGNORE_CASE).find(line) ?: return null
-        return m.groupValues[1].toIntOrNull()?.coerceIn(0, 10080)
+        val labelMatch = Regex(label, RegexOption.IGNORE_CASE).find(line) ?: return null
+        val after = line.substring(labelMatch.range.last + 1)
+        val next = Regex("""\b(PREP|COOK|YIELD|TOTAL)\b""", RegexOption.IGNORE_CASE).find(after)
+        val seg = if (next != null) after.substring(0, next.range.first) else after
+        var total = 0
+        var sawUnit = false
+        for (m in Regex("""(\d+)\s*(hours?|hrs?)\b""", RegexOption.IGNORE_CASE).findAll(seg)) {
+            total += (m.groupValues[1].toIntOrNull() ?: continue) * 60
+            sawUnit = true
+        }
+        for (m in Regex("""(\d+)\s*(minutes?|mins?)\b""", RegexOption.IGNORE_CASE).findAll(seg)) {
+            total += m.groupValues[1].toIntOrNull() ?: continue
+            sawUnit = true
+        }
+        if (sawUnit) return if (total < 0 || total > 10080) null else total
+        val n = Regex("""(\d+)""").find(seg)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        return if (n < 0 || n > 10080) null else n
     }
 
     /** Soft-wrapped OCR fragment: starts lowercase, or the previous step has
@@ -162,10 +187,12 @@ object OcrSplitter {
 
     /** True when the fragment before a trailing "-" is a known compound
      * prefix whose hyphen must survive the join ("all-", "self-", "well-",
-     * "whole-", "semi-", "non-", "pre-", "re-"). */
+     * "whole-", "semi-", "non-", "gluten-", "sugar-", "dairy-", "low-",
+     * "high-", "fat-"). */
     fun compoundHyphenJoin(line: String): Boolean {
         val stem = if (line.endsWith("-")) line.dropLast(1) else line
         val run = stem.takeLastWhile { it.isLetter() }.lowercase()
-        return run in setOf("all", "self", "whole", "well", "semi", "non", "pre", "re")
+        return run in setOf("all", "self", "whole", "well", "semi", "non",
+            "gluten", "sugar", "dairy", "low", "high", "fat")
     }
 }

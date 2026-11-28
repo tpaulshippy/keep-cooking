@@ -287,4 +287,44 @@ describe('pancake cookbook photo OCR', () => {
     const s = parseCaption('Soup\n2 cups broth\nwarm with addi-\ntional milk\nServe hot.');
     expect(s.recipe.steps.map((x) => x.text).join(' ')).toContain('additional');
   });
+  it('meta lines: case-insensitive PREP/COOK, digit-gated MAKES/SERVES', () => {
+    // "Makes 4 servings" -> meta (skipped, never ingredient/step).
+    const makes = parseCaption('T\n2 cups flour\nMakes 4 servings\nBake.');
+    expect(makes.recipe.ingredients.map((i) => i.name)).toEqual(['flour']);
+    expect(makes.recipe.steps.map((s) => s.text)).toEqual(['Bake.']);
+    // "Serves 4" -> meta.
+    const serves = parseCaption('T\n2 cups flour\nServes 4\nBake.');
+    expect(serves.recipe.ingredients.map((i) => i.name)).toEqual(['flour']);
+    expect(serves.recipe.steps.map((s) => s.text)).toEqual(['Bake.']);
+    // "Make the batter" -> NOT meta (survives as a step).
+    const make = parseCaption('T\n2 cups flour\nMake the batter\nBake.');
+    expect(make.recipe.steps.map((s) => s.text)).toContain('Make the batter');
+    // "Serve warm with syrup" -> NOT meta.
+    const serve = parseCaption('T\n2 cups flour\nServe warm with syrup\nBake.');
+    expect(serve.recipe.steps.map((s) => s.text)).toContain('Serve warm with syrup');
+    // "Prep: 5 min" -> meta (case-insensitive header, minutes extracted).
+    const prep = parseCaption('T\n2 cups flour\nPrep: 5 min\nBake.');
+    expect(prep.recipe.prepMinutes).toBe(5);
+    expect(prep.recipe.steps.map((s) => s.text)).toEqual(['Bake.']);
+    // "PREP: 5 min COOK: 10 min" -> meta.
+    const both = parseCaption('T\n2 cups flour\nPREP: 5 min COOK: 10 min\nBake.');
+    expect(both.recipe.prepMinutes).toBe(5);
+    expect(both.recipe.cookMinutes).toBe(10);
+    expect(both.recipe.steps.map((s) => s.text)).toEqual(['Bake.']);
+  });
+  it('parses hour+minute durations and bare numbers', () => {
+    const hr = parseCaption('T\nCOOK: 1 HR 15 MIN\n2 cups flour\nBake.');
+    expect(hr.recipe.cookMinutes).toBe(75);
+    const min = parseCaption('T\nPREP: 10 MIN\n2 cups flour\nBake.');
+    expect(min.recipe.prepMinutes).toBe(10);
+    const bare = parseCaption('T\nPREP: 5\n2 cups flour\nBake.');
+    expect(bare.recipe.prepMinutes).toBe(5);
+  });
+  it('dehyphenate keep-list: gluten keeps hyphen, pre rejoins', () => {
+    const g = parseCaption('Bread\ngluten-\nfree flour\n2 cups water\nMix and bake.');
+    expect(g.recipe.ingredients[0]?.name).toBe('gluten-free flour');
+    const p = parseCaption('Soup\n2 cups broth\nwarm with pre-\npare ahead\nServe hot.');
+    expect(p.recipe.steps.map((x) => x.text).join(' ')).toContain('prepare');
+    expect(p.recipe.steps.map((x) => x.text).join(' ')).not.toContain('pre-pare');
+  });
 });
