@@ -16,7 +16,15 @@ public enum ShareStore {
     /// App Group suite: group.com.smidgen.share.
     public static let pendingClipsKey = "smidgen.pendingClips"
     private static let maxPending = 20
-    private static let maxPendingClips = 10
+    // Staged-clip cap: 50 bounds App Group memory while making loss
+    // unlikely. Overflow drops the OLDEST entry (reviewed edits are
+    // unrecoverable once dropped) — 50 keeps that path rare.
+    private static let maxPendingClips = 50
+    /// App Group mirror of the host's `smidgen.apiBaseURL` override
+    /// (UserDefaults.standard). The extension cannot read the host's
+    /// standard defaults; the host copies it here on launch/foreground
+    /// via `syncApiBaseURLFromHost()`.
+    public static let apiBaseURLKey = "smidgen.apiBaseURL"
 
     static var defaults: UserDefaults? {
         UserDefaults(suiteName: suiteName)
@@ -69,10 +77,14 @@ public enum ShareStore {
     /// Stage a REVIEWED ClipReport JSON string (extension side).
     /// Trims, ignores empty, dedupes, caps at maxPendingClips (oldest
     /// dropped). No-op when the App Group is missing.
-    public static func stageClip(json: String) {
+    /// - Returns: true when the entry was appended; false when the trimmed
+    ///   input is empty, the entry was already queued, or the App Group
+    ///   is missing.
+    @discardableResult
+    public static func stageClip(json: String) -> Bool {
         let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        guard let d = defaults else { return }
+        guard !trimmed.isEmpty else { return false }
+        guard let d = defaults else { return false }
         var arr = d.stringArray(forKey: pendingClipsKey) ?? []
         if !arr.contains(trimmed) {
             arr.append(trimmed)
@@ -81,7 +93,9 @@ public enum ShareStore {
             // Explicit synchronize: extensions may be suspended before
             // the system flushes defaults; host reads on next foreground.
             d.synchronize()
+            return true
         }
+        return false
     }
 
     /// Read + clear staged clips (host-app side). Returns [] when the
@@ -96,5 +110,34 @@ public enum ShareStore {
 
     public static func pendingClips() -> [String] {
         defaults?.stringArray(forKey: pendingClipsKey) ?? []
+    }
+
+    // MARK: - API base URL mirror (host → extension)
+
+    /// Extension-side read of the host's `smidgen.apiBaseURL` override,
+    /// mirrored into the App Group by `syncApiBaseURLFromHost()`.
+    /// Returns nil when no override is mirrored (caller falls through to
+    /// Info.plist SMIDGEN_API_BASE_URL, then the prod default).
+    public static func sharedApiBaseURL() -> String? {
+        guard let d = defaults else { return nil }
+        let raw = d.string(forKey: apiBaseURLKey) ?? ""
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Host-side copy of `UserDefaults.standard["smidgen.apiBaseURL"]`
+    /// into the App Group suite so the extension can read it. Removes the
+    /// suite key when the host override is empty (extension falls back to
+    /// its Info.plist value). No-op when the App Group is missing.
+    public static func syncApiBaseURLFromHost() {
+        guard let d = defaults else { return }
+        let raw = UserDefaults.standard.string(forKey: apiBaseURLKey) ?? ""
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            d.removeObject(forKey: apiBaseURLKey)
+        } else {
+            d.set(trimmed, forKey: apiBaseURLKey)
+        }
+        d.synchronize()
     }
 }

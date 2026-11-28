@@ -83,6 +83,7 @@
 		FE66BF33B40CF78C64EE32DC /* ClipModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFEB426C01662481C2053D24 /* ClipModels.swift */; };
 		4BA4C06B4C301C5032641F8C /* DeviceAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA46C500C5EE469847B5DFA /* DeviceAuth.swift */; };
 		BDAD86049920B986C8DABB53 /* ShareStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C98BED44DCA47F717AD78C /* ShareStore.swift */; };
+		C9D8E7F60718293A4B5C6D7E /* IngredientParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F6210C0ADC1C8C59178469B /* IngredientParser.swift */; };
 		BFA236C7FF1C7EE09E3C534A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 081C173788EB54C1887C759B /* PrivacyInfo.xcprivacy */; };
 		C52B861C0EB3CC7E9EFDA0E4 /* recipe-01.json in Resources */ = {isa = PBXBuildFile; fileRef = C5B29FCFDD174F2D17C2DB1A /* recipe-01.json */; };
 		C737EAD11B56D34CF2D22EEC /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BFCDD47F7C8B01DA19454C4 /* WidgetSnapshot.swift */; };
@@ -691,6 +692,7 @@
 				FF688F327F40895AD5BA06EE /* ShareReviewFormView.swift in Sources */,
 				FE66BF33B40CF78C64EE32DC /* ClipModels.swift in Sources */,
 				4BA4C06B4C301C5032641F8C /* DeviceAuth.swift in Sources */,
+				C9D8E7F60718293A4B5C6D7E /* IngredientParser.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

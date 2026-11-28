@@ -244,7 +244,7 @@ public final class ShareViewController: UIViewController {
             iconView.tintColor = .systemGreen
             iconWrap.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.15)
             statusLabel.text = "Saved ✓"
-            hintLabel.text = "Saved — find it in Recipes"
+            hintLabel.text = "Opens in Keep Cooking"
             spinner.stopAnimating()
             // In-sheet save: Done only (host auto-saved; nothing to open).
             cancelButton.isHidden = true
@@ -373,12 +373,14 @@ public final class ShareViewController: UIViewController {
                                   textTypeIDs: [String],
                                   attributedFallback: String?) {
         guard let provider = firstProvider(in: providers, claiming: textTypeIDs) else {
-            // Last resort: attributed text or a plain-text description of the payload.
+            // Last resort: attributed text carries the URL (deliverResolved
+            // handles non-URL text via the legacy banner path). The old
+            // middle branch re-checking the same attributed string as text
+            // was unreachable: firstURLString returns non-nil for any
+            // non-empty string, so reaching its else means the string is
+            // nil/empty and the text check could never succeed.
             if let s = firstURLString(from: attributedFallback) {
                 deliverResolved(s)
-            } else if let text = coercedString(attributedFallback)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      !text.isEmpty {
-                deliverLegacyText(text)
             } else {
                 finish(message: "Nothing to share", success: false)
             }
@@ -532,8 +534,12 @@ public final class ShareViewController: UIViewController {
             edited.recipe.servings = reviewForm.editedServings
         }
         if reviewForm.ingredientsChanged {
-            edited.recipe.ingredients = reviewForm.ingredientLines.map {
-                ClipIngredientInput(name: $0, display: $0)
+            let joined = reviewForm.ingredientLines.joined(separator: "\n")
+            edited.recipe.ingredients = IngredientParser.parseLines(joined).map {
+                ClipIngredientInput(name: $0.name.isEmpty ? $0.display : $0.name,
+                                    quantity: $0.quantity,
+                                    unit: $0.unit.isEmpty ? nil : $0.unit,
+                                    display: $0.display)
             }
         }
         if reviewForm.stepsChanged {
@@ -552,7 +558,13 @@ public final class ShareViewController: UIViewController {
             setState(.failure("Couldn't save that recipe. Try again."))
             return
         }
-        ShareStore.stageClip(json: json)
+        let staged = ShareStore.stageClip(json: json)
+        guard staged else {
+            didSettle = true
+            loadingClip = false
+            setState(.failure("Couldn't save that recipe. Try again."))
+            return
+        }
         clipReport = edited
         didSettle = true
         loadingClip = false

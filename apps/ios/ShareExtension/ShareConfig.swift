@@ -24,7 +24,14 @@ public enum ShareConfig {
 
     /// Extension Bundle's SMIDGEN_API_BASE_URL (Info.plist) → prod default.
     /// Matches KeepCookingApp.SyncConfig semantics for the app target.
+    /// Precedence: App Group mirror of the host override
+    /// (`ShareStore.sharedApiBaseURL()`, synced by the host on
+    /// launch/foreground) → Info.plist SMIDGEN_API_BASE_URL → prod default.
     public static var baseURL: URL {
+        if let mirrored = ShareStore.sharedApiBaseURL(),
+           let url = URL(string: mirrored) {
+            return url
+        }
         if let s = Bundle.main.object(forInfoDictionaryKey: "SMIDGEN_API_BASE_URL") as? String,
            !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let url = URL(string: s.trimmingCharacters(in: .whitespacesAndNewlines)) {

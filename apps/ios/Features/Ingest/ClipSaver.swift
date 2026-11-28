@@ -33,16 +33,17 @@ public enum ClipSaver {
             throw ClipSaverError.undecodable
         }
         let deviceId = DeviceAuth.currentDeviceId()
+        let household = E2EKeyStore.loadMetadata()?.householdId ?? "hh-demo"
         let title = cleanTitle(report.recipe.title)
         let recipe = Recipe(
-            householdId: "hh-demo",
+            householdId: household,
             title: title.isEmpty ? report.recipe.title : title,
             recipeDescription: report.recipe.description ?? "",
             servings: report.recipe.servings ?? 4,
             prepMinutes: report.recipe.prepMinutes,
             cookMinutes: report.recipe.cookMinutes,
             source: report.recipe.source ?? "clip",
-            sourceUrl: report.recipe.sourceUrl ?? "",
+            sourceUrl: report.recipe.sourceUrl ?? report.sourceUrl ?? "",
             categories: report.recipe.categories ?? [],
             deviceId: deviceId
         )

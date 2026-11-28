@@ -95,36 +95,53 @@ struct AdaptiveShell: View {
         .task {
             // Airplane-mode demo: seeds load once, then sync when online.
             await SyncCoordinator.shared.seedIfNeeded(context: context)
+            // Mirror the host API override into the App Group so the Share
+            // extension reads the same base URL (see ShareConfig.baseURL).
+            ShareStore.syncApiBaseURLFromHost()
             // In-sheet clipping autosave: the extension stages REVIEWED
             // ClipReport JSON (ShareStore.stageClip); drain + save each.
-            // Skip + continue on undecodable entries. The URL queue path
+            // Undecodable entries skip + continue; transient SwiftData
+            // failures requeue so the recipe is not lost. The URL queue path
             // (ClipView prefill / deep link) is untouched.
             drainStagedClips()
         }
         .onAppear {
             // Launch/foreground alongside the URL drain in ClipView:
             // staged clips auto-save here so the sheet lane needs no UI.
+            ShareStore.syncApiBaseURLFromHost()
             drainStagedClips()
         }
         .onChange(of: scenePhase, initial: false) { _, newPhase in
-            if newPhase == .active { drainStagedClips() }
+            if newPhase == .active {
+                ShareStore.syncApiBaseURLFromHost()
+                drainStagedClips()
+            }
         }
     }
 
     /// Host drain for staged in-sheet clips. Each entry is a reviewed
-    /// ClipReport JSON string; failures skip + continue (never crash the
-    /// launch/foreground path).
+    /// ClipReport JSON string. Drain-then-requeue: undecodable entries skip
+    /// + continue (never crash the launch/foreground path), while transient
+    /// SwiftData failures are staged back so the recipe is not lost.
     private func drainStagedClips() {
-        let staged = ShareStore.drainClips()
-        guard !staged.isEmpty else { return }
-        for json in staged {
+        let clips = ShareStore.drainClips()
+        guard !clips.isEmpty else { return }
+        for json in clips {
             do {
                 if let title = try ClipSaver.save(reportJSON: json, context: context) {
                     print("Saved staged clip “\(title)”")
                 }
+            } catch ClipSaverError.undecodable {
+                // Bad JSON: drop it and move on to the next entry.
+                print("Skipping undecodable staged clip")
+                continue
             } catch {
-                // Skip + continue: one bad entry must not block the rest.
-                print("Skipping undecodable staged clip: \(error)")
+                // Transient save failure (ClipSaver already rolled back its
+                // inserts): requeue so the next launch/foreground retries.
+                print("Requeueing staged clip after save failure: \(error)")
+                if !ShareStore.stageClip(json: json) {
+                    print("Dropping staged clip: requeue failed")
+                }
                 continue
             }
         }

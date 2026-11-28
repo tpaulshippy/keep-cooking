@@ -123,8 +123,20 @@ final class ShareReviewFormView: UIView {
     var editedServings: Double? {
         guard servingsTouched else { return initialServings }
         let raw = (servingsField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if let d = Double(raw), d > 0 { return d }
-        return servingsStepper.value
+        if let d = Self.parseServings(raw) { return min(max(d, 1), 24) }
+        return min(max(servingsStepper.value, 1), 24)
+    }
+
+    /// Locale-aware servings parse: NumberFormatter (current locale) first
+    /// so comma decimals work, Double init as fallback.
+    private static func parseServings(_ raw: String) -> Double? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        if let n = formatter.number(from: trimmed)?.doubleValue, n > 0 { return n }
+        if let d = Double(trimmed), d > 0 { return d }
+        return nil
     }
 
     /// One ingredient per non-blank line.
@@ -173,8 +185,9 @@ final class ShareReviewFormView: UIView {
 
         saveButton.setTitle("✓ Save", for: .normal)
         saveButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .headline)
-        saveButton.backgroundColor = accent
-        saveButton.setTitleColor(.white, for: .normal)
+        saveButton.backgroundColor = accent.withAlphaComponent(0.16)
+        saveButton.setTitleColor(accent, for: .normal)
+        saveButton.tintColor = accent
         saveButton.layer.cornerRadius = 10
         saveButton.layer.masksToBounds = true
         saveButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
@@ -207,6 +220,7 @@ final class ShareReviewFormView: UIView {
         titleField.textColor = .label
         titleField.adjustsFontForContentSizeCategory = true
         titleField.autocapitalizationType = .sentences
+        titleField.accessibilityLabel = "Title"
         titleField.accessibilityIdentifier = "ShareTitleField"
         titleField.addTarget(self, action: #selector(fieldChanged), for: .editingChanged)
 
@@ -217,6 +231,7 @@ final class ShareReviewFormView: UIView {
         servingsStepper.minimumValue = 1
         servingsStepper.maximumValue = 24
         servingsStepper.stepValue = 1
+        servingsStepper.accessibilityLabel = "Servings"
         servingsStepper.accessibilityIdentifier = "ShareServingsStepper"
         servingsStepper.addTarget(self, action: #selector(stepperChanged), for: .valueChanged)
         servingsField.borderStyle = .roundedRect
@@ -225,6 +240,7 @@ final class ShareReviewFormView: UIView {
         servingsField.adjustsFontForContentSizeCategory = true
         servingsField.keyboardType = .decimalPad
         servingsField.textAlignment = .center
+        servingsField.accessibilityLabel = "Servings"
         servingsField.accessibilityIdentifier = "ShareServingsField"
         servingsField.addTarget(self, action: #selector(fieldChanged), for: .editingChanged)
         servingsField.addTarget(self, action: #selector(servingsFieldCommitted), for: .editingDidEnd)
@@ -237,9 +253,11 @@ final class ShareReviewFormView: UIView {
 
         styleCaption(ingredientsCaption, text: "Ingredients")
         styleTextView(ingredientsView, identifier: "ShareIngredientsView", height: 120)
+        ingredientsView.accessibilityLabel = "Ingredients"
 
         styleCaption(stepsCaption, text: "Steps")
         styleTextView(stepsView, identifier: "ShareStepsView", height: 140)
+        stepsView.accessibilityLabel = "Steps"
 
         styleCaption(sourceCaption, text: "Source")
         sourceLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
@@ -283,6 +301,7 @@ final class ShareReviewFormView: UIView {
     private func styleTextView(_ tv: UITextView, identifier: String, height: CGFloat) {
         tv.font = UIFont.preferredFont(forTextStyle: .body)
         tv.textColor = .label // explicit primary text
+        tv.adjustsFontForContentSizeCategory = true
         tv.backgroundColor = .secondarySystemBackground
         tv.layer.cornerRadius = 10
         tv.layer.masksToBounds = true
@@ -328,10 +347,11 @@ final class ShareReviewFormView: UIView {
 
     @objc private func servingsFieldCommitted() {
         let raw = (servingsField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if let d = Double(raw), d >= 1, d <= 24 {
+        if let d = Self.parseServings(raw) {
+            let clamped = min(max(d, 1), 24)
             servingsTouched = true
-            servingsStepper.value = d
-            servingsField.text = Self.servingsText(d)
+            servingsStepper.value = clamped
+            servingsField.text = Self.servingsText(clamped)
         } else {
             servingsField.text = Self.servingsText(servingsStepper.value)
         }
