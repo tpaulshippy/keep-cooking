@@ -1,11 +1,22 @@
 // Keep Cooking — Lane 3 Capture
 // apps/ios/ShareExtension/ShareViewController.swift
 //
-// Share Sheet: imports URL from Safari / IG / TikTok → host app via App Group.
-// Extension target links ShareStore; host app drains on foreground.
+// Share Sheet: imports URL from Safari / IG / TikTok → clips IN THE SHEET
+// (Paprika-style: loading → review/edit → saving → Saved ✓ + Done).
+// The host-app banner flow stays as fallback: when the live clip call fails,
+// the URL is enqueued via ShareStore and a Done-only card points at the app
+// banner (share extensions cannot foreground the app —
+// NSExtensionContext.open is unsupported from share-services).
+//
+// Extension target links ShareStore + ShareReviewFormView + the two shared
+// files the fixer adds here (Features/Ingest/ClipModels.swift for
+// ClipRequest/ClipReport/ClipClient, Sync/DeviceAuth.swift for enrollment +
+// signing). The host app auto-saves staged ClipReport JSON on foreground.
 //
 // Xcode setup (manual, one time):
-//  1. Add "Share Extension" target named KeepCookingShare, link this file + ShareStore.swift.
+//  1. Add "Share Extension" target named KeepCookingShare, link this file +
+//     ShareStore.swift + ShareReviewFormView.swift + ClipModels.swift +
+//     DeviceAuth.swift.
 //  2. Enable App Groups capability on BOTH targets: group.com.smidgen.share.
 //  3. NSExtensionActivationRule: NSExtensionActivationSupportsWebURLWithMaxCount = 1
 //     (+ NSExtensionActivationSupportsText for caption shares).
@@ -23,14 +34,23 @@ public final class ShareViewController: UIViewController {
     /// Warm cooking accent that reads on both light and dark backgrounds.
     private let accent: UIColor = .systemOrange
     private var didFinish = false
-    /// State lock: set when loading resolves to success/failure (or cancel).
+    /// State lock: set when loading resolves to review/success/failure (or cancel).
     /// Distinct from didFinish (request completed) so success/failure buttons
     /// can still call completeRequest after the status is shown.
     private var didSettle = false
-    /// Saved URL for the success-state "Open in Keep Cooking" deep link.
-    private var savedURLString: String?
 
-    // MARK: - UI
+    // MARK: - In-sheet clip state
+
+    /// In-flight clip Task (cancellable on X / timeout / deinit).
+    private var clipTask: Task<Void, Never>?
+    /// True while `ClipClient.clip` is in flight (network watchdog target).
+    private var loadingClip = false
+    /// The live report from `clip()` — edits apply onto this, then re-encode.
+    /// Never decoded from JSON: the contract keeps the in-memory report.
+    private var clipReport: ClipReport?
+    private var clipSourceURL: String?
+
+    // MARK: - UI (status card)
 
     private let card = UIView()
     private let iconWrap = UIView()
@@ -40,8 +60,11 @@ public final class ShareViewController: UIViewController {
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let hintLabel = UILabel()
     private let cancelButton = UIButton(type: .system)
-    private let openAppButton = UIButton(type: .system)
     private let doneButton = UIButton(type: .system)
+
+    // MARK: - UI (review form)
+
+    private var reviewForm: ShareReviewFormView!
 
     // MARK: - Lifecycle
 
@@ -49,7 +72,11 @@ public final class ShareViewController: UIViewController {
         super.viewDidLoad()
         buildUI()
         setState(.loading)
-        extractAndStore()
+        extractAndResolve()
+    }
+
+    deinit {
+        clipTask?.cancel()
     }
 
     // MARK: - Layout
@@ -100,7 +127,7 @@ public final class ShareViewController: UIViewController {
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontForContentSizeCategory = true
 
-        statusLabel.text = "Clipping to Keep Cooking…"
+        statusLabel.text = "Finding recipe…"
         statusLabel.font = UIFont.preferredFont(forTextStyle: .body)
         statusLabel.textColor = .label // explicit primary text
         statusLabel.textAlignment = .center
@@ -113,7 +140,7 @@ public final class ShareViewController: UIViewController {
         spinner.color = .secondaryLabel
         spinner.accessibilityIdentifier = "ShareSpinner"
 
-        hintLabel.text = "Open the app to review"
+        hintLabel.text = "Hang tight…"
         hintLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
         hintLabel.textColor = .secondaryLabel // explicit secondary text
         hintLabel.textAlignment = .center
@@ -123,21 +150,10 @@ public final class ShareViewController: UIViewController {
         cancelButton.setTitle("Cancel", for: .normal)
         cancelButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
         cancelButton.tintColor = accent
+        cancelButton.accessibilityIdentifier = "ShareCancelButton"
         cancelButton.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
 
-        // PRIMARY success action: accent-filled, opens host app clip flow.
-        openAppButton.setTitle("Open in Keep Cooking", for: .normal)
-        openAppButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .headline)
-        openAppButton.backgroundColor = accent
-        openAppButton.setTitleColor(.white, for: .normal)
-        openAppButton.layer.cornerRadius = 12
-        openAppButton.layer.masksToBounds = true
-        openAppButton.contentEdgeInsets = UIEdgeInsets(top: 12, left: 20, bottom: 12, right: 20)
-        openAppButton.accessibilityIdentifier = "ShareOpenAppButton"
-        openAppButton.addTarget(self, action: #selector(openAppTapped), for: .touchUpInside)
-        openAppButton.isHidden = true
-
-        // Secondary success action + failure dismissal: plain Done.
+        // In-sheet Saved + failure dismissal: plain Done.
         doneButton.setTitle("Done", for: .normal)
         doneButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
         doneButton.tintColor = accent
@@ -145,7 +161,7 @@ public final class ShareViewController: UIViewController {
         doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
         doneButton.isHidden = true
 
-        [iconWrap, titleLabel, statusLabel, spinner, hintLabel, cancelButton, openAppButton, doneButton].forEach(stack.addArrangedSubview)
+        [iconWrap, titleLabel, statusLabel, spinner, hintLabel, cancelButton, doneButton].forEach(stack.addArrangedSubview)
 
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -158,13 +174,30 @@ public final class ShareViewController: UIViewController {
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: card.bottomAnchor),
         ])
+
+        // Review/edit form fills the sheet; visible in .review only.
+        let form = ShareReviewFormView()
+        form.delegate = self
+        form.isHidden = true
+        form.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(form)
+        NSLayoutConstraint.activate([
+            form.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            form.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            form.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            form.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        reviewForm = form
     }
 
     // MARK: - States (always on main thread)
 
     private enum SheetState {
         case loading
-        case success(String)
+        case review
+        case saving
+        case saved
+        case fallback(String)
         case failure(String)
     }
 
@@ -175,28 +208,63 @@ public final class ShareViewController: UIViewController {
         }
         switch state {
         case .loading:
+            reviewForm.isHidden = true
+            card.isHidden = false
             iconView.image = UIImage(systemName: "book.closed.fill")
             iconView.tintColor = accent
             iconWrap.backgroundColor = accent.withAlphaComponent(0.16)
-            statusLabel.text = "Clipping to Keep Cooking…"
+            statusLabel.text = "Finding recipe…"
             hintLabel.text = "Hang tight…"
             spinner.startAnimating()
             // Loading: work in flight → Cancel only.
             cancelButton.isHidden = false
-            openAppButton.isHidden = true
             doneButton.isHidden = true
-        case .success(let message):
+        case .review:
+            spinner.stopAnimating()
+            card.isHidden = true
+            cancelButton.isHidden = true
+            doneButton.isHidden = true
+            reviewForm.isHidden = false
+        case .saving:
+            reviewForm.isHidden = true
+            card.isHidden = false
+            iconView.image = UIImage(systemName: "book.closed.fill")
+            iconView.tintColor = accent
+            iconWrap.backgroundColor = accent.withAlphaComponent(0.16)
+            statusLabel.text = "Saving…"
+            hintLabel.text = "Hang tight…"
+            spinner.startAnimating()
+            // Saving: no buttons — the stage completes immediately.
+            cancelButton.isHidden = true
+            doneButton.isHidden = true
+        case .saved:
+            reviewForm.isHidden = true
+            card.isHidden = false
+            iconView.image = UIImage(systemName: "checkmark.circle.fill")
+            iconView.tintColor = .systemGreen
+            iconWrap.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.15)
+            statusLabel.text = "Saved ✓"
+            hintLabel.text = "Saved — find it in Recipes"
+            spinner.stopAnimating()
+            // In-sheet save: Done only (host auto-saved; nothing to open).
+            cancelButton.isHidden = true
+            doneButton.isHidden = false
+        case .fallback(let message):
+            reviewForm.isHidden = true
+            card.isHidden = false
             iconView.image = UIImage(systemName: "checkmark.circle.fill")
             iconView.tintColor = .systemGreen
             iconWrap.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.15)
             statusLabel.text = message
-            hintLabel.text = "Open the app to review"
+            hintLabel.text = "Open Keep Cooking to review your clip"
             spinner.stopAnimating()
-            // Success: PRIMARY open-app + secondary Done.
+            // FALLBACK (clip failed, URL enqueued for the app banner):
+            // Done only — extensions cannot foreground the app.
             cancelButton.isHidden = true
-            openAppButton.isHidden = false
             doneButton.isHidden = false
         case .failure(let message):
+            reviewForm.isHidden = true
+            card.isHidden = false
             iconView.image = UIImage(systemName: "exclamationmark.circle.fill")
             iconView.tintColor = .systemRed
             iconWrap.backgroundColor = UIColor.systemRed.withAlphaComponent(0.12)
@@ -205,41 +273,18 @@ public final class ShareViewController: UIViewController {
             spinner.stopAnimating()
             // Failure: Done replaces Cancel (same Done behavior).
             cancelButton.isHidden = true
-            openAppButton.isHidden = true
             doneButton.isHidden = false
         }
     }
 
     @objc private func cancelTapped() {
+        clipTask?.cancel()
         complete(with: NSError(domain: NSCocoaErrorDomain,
                                code: NSUserCancelledError,
                                userInfo: [NSLocalizedDescriptionKey: "Share cancelled"]))
     }
 
-    /// PRIMARY success action: open host app straight into Clip review flow,
-    /// then completeRequest in the open-completion (single-shot, on main).
-    /// Any failure/unavailable open falls back to completing (never strands).
-    @objc private func openAppTapped() {
-        guard let context = extensionContext else {
-            finishCompletion()
-            return
-        }
-        guard let saved = savedURLString,
-              // Strict encoding: recipe URLs often carry their own ?query
-              // (& would split this value into separate query items).
-              let encoded = saved.addingPercentEncoding(withAllowedCharacters: .shareURLQueryValueAllowed),
-              let url = URL(string: "smidgen://clip?url=\(encoded)") else {
-            finishCompletion()
-            return
-        }
-        context.open(url, completionHandler: { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.finishCompletion()
-            }
-        })
-    }
-
-    /// Secondary success action + failure dismissal: just completes.
+    /// Dismissal: just completes.
     @objc private func doneTapped() {
         finishCompletion()
     }
@@ -259,7 +304,9 @@ public final class ShareViewController: UIViewController {
 
     // MARK: - Extraction (robust, never leaves the sheet blank)
 
-    private func extractAndStore() {
+    /// Resolves the shared URL, then clips IN THE SHEET (review/edit/save).
+    /// Non-URL text takes the legacy banner path (enqueue + fallback card).
+    private func extractAndResolve() {
         guard let context = extensionContext else {
             finish(message: "Nothing to share", success: false)
             return
@@ -275,9 +322,11 @@ public final class ShareViewController: UIViewController {
 
         // Safety net: if a host never calls our loadItem completion back, the
         // sheet must still show a final status (never linger blank / spinner forever).
-        // No-op when any finish/cancel already ran (didSettle/didFinish single-shot).
+        // Skipped once extraction resolved into a clip task (the clip watchdog
+        // below owns the timeout from there). No-op when any finish/cancel
+        // already ran (didSettle/didFinish single-shot).
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
-            guard let self, !self.didSettle, !self.didFinish else { return }
+            guard let self, !self.didSettle, !self.didFinish, self.clipTask == nil else { return }
             self.finish(message: "Couldn't read that share", success: false)
         }
 
@@ -298,7 +347,7 @@ public final class ShareViewController: UIViewController {
             loadString(from: provider, typeIDs: urlTypeIDs) { [weak self] raw in
                 guard let self else { return }
                 if let s = self.firstURLString(from: raw) {
-                    self.store(s)
+                    self.deliverResolved(s)
                 } else {
                     // URL slot claimed but unusable — fall through to text.
                     self.tryTextProviders(providers, textTypeIDs: textTypeIDs, attributedFallback: attributedFallback)
@@ -310,7 +359,7 @@ public final class ShareViewController: UIViewController {
             loadString(from: provider, typeIDs: webURLFallbackTypeIDs) { [weak self] raw in
                 guard let self else { return }
                 if let s = self.firstURLString(from: raw) {
-                    self.store(s)
+                    self.deliverResolved(s)
                 } else {
                     self.tryTextProviders(providers, textTypeIDs: textTypeIDs, attributedFallback: attributedFallback)
                 }
@@ -326,7 +375,10 @@ public final class ShareViewController: UIViewController {
         guard let provider = firstProvider(in: providers, claiming: textTypeIDs) else {
             // Last resort: attributed text or a plain-text description of the payload.
             if let s = firstURLString(from: attributedFallback) {
-                store(s)
+                deliverResolved(s)
+            } else if let text = coercedString(attributedFallback)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !text.isEmpty {
+                deliverLegacyText(text)
             } else {
                 finish(message: "Nothing to share", success: false)
             }
@@ -334,16 +386,185 @@ public final class ShareViewController: UIViewController {
         }
         loadString(from: provider, typeIDs: textTypeIDs) { [weak self] raw in
             guard let self else { return }
-            // Accept a pasted URL inside longer caption text; otherwise keep the text itself.
+            // Accept a pasted URL inside longer caption text; otherwise keep
+            // the text itself on the legacy banner path (host handles it).
             if let text = self.coercedString(raw)?.trimmingCharacters(in: .whitespacesAndNewlines),
                !text.isEmpty {
-                self.store(ClipboardDetectorShim.firstURL(in: text) ?? text)
+                if let url = ClipboardDetectorShim.firstURL(in: text) {
+                    self.deliverResolved(url)
+                } else {
+                    self.deliverLegacyText(text)
+                }
             } else if let s = self.firstURLString(from: attributedFallback) {
-                self.store(s)
+                self.deliverResolved(s)
             } else {
                 self.finish(message: "Nothing to share", success: false)
             }
         }
+    }
+
+    /// Resolved string that carries a URL → clip in the sheet.
+    /// Plain strings without a URL → legacy banner path.
+    private func deliverResolved(_ s: String) {
+        // Late loadItem callbacks after cancel/timeout must not proceed.
+        guard !didFinish, !didSettle else { return }
+        let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            finish(message: "Nothing to share", success: false)
+            return
+        }
+        if let url = ClipboardDetectorShim.firstURL(in: trimmed) {
+            beginClip(url)
+        } else {
+            deliverLegacyText(trimmed)
+        }
+    }
+
+    /// Legacy banner path: enqueue for the host app, show Open + Done.
+    /// Used for non-URL text and as the fallback when the live clip fails.
+    private func deliverLegacyText(_ s: String) {
+        guard !didFinish, !didSettle else { return }
+        let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            finish(message: "Nothing to share", success: false)
+            return
+        }
+        ShareStore.enqueue(url: trimmed)
+        finish(message: "Saved to Keep Cooking ✓", success: true)
+    }
+
+    // MARK: - In-sheet clip (loading → review → saving → saved)
+
+    private func beginClip(_ urlString: String) {
+        guard !didFinish, !didSettle else { return }
+        clipSourceURL = urlString
+        loadingClip = true
+        setState(.loading) // ensure "Finding recipe…" while clip runs
+        clipTask = Task { [weak self] in
+            await self?.runClip(urlString: urlString)
+        }
+        // Network watchdog: a hung clip falls back to the banner flow
+        // (enqueue for the app banner) — never strands the spinner.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
+            guard let self, !self.didFinish, !self.didSettle, self.loadingClip else { return }
+            self.clipTask?.cancel()
+            self.fallBackToBanner(urlString)
+        }
+    }
+
+    private func runClip(urlString: String) async {
+        let baseURL = ShareConfig.baseURL
+        do {
+            // Enroll before the first signed POST: on a fresh install the
+            // server does not know this key yet and prod rejects the clip
+            // with 401. Re-reads the id afterwards (409 recovery rotates it).
+            let enrolledId = DeviceAuth.currentDeviceId()
+            await DeviceAuth.enrollIfNeeded(baseURL: baseURL, deviceId: enrolledId)
+            if Task.isCancelled { return }
+            let did = DeviceAuth.currentDeviceId()
+            let client = ClipClient(baseURL: baseURL,
+                                    userId: ShareConfig.userId,
+                                    deviceId: did,
+                                    signer: DeviceAuth.requestSigner(deviceId: did))
+            // PII note: never log the URL, caption, or report contents.
+            let report = try await client.clip(ClipRequest(url: urlString, source: .url))
+            if Task.isCancelled { return }
+            await MainActor.run { [weak self] in
+                self?.showReview(report)
+            }
+        } catch {
+            await MainActor.run { [weak self] in
+                self?.fallBackToBanner(urlString)
+            }
+        }
+    }
+
+    private func showReview(_ report: ClipReport) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.showReview(report) }
+            return
+        }
+        guard !didFinish, !didSettle else { return }
+        loadingClip = false
+        clipReport = report
+        let ingredients = (report.recipe.ingredients ?? []).map {
+            ($0.display?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? $0.name
+        }.joined(separator: "\n")
+        let steps = (report.recipe.steps ?? []).map { $0.text }.joined(separator: "\n")
+        let host = clipHostString(report.recipe.sourceUrl ?? clipSourceURL)
+        reviewForm.populate(title: report.recipe.title,
+                            servings: report.recipe.servings,
+                            ingredientLines: ingredients,
+                            stepLines: steps,
+                            sourceHost: host)
+        didSettle = true // status locked; dismissal is via X / Save
+        setState(.review)
+    }
+
+    /// Clip failed (offline/auth/server) → banner fallback: enqueue the URL
+    /// (host banner picks it up) and show the Done-only card.
+    /// Late callbacks after cancel or review must not downgrade the sheet.
+    private func fallBackToBanner(_ urlString: String) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.fallBackToBanner(urlString) }
+            return
+        }
+        guard !didFinish, !didSettle else { return }
+        clipTask = nil
+        loadingClip = false
+        ShareStore.enqueue(url: urlString)
+        finish(message: "Saved to Keep Cooking ✓", success: true)
+    }
+
+    /// Save = apply edits onto the in-memory report, re-encode, stage for the
+    /// host (which auto-saves on foreground). Encode failure → failure state.
+    private func saveReview() {
+        guard !didFinish, let report = clipReport else { return }
+        let title = reviewForm.editedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else {
+            reviewForm.setSaveEnabled(false)
+            return
+        }
+        setState(.saving)
+        var edited = report
+        edited.recipe.title = title
+        if reviewForm.servingsChanged {
+            edited.recipe.servings = reviewForm.editedServings
+        }
+        if reviewForm.ingredientsChanged {
+            edited.recipe.ingredients = reviewForm.ingredientLines.map {
+                ClipIngredientInput(name: $0, display: $0)
+            }
+        }
+        if reviewForm.stepsChanged {
+            edited.recipe.steps = reviewForm.stepLines.map { ClipStepInput(text: $0) }
+        }
+        let json: String
+        do {
+            let data = try JSONEncoder().encode(edited)
+            guard let s = String(data: data, encoding: .utf8) else {
+                throw ShareClipStagingError.stringEncoding
+            }
+            json = s
+        } catch {
+            didSettle = true
+            loadingClip = false
+            setState(.failure("Couldn't save that recipe. Try again."))
+            return
+        }
+        ShareStore.stageClip(json: json)
+        clipReport = edited
+        didSettle = true
+        loadingClip = false
+        clipTask = nil
+        setState(.saved)
+    }
+
+    private func clipHostString(_ urlString: String?) -> String {
+        guard let s = urlString, let u = URL(string: s), let h = u.host, !h.isEmpty else {
+            return urlString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        return h
     }
 
     private func firstProvider(in providers: [NSItemProvider], claiming typeIDs: [String]) -> NSItemProvider? {
@@ -401,26 +622,13 @@ public final class ShareViewController: UIViewController {
         }
     }
 
-    private func store(_ s: String) {
-        // Late loadItem callbacks after cancel/timeout must not save.
-        guard !didFinish, !didSettle else { return }
-        let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            finish(message: "Nothing to share", success: false)
-            return
-        }
-        savedURLString = trimmed
-        ShareStore.enqueue(url: trimmed)
-        finish(message: "Saved to Keep Cooking ✓", success: true)
-    }
-
     private func finish(message: String, success: Bool) {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.didSettle, !self.didFinish else { return }
             self.didSettle = true // single-shot: status locks; dismissal is via buttons
-            self.setState(success ? .success(message) : .failure(message))
-            // No auto-dismiss timer: user taps Open/Done to dismiss.
-            // completeRequest runs in openAppTapped/doneTapped via finishCompletion.
+            self.setState(success ? .fallback(message) : .failure(message))
+            // No auto-dismiss timer: user taps Done to dismiss.
+            // completeRequest runs in doneTapped via finishCompletion.
         }
     }
 
@@ -433,12 +641,25 @@ public final class ShareViewController: UIViewController {
     }
 }
 
-/// Percent-encoding for a full URL embedded as a single query value:
-/// unreserved marks only (RFC 3986 §2.3), so embedded `?&=` never split it.
-private extension CharacterSet {
-    static var shareURLQueryValueAllowed: CharacterSet {
-        CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
+// MARK: - Review form delegate
+
+extension ShareViewController: ShareReviewFormDelegate {
+    func reviewFormDidTapClose(_ form: ShareReviewFormView) {
+        cancelTapped() // X → cancelRequest, same as Cancel
     }
+
+    func reviewFormDidTapSave(_ form: ShareReviewFormView) {
+        saveReview()
+    }
+
+    func reviewFormDidChange(_ form: ShareReviewFormView) {
+        form.setSaveEnabled(form.isSavable)
+    }
+}
+
+/// Encode-side failures staging the reviewed report (never the URL/contents).
+private enum ShareClipStagingError: Error {
+    case stringEncoding
 }
 
 /// Minimal URL finder (mirrors ClipboardDetector; ShareExtension target

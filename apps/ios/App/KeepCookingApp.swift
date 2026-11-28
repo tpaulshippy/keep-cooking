@@ -46,6 +46,7 @@ struct KeepCookingApp: App {
 struct AdaptiveShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     /// Set when a Files/Mail file tap stages an importable document.
     @State private var showImport = false
     /// Share-extension deep link (smidgen://clip?url=...). Hoisted here so
@@ -94,6 +95,38 @@ struct AdaptiveShell: View {
         .task {
             // Airplane-mode demo: seeds load once, then sync when online.
             await SyncCoordinator.shared.seedIfNeeded(context: context)
+            // In-sheet clipping autosave: the extension stages REVIEWED
+            // ClipReport JSON (ShareStore.stageClip); drain + save each.
+            // Skip + continue on undecodable entries. The URL queue path
+            // (ClipView prefill / deep link) is untouched.
+            drainStagedClips()
+        }
+        .onAppear {
+            // Launch/foreground alongside the URL drain in ClipView:
+            // staged clips auto-save here so the sheet lane needs no UI.
+            drainStagedClips()
+        }
+        .onChange(of: scenePhase, initial: false) { _, newPhase in
+            if newPhase == .active { drainStagedClips() }
+        }
+    }
+
+    /// Host drain for staged in-sheet clips. Each entry is a reviewed
+    /// ClipReport JSON string; failures skip + continue (never crash the
+    /// launch/foreground path).
+    private func drainStagedClips() {
+        let staged = ShareStore.drainClips()
+        guard !staged.isEmpty else { return }
+        for json in staged {
+            do {
+                if let title = try ClipSaver.save(reportJSON: json, context: context) {
+                    print("Saved staged clip “\(title)”")
+                }
+            } catch {
+                // Skip + continue: one bad entry must not block the rest.
+                print("Skipping undecodable staged clip: \(error)")
+                continue
+            }
         }
     }
 }

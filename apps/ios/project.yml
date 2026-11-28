@@ -168,6 +168,13 @@ targets:
     sources:
       - path: ShareExtension/ShareViewController.swift
       - path: ShareExtension/ShareStore.swift
+      - path: ShareExtension/ShareConfig.swift
+      # In-sheet clipping (extension compiles these alongside the bridge):
+      # ClipModels = ClipReport contract; DeviceAuth = per-install identity +
+      # enrollIfNeeded. Both are extension-safe (Foundation/CryptoKit/Security/
+      # UIKit only). Do NOT add ClipView.swift / SyncEngine / Core Models here.
+      - path: Features/Ingest/ClipModels.swift
+      - path: Sync/DeviceAuth.swift
       # Privacy manifest → extension bundle root.
       - path: Config/PrivacyInfo.xcprivacy
         buildPhase: resources
