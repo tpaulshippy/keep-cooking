@@ -1,0 +1,14 @@
+apps/android/app/src/main/java/com/keepcooking/app/ingest/OcrSplitter.kt
+  h_6bbd00fe0a456a 168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47a28b1b6268e527842e456701c93576956d7c1a",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
