@@ -47,9 +47,11 @@ import com.keepcooking.app.sync.ensureE2EIdentity
 import com.keepcooking.app.sync.inviteBundleJson
 import com.keepcooking.app.sync.parseInviteBundle
 import com.keepcooking.app.sync.resolveSyncRoute
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings — parity with iOS SettingsView.
@@ -203,22 +205,45 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
     var joinResult by remember { mutableStateOf("") }
     var pendingJoin by remember { mutableStateOf<SyncInviteBundle?>(null) }
     var working by remember { mutableStateOf(false) }
+    var devicePrefix by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(container) {
         household = E2EKeyStore.loadMetadata(container.e2eMetaStore)?.householdId ?: "hh-demo"
+        // Idempotent: returns the existing credential when present, so this
+        // both wins the race with the parent effect generating the identity
+        // and guarantees devicePrefix is populated on first launch.
+        runCatching {
+            ensureE2EIdentity(container.e2eMetaStore, container.e2eSecretStore, household)
+        }.getOrNull()?.let { devicePrefix = it.metadata.hash.take(8) }
+            ?: run { devicePrefix = E2EKeyStore.loadMetadata(container.e2eMetaStore)?.hash?.take(8) }
     }
 
     fun performJoin(bundle: SyncInviteBundle) {
         scope.launch {
             working = true
             try {
+                val active = E2EKeyStore.loadActive(
+                    container.e2eMetaStore, container.e2eSecretStore,
+                )
+                val isSwitch = active != null && active.metadata.hash != bundle.hash
                 val ok = E2EKeyStore.acceptInvite(
                     container.e2eMetaStore, container.e2eSecretStore, bundle,
                 )
                 if (!ok) {
                     joinResult = "Code does not match — it was mistyped or tampered with."
                 } else {
+                    if (isSwitch) {
+                        // New household = new data: clear local Room rows
+                        // (covers all entities + sync_outbox in one call) and
+                        // drop the sync cursor so nothing from the previous
+                        // household uploads under the new hash. Same-hash
+                        // re-joins skip this.
+                        withContext(Dispatchers.IO) { container.db.clearAllTables() }
+                        container.appDataStore.edit { it.remove(SyncEngine.KEY_LAST_SYNC) }
+                    }
                     household = bundle.householdId
+                    devicePrefix = bundle.hash.take(8)
+                    inviteCode = null
                     pasteInput = ""
                     pendingJoin = null
                     if (!bundle.endpointHint.isNullOrEmpty()) {
@@ -226,9 +251,9 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
                         // auto-applied (an invite must not silently redirect
                         // this device's backend).
                         onHintStaged(bundle.endpointHint)
-                        joinResult = "Joined household ${bundle.householdId}. The code suggests a custom server — review it under Advanced before switching."
+                        joinResult = "Joined •${bundle.hash.take(8)}. The code suggests a custom server — review it under Advanced before switching."
                     } else {
-                        joinResult = "Joined household ${bundle.householdId}."
+                        joinResult = "Joined •${bundle.hash.take(8)}."
                     }
                 }
             } finally {
@@ -240,6 +265,13 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text("Devices", style = MaterialTheme.typography.titleMedium)
+            devicePrefix?.let { prefix ->
+                Text(
+                    "This device •$prefix",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Button(onClick = {
                 scope.launch {
@@ -254,6 +286,7 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
                         val hint = container.appDataStore.data
                             .map { it[SyncEngine.KEY_BASE_URL]?.trim().orEmpty() }
                             .first().ifEmpty { null }
+                        devicePrefix = cred?.metadata?.hash?.take(8) ?: devicePrefix
                         inviteCode = cred?.let {
                             inviteBundleJson(
                                 SyncInviteBundle(
@@ -315,7 +348,7 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
                                 // synced data — require explicit confirmation
                                 // before switching households.
                                 pendingJoin = bundle
-                                joinResult = "This device already belongs to household ${active.metadata.householdId}. Joining switches to ${bundle.householdId} and replaces this device's key."
+                                joinResult = "This device is •${active.metadata.hash.take(8)}. Joining switches to •${bundle.hash.take(8)}, replaces this device's key, and erases this device's local data (recipes, plans, lists, pantry, menus)."
                             } else {
                                 performJoin(bundle)
                             }

@@ -1946,6 +1946,7 @@ struct MenusTabView: View {
 // MARK: - Settings (sync status, devices sharing, advanced BYO backend)
 
 struct SettingsView: View {
+    @Environment(\.modelContext) private var modelContext
     @State private var syncing = false
     // Devices sharing (E2E invite; the syncCode itself
     // lives only in the Keychain and never surfaces here)
@@ -1954,6 +1955,7 @@ struct SettingsView: View {
     @State private var pasteInput: String = ""
     @State private var joinResult: String = ""
     @State private var showQR = false
+    @State private var devicePrefix: String? = E2EKeyStore.loadMetadata().map { String($0.hash.prefix(8)) }
     /// Join staged for explicit confirmation when this device already has a
     /// key that may hold synced data — joining replaces it.
     @State private var pendingJoin: SyncInviteBundle? = nil
@@ -1993,6 +1995,9 @@ struct SettingsView: View {
                 Text(hasCustomServer ? "Using a custom server (see Advanced)." : "Using the built-in server.")
             }
             Section {
+                if let prefix = devicePrefix {
+                    Text("This device •\(prefix)").font(.caption).foregroundStyle(.secondary)
+                }
                 Button("Connect a new device") {
                     if let json = e2eInviteBundleJSON(householdId: householdName, endpointHint: hasCustomServer ? effectiveBaseURL : nil) {
                         inviteBundle = json
@@ -2111,6 +2116,7 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        .task { refreshE2EState() }
     }
 
     private func syncNow() async {
@@ -2158,14 +2164,19 @@ struct SettingsView: View {
     private func joinWithBundle() {
         do {
             let bundle = try e2eParseInvite(pasteInput)
-            if let active = E2EKeyStore.loadActive(), active.metadata.hash != bundle.hash {
+            // Capture BEFORE e2eJoin replaces the credential: a hash change
+            // means local rows belong to the old household and must be
+            // cleared (see finishJoin) so sync() never uploads them into
+            // the new hash bucket.
+            let previousHash = E2EKeyStore.loadActive()?.metadata.hash
+            if let prev = previousHash, prev != bundle.hash {
                 // This device already has a key that may hold synced data —
                 // require explicit confirmation before switching households.
                 pendingJoin = bundle
-                joinResult = "This device already belongs to household \(active.metadata.householdId). Joining switches to \(bundle.householdId) and replaces this device's key."
+                joinResult = "This device is •\(String(prev.prefix(8))). Joining switches to •\(String(bundle.hash.prefix(8))) and replaces this device's key. Joining erases this device's local data (recipes, plans, lists, pantry, menus)."
                 return
             }
-            finishJoin(try e2eJoin(bundle: bundle))
+            finishJoin(try e2eJoin(bundle: bundle), previousHash: previousHash, newHash: bundle.hash)
         } catch {
             joinResult = error.localizedDescription
         }
@@ -2174,15 +2185,26 @@ struct SettingsView: View {
     private func confirmPendingJoin() {
         guard let bundle = pendingJoin else { return }
         do {
-            finishJoin(try e2eJoin(bundle: bundle))
+            // Re-read: the credential could only have changed via another
+            // join, in which case this becomes a same-hash no-op for clearing.
+            let previousHash = E2EKeyStore.loadActive()?.metadata.hash
+            finishJoin(try e2eJoin(bundle: bundle), previousHash: previousHash, newHash: bundle.hash)
         } catch {
             joinResult = error.localizedDescription
         }
     }
 
-    private func finishJoin(_ res: E2EJoinResult) {
+    private func finishJoin(_ res: E2EJoinResult, previousHash: String?, newHash: String) {
         householdName = res.householdId
+        devicePrefix = res.hashPrefix8.isEmpty ? nil : res.hashPrefix8
         pendingJoin = nil
+        if previousHash != newHash {
+            // Hash changed (or first credential): drop every local record so
+            // old-household rows neither show under nor upload into the
+            // joined household. Same-hash re-joins skip this. Mirrors web
+            // `store.clearAll()` in finishJoin.
+            clearLocalDataForHouseholdSwitch()
+        }
         // SECURITY: never auto-apply the invite's endpointHint. An
         // attacker-controlled bundle must not silently redirect this
         // device's backend. Stage it for explicit user confirmation +
@@ -2192,13 +2214,33 @@ struct SettingsView: View {
             pendingEndpointHint = hint
             hintHealthResult = ""
             showAdvanced = true
-            joinResult = "Joined household \(res.householdId). The invite suggests a custom server below — review it before switching."
+            joinResult = "Joined •\(res.hashPrefix8). The invite suggests a custom server below — review it before switching."
         } else {
             pendingEndpointHint = nil
             hintHealthResult = ""
-            joinResult = "Joined household \(res.householdId)."
+            joinResult = "Joined •\(res.hashPrefix8)."
         }
         pasteInput = ""
+    }
+
+    /// Deletes every synced local record across the syncable model types in
+    /// `KeepCookingApp.modelTypes` (children first; Recipe→Ingredient/Step
+    /// and ShoppingList→ListItem also cascade) and saves. SavedSearch is
+    /// local-only by design and is intentionally preserved. Called on
+    /// household hash change only, so the next `sync()` — which enqueues ALL
+    /// local rows each run — cannot upload old-household rows into the new
+    /// hash bucket.
+    private func clearLocalDataForHouseholdSwitch() {
+        try? modelContext.delete(model: Ingredient.self)
+        try? modelContext.delete(model: Step.self)
+        try? modelContext.delete(model: ListItem.self)
+        try? modelContext.delete(model: Recipe.self)
+        try? modelContext.delete(model: ShoppingList.self)
+        try? modelContext.delete(model: PantryItem.self)
+        try? modelContext.delete(model: Plan.self)
+        try? modelContext.delete(model: Menu.self)
+        try? modelContext.delete(model: Cookbook.self)
+        try? modelContext.save()
     }
 
     private func useBuiltInServer() {
@@ -2298,8 +2340,10 @@ struct SettingsView: View {
     private func refreshE2EState() {
         if let meta = E2EKeyStore.loadMetadata() {
             householdName = meta.householdId
+            devicePrefix = String(meta.hash.prefix(8))
         } else {
             householdName = "hh-demo"
+            devicePrefix = nil
         }
     }
 }
