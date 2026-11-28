@@ -47,9 +47,11 @@ import com.keepcooking.app.sync.ensureE2EIdentity
 import com.keepcooking.app.sync.inviteBundleJson
 import com.keepcooking.app.sync.parseInviteBundle
 import com.keepcooking.app.sync.resolveSyncRoute
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings — parity with iOS SettingsView.
@@ -207,21 +209,41 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
 
     LaunchedEffect(container) {
         household = E2EKeyStore.loadMetadata(container.e2eMetaStore)?.householdId ?: "hh-demo"
-        devicePrefix = E2EKeyStore.loadMetadata(container.e2eMetaStore)?.hash?.take(8)
+        // Idempotent: returns the existing credential when present, so this
+        // both wins the race with the parent effect generating the identity
+        // and guarantees devicePrefix is populated on first launch.
+        runCatching {
+            ensureE2EIdentity(container.e2eMetaStore, container.e2eSecretStore, household)
+        }.getOrNull()?.let { devicePrefix = it.metadata.hash.take(8) }
+            ?: run { devicePrefix = E2EKeyStore.loadMetadata(container.e2eMetaStore)?.hash?.take(8) }
     }
 
     fun performJoin(bundle: SyncInviteBundle) {
         scope.launch {
             working = true
             try {
+                val active = E2EKeyStore.loadActive(
+                    container.e2eMetaStore, container.e2eSecretStore,
+                )
+                val isSwitch = active != null && active.metadata.hash != bundle.hash
                 val ok = E2EKeyStore.acceptInvite(
                     container.e2eMetaStore, container.e2eSecretStore, bundle,
                 )
                 if (!ok) {
                     joinResult = "Code does not match — it was mistyped or tampered with."
                 } else {
+                    if (isSwitch) {
+                        // New household = new data: clear local Room rows
+                        // (covers all entities + sync_outbox in one call) and
+                        // drop the sync cursor so nothing from the previous
+                        // household uploads under the new hash. Same-hash
+                        // re-joins skip this.
+                        withContext(Dispatchers.IO) { container.db.clearAllTables() }
+                        container.appDataStore.edit { it.remove(SyncEngine.KEY_LAST_SYNC) }
+                    }
                     household = bundle.householdId
                     devicePrefix = bundle.hash.take(8)
+                    inviteCode = null
                     pasteInput = ""
                     pendingJoin = null
                     if (!bundle.endpointHint.isNullOrEmpty()) {
@@ -264,6 +286,7 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
                         val hint = container.appDataStore.data
                             .map { it[SyncEngine.KEY_BASE_URL]?.trim().orEmpty() }
                             .first().ifEmpty { null }
+                        devicePrefix = cred?.metadata?.hash?.take(8) ?: devicePrefix
                         inviteCode = cred?.let {
                             inviteBundleJson(
                                 SyncInviteBundle(
