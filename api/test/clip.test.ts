@@ -242,5 +242,49 @@ describe('pancake cookbook photo OCR', () => {
     // ... and bare leading numbers (temps, counts) are never ingredients.
     const temp = parseCaption('T\n375°F oven\n2 cups flour\nBake.');
     expect(temp.recipe.ingredients.some((i) => /375|°F/.test(i.name))).toBe(false);
+    expect(temp.recipe.ingredients.map((i) => i.name)).toEqual(['flour']);
+  });
+
+  it('parses qty with no space before the unit ("2cups flour", "1/2tsp salt")', () => {
+    const r = parseCaption('NoSpace\n2cups flour\n1/2tsp salt\nMix well.');
+    const byName = Object.fromEntries(r.recipe.ingredients.map((i) => [i.name, i]));
+    expect(byName['flour']?.quantity).toBe(2);
+    expect(byName['flour']?.unit).toBe('cups');
+    expect(byName['salt']?.quantity).toBeCloseTo(0.5);
+    expect(byName['salt']?.unit).toBe('tsp');
+  });
+  it('does not treat ordinary sentences as meta lines', () => {
+    const r = parseCaption('T\n2 cups flour\nMake the batter\nServe warm with syrup\nMake sure the pan is hot');
+    expect(r.recipe.steps.map((s) => s.text)).toEqual([
+      'Make the batter',
+      'Serve warm with syrup',
+      'Make sure the pan is hot',
+    ]);
+    // ... but the uppercase PREP/COOK header still parses.
+    const h = parseCaption('Pancakes\n2 cups flour\nPREP: 5 min COOK: 10 min ■ NINE 4-INCH PANCAKES\n1. Stir well.');
+    expect(h.recipe.prepMinutes).toBe(5);
+    expect(h.recipe.cookMinutes).toBe(10);
+    expect(h.recipe.steps.map((s) => s.text)).toEqual(['Stir well.']);
+  });
+  it('clamps minutes: rejects prep/cook over 10080', () => {
+    const r = parseCaption('T\nPREP: 20000 min COOK: 30000 min\n2 cups flour\nBake.');
+    expect(r.recipe.prepMinutes).toBeUndefined();
+    expect(r.recipe.cookMinutes).toBeUndefined();
+    expect(r.recipe.ingredients.map((i) => i.name)).toEqual(['flour']);
+  });
+  it('rejects bare-F and degrees temperatures as ingredients', () => {
+    const r = parseCaption('T\n375 F oven\n350 degrees Fahrenheit\n350 degrees F\n2 cups flour\nBake.');
+    expect(r.recipe.ingredients.map((i) => i.name)).toEqual(['flour']);
+  });
+  it('ends footnote mode at a following ingredient line', () => {
+    const r = parseCaption('T\n2 cups sugar\n*See note about flour\n2 cups flour\nBake until golden.');
+    expect(r.recipe.ingredients.map((i) => i.name)).toContain('sugar');
+    expect(r.recipe.ingredients.map((i) => i.name)).toContain('flour');
+  });
+  it('dehyphenates syllable breaks but keeps compound hyphens', () => {
+    const r = parseCaption('Bread\nall-\npurpose flour\n2 cups water\nMix and bake.');
+    expect(r.recipe.ingredients[0]?.name).toBe('all-purpose flour');
+    const s = parseCaption('Soup\n2 cups broth\nwarm with addi-\ntional milk\nServe hot.');
+    expect(s.recipe.steps.map((x) => x.text).join(' ')).toContain('additional');
   });
 });

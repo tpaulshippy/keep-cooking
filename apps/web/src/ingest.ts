@@ -88,17 +88,19 @@ function normUnitToken(tok: string): string {
 }
 
 const QTY_NUM_SRC = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:\\.\\d+)?)';
-const QTY_LINE_RE = new RegExp(`^(${QTY_NUM_SRC})\\s+(.+)$`);
+const QTY_LINE_RE = new RegExp(`^(${QTY_NUM_SRC})\\s*(.+)$`);
 const NUMBERED_LINE_RE = /^\d+[.)]\s+/;
 const FOOTNOTE_LINE_RE = /^\*/;
 const PASTED_STEP_VERB_RE = /^(add|mix|heat|bake|stir|cook|serve|top|pour|chop|diced|minced)/i;
 
-/** Header/meta lines (PREP/COOK/YIELD...) are never ingredients or steps. */
+/** Header/meta lines (PREP/COOK/YIELD...) are never ingredients or steps.
+ * Case-sensitive: ordinary sentences ("Make the batter", "Serve warm with
+ * syrup") must not match. Mirrors api/src/clip.ts. */
 function isMetaLine(line: string): boolean {
-  if (/^\s*(PREP|COOK|TOTAL(\s+TIME)?)\s*:/i.test(line)) return true;
-  if (/\bPREP\s*:/i.test(line) && /\bCOOK\s*:/i.test(line)) return true;
-  if (/^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b/i.test(line)) return true;
-  if (/^\s*[■●▪◾⬛]\s*/.test(line) && /\b(NINE|MAKES?|SERVES?|SERVINGS?|YIELD|PANCAKES?|-INCH)\b/i.test(line)) return true;
+  if (/^\s*(PREP|COOK|TOTAL(\s+TIME)?)\s*:/.test(line)) return true;
+  if (/\bPREP\s*:/.test(line) && /\bCOOK\s*:/.test(line)) return true;
+  if (/^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b/.test(line)) return true;
+  if (/^\s*[■●▪◾⬛]\s*/.test(line) && /\b(NINE|MAKES?|SERVES?|SERVINGS?|YIELD|PANCAKES?|-INCH)\b/.test(line)) return true;
   return false;
 }
 
@@ -106,7 +108,8 @@ function minutesAfter(label: string, line: string): number | null {
   const m = line.match(new RegExp(`${label}\\s*:?\\s*(\\d+)`, 'i'));
   if (!m) return null;
   const n = Number(m[1]);
-  return Number.isFinite(n) ? n : null;
+  if (!Number.isFinite(n) || n < 0 || n > 10080) return null;
+  return n;
 }
 
 function parseQtyValue(raw: string): number | null {
@@ -154,14 +157,19 @@ function parseQtyIngredientLine(line: string): QtyIngredient | null {
     const unit = words[0]!.replace(/['"“”‘’).,;:!?()\]]+$/, '');
     return { name: words.slice(1).join(' '), quantity: qty, unit };
   }
+  // Temperatures ("375 F oven", "350 degrees Fahrenheit", "350 degrees F")
+  // are never ingredients. Mirrors api/src/clip.ts.
+  if (/\b\d+\s*[FC]\b/.test(expanded) || /\bdegrees?\b/i.test(expanded)) return null;
   // Unit-less noun phrase only: long sentences are steps, not ingredients.
   if (words.length > 6) return null;
   return { name: rest, quantity: qty, unit: '' };
 }
 
 /**
- * Join hyphenated line-break splits from Vision OCR: a line ending in "-"
- * glues to the next line with no space ("addi-" + "tional" = "additional").
+ * Join hyphenated line-break splits from Vision OCR. Only true syllable
+ * breaks rejoin with no space ("addi-" + "tional" = "additional"): the next
+ * line must start lowercase, and compound-word prefixes ("all-" + "purpose")
+ * keep their hyphen. Mirrors api/src/clip.ts.
  */
 function dehyphenateLines(lines: string[]): string[] {
   const out: string[] = [];
@@ -170,7 +178,10 @@ function dehyphenateLines(lines: string[]): string[] {
     let cur = lines[i]!;
     while (cur.endsWith('-') && i + 1 < lines.length) {
       const nxt = lines[i + 1]!.trimStart().replace(/^([-•]\s+|\d+[.)]\s+)/, '');
-      cur = cur.slice(0, -1) + nxt;
+      if (!/^[a-z]/.test(nxt)) break;
+      const frag = cur.slice(0, -1).match(/([A-Za-z]+)$/)?.[1] ?? '';
+      const keepHyphen = /^(all|self|whole|well|semi|non|pre|re)$/i.test(frag);
+      cur = keepHyphen ? cur + nxt : cur.slice(0, -1) + nxt;
       i++;
     }
     out.push(cur);
@@ -235,9 +246,21 @@ export function parsePastedText(
         continue;
       }
       if (inFootnote) {
-        // Wrapped footnote continuation — stays in the description, never a
-        // step or ingredient.
-        continue;
+        // Footnote mode ends when the line looks like a fresh line (mirrors
+        // api/src/clip.ts): a qty+known-unit ingredient or a capital-start
+        // sentence ending with a period (length > 40). Otherwise only
+        // lowercase-start continuations and short fragments stay swallowed.
+        const deb = line.replace(/^([-•]\s+)/, '').trim();
+        const qiFoot = parseQtyIngredientLine(deb);
+        const isFreshSentence = /^[A-Z].*\.\s*$/.test(line) && line.length > 40;
+        const isContinuation = /^[a-z]/.test(line) || line.length < 40;
+        if ((qiFoot && qiFoot.unit) || isFreshSentence || !isContinuation) {
+          inFootnote = false;
+        } else {
+          // Wrapped footnote continuation — stays in the description, never
+          // a step or ingredient.
+          continue;
+        }
       }
       if (/^[\d\s.,;:•\-–—_]+$/.test(line)) continue; // OCR noise (page numbers)
       if (sawNumbered) {

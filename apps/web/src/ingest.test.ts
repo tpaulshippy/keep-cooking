@@ -119,6 +119,12 @@ powder and salt.`;
         expect(s.text).not.toContain('PREP');
         expect(s.text.endsWith('-')).toBe(false);
       }
+      if (label === 'vision') {
+        // De-hyphenated fragments rejoin: "addi-" + "tional", "neces-" + "sary".
+        expect(r.steps?.[2]?.text).toContain('additional');
+        expect(r.steps?.[2]?.text).toContain('necessary');
+        expect(r.steps?.[2]?.text).toContain('additional milk if necessary');
+      }
       expect(r.description).toContain('PREP');
       expect(r.description).toContain('If using self-rising flour');
     });
@@ -127,6 +133,47 @@ powder and salt.`;
     const r = parsePastedText('Fractions\n¾ cup milk\n1½ cups flour\nStir well.');
     expect(r.ingredients?.find((i) => i.name === 'milk')?.quantity).toBeCloseTo(0.75);
     expect(r.ingredients?.find((i) => i.name === 'flour')?.quantity).toBeCloseTo(1.5);
+    expect(r.steps?.map((s) => s.text)).toEqual(['Stir well.']);
+    expect(r.ingredients?.some((i) => i.name === 'Stir well.')).toBe(false);
+  });
+  it('parses qty with no space before the unit ("2cups flour", "1/2tsp salt")', () => {
+    const r = parsePastedText('NoSpace\n2cups flour\n1/2tsp salt\nMix well.');
+    expect(r.ingredients?.find((i) => i.name === 'flour')).toMatchObject({ quantity: 2, unit: 'cups' });
+    expect(r.ingredients?.find((i) => i.name === 'salt')?.quantity).toBeCloseTo(0.5);
+    expect(r.ingredients?.find((i) => i.name === 'salt')?.unit).toBe('tsp');
+  });
+  it('does not treat ordinary sentences as meta lines', () => {
+    const r = parsePastedText('T\n2 cups flour\nMake the batter\nServe warm with syrup\nMake sure the pan is hot');
+    expect(r.steps?.map((s) => s.text)).toEqual([
+      'Make the batter',
+      'Serve warm with syrup',
+      'Make sure the pan is hot',
+    ]);
+    const h = parsePastedText('Pancakes\n2 cups flour\nPREP: 5 min COOK: 10 min ■ NINE 4-INCH PANCAKES\n1. Stir well.');
+    expect(h.prepMinutes).toBe(5);
+    expect(h.cookMinutes).toBe(10);
+    expect(h.steps?.map((s) => s.text)).toEqual(['Stir well.']);
+  });
+  it('clamps minutes: rejects prep/cook over 10080', () => {
+    const r = parsePastedText('T\nPREP: 20000 min COOK: 30000 min\n2 cups flour\nBake.');
+    expect(r.prepMinutes).toBeUndefined();
+    expect(r.cookMinutes).toBeUndefined();
+    expect(r.ingredients?.map((i) => i.name)).toEqual(['flour']);
+  });
+  it('rejects bare-F and degrees temperatures as ingredients', () => {
+    const r = parsePastedText('T\n375 F oven\n350 degrees Fahrenheit\n350 degrees F\n2 cups flour\nBake.');
+    expect(r.ingredients?.map((i) => i.name)).toEqual(['flour']);
+  });
+  it('ends footnote mode at a following ingredient line', () => {
+    const r = parsePastedText('T\n2 cups sugar\n*See note about flour\n2 cups flour\nBake until golden.');
+    expect(r.ingredients?.map((i) => i.name)).toContain('sugar');
+    expect(r.ingredients?.map((i) => i.name)).toContain('flour');
+  });
+  it('dehyphenates syllable breaks but keeps compound hyphens', () => {
+    const r = parsePastedText('Bread\nall-\npurpose flour\n2 cups water\nMix and bake.');
+    expect(r.ingredients?.[0]?.name).toBe('all-purpose flour');
+    const s = parsePastedText('Soup\n2 cups broth\nwarm with addi-\ntional milk\nServe hot.');
+    expect(s.steps?.map((x) => x.text).join(' ')).toContain('additional');
   });
 });
 

@@ -67,6 +67,8 @@ data class IngestDraft(
     val stepLines: List<String>,
     val source: String,
     val sourceUrl: String,
+    val prepMinutes: Int? = null,
+    val cookMinutes: Int? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -332,6 +334,8 @@ private fun PasteTab(
     var title by remember { mutableStateOf("") }
     var ingredientLines by remember { mutableStateOf("") }
     var stepLines by remember { mutableStateOf("") }
+    var prepMinutes by remember { mutableStateOf<Int?>(null) }
+    var cookMinutes by remember { mutableStateOf<Int?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var savedMessage by remember { mutableStateOf<String?>(null) }
     var report by remember { mutableStateOf<ClipReport?>(null) }
@@ -347,6 +351,8 @@ private fun PasteTab(
         title = draft.title
         ingredientLines = draft.ingredientLines.joinToString("\n")
         stepLines = draft.stepLines.joinToString("\n")
+        prepMinutes = draft.prepMinutes
+        cookMinutes = draft.cookMinutes
         notice = "Checked on this device."
     }
 
@@ -446,6 +452,8 @@ private fun PasteTab(
                                     stepLines = stepLines.split("\n").map { it.trim() }.filter { it.isNotEmpty() },
                                     source = "text",
                                     sourceUrl = "",
+                                    prepMinutes = prepMinutes,
+                                    cookMinutes = cookMinutes,
                                 ),
                             )
                             notice = null
@@ -469,6 +477,8 @@ private fun ScanTab(onSaveRecipe: suspend (IngestDraft) -> String) {
     var title by remember { mutableStateOf("") }
     var ingredientLines by remember { mutableStateOf("") }
     var stepLines by remember { mutableStateOf("") }
+    var prepMinutes by remember { mutableStateOf<Int?>(null) }
+    var cookMinutes by remember { mutableStateOf<Int?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var savedMessage by remember { mutableStateOf<String?>(null) }
     var isRecognizing by remember { mutableStateOf(false) }
@@ -482,6 +492,8 @@ private fun ScanTab(onSaveRecipe: suspend (IngestDraft) -> String) {
         title = draft.title
         ingredientLines = draft.ingredientLines.joinToString("\n")
         stepLines = draft.stepLines.joinToString("\n")
+        prepMinutes = draft.prepMinutes
+        cookMinutes = draft.cookMinutes
         notice = "Checked on this device."
     }
 
@@ -489,6 +501,7 @@ private fun ScanTab(onSaveRecipe: suspend (IngestDraft) -> String) {
         if (uri == null) return@rememberLauncherForActivityResult
         isRecognizing = true; error = null; savedMessage = null; draftValid = false
         title = ""; ingredientLines = ""; stepLines = ""
+        prepMinutes = null; cookMinutes = null
         runCatching { InputImage.fromFilePath(context, uri) }.fold(
             onSuccess = { image ->
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -557,6 +570,8 @@ private fun ScanTab(onSaveRecipe: suspend (IngestDraft) -> String) {
                                     stepLines = stepLines.split("\n").map { it.trim() }.filter { it.isNotEmpty() },
                                     source = "ocr",
                                     sourceUrl = "",
+                                    prepMinutes = prepMinutes,
+                                    cookMinutes = cookMinutes,
                                 ),
                             )
                             notice = null

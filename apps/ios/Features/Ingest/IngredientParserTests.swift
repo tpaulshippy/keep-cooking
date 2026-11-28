@@ -137,6 +137,37 @@ final class IngredientParserTests: XCTestCase {
         XCTAssertNil(IngredientParser.parse("375°F.").quantity)
     }
 
+    func testStepMarkerStripsToQuantity() {
+        let p = IngredientParser.parse("1. 2 cups flour")
+        XCTAssertEqual(p.quantity ?? -1, 2.0, accuracy: 0.001)
+        XCTAssertEqual(p.unit, "cup")
+        XCTAssertEqual(p.name, "flour")
+        let q = IngredientParser.parse("2) 1 tsp salt")
+        XCTAssertEqual(q.quantity ?? -1, 1.0, accuracy: 0.001)
+        XCTAssertEqual(q.unit, "tsp")
+        XCTAssertEqual(q.name, "salt")
+    }
+
+    func testBareStepMarkerAlone() {
+        let p = IngredientParser.parse("1.")
+        XCTAssertNil(p.quantity)
+        XCTAssertEqual(p.name, "1.")
+        let q = IngredientParser.parse("2)")
+        XCTAssertNil(q.quantity)
+        XCTAssertEqual(q.name, "2)")
+    }
+
+    func testTemperatureAndDurationNotIngredients() {
+        for line in ["375 F", "375F oven", "375 degrees", "375°F", "15 minutes until golden."] {
+            XCTAssertNil(IngredientParser.parse(line).quantity, line)
+        }
+        // Short unitless noun phrases still count.
+        XCTAssertEqual(IngredientParser.parse("4 salmon fillets").quantity ?? -1, 4.0, accuracy: 0.001)
+        XCTAssertEqual(IngredientParser.parse("1 large egg").quantity ?? -1, 1.0, accuracy: 0.001)
+        // Long unitless sentences are steps, not ingredients.
+        XCTAssertNil(IngredientParser.parse("2 sifted scoops of flour folded gently into batter").quantity)
+    }
+
     func testLargeEggKeepsName() {
         let p = IngredientParser.parse("1 large egg")
         XCTAssertEqual(p.quantity ?? -1, 1.0, accuracy: 0.001)
@@ -148,6 +179,10 @@ final class IngredientParserTests: XCTestCase {
         let draft = OCRSplitter.split(Self.pancakeOcrLines)
         XCTAssertEqual(draft.title, "Pancakes")
         XCTAssertEqual(draft.ingredientLines.count, 7, "\(draft.ingredientLines)")
+        guard draft.stepLines.count >= 3 else {
+            XCTFail("expected 3 steps, got \(draft.stepLines)")
+            return
+        }
         XCTAssertEqual(draft.stepLines.count, 3, "\(draft.stepLines)")
         XCTAssertTrue(draft.stepLines[0].hasPrefix("In medium bowl"))
         XCTAssertTrue(draft.stepLines[0].contains("additional 1 to 2 tablespoons milk if necessary."))
@@ -157,6 +192,70 @@ final class IngredientParserTests: XCTestCase {
         // Yield header + footnote never leak into ingredients.
         XCTAssertFalse(draft.ingredientLines.joined(separator: " ").contains("PREP"))
         XCTAssertFalse(draft.ingredientLines.joined(separator: " ").contains("maple"))
+    }
+
+    func testBareNumberedMarkerSkipped() {
+        XCTAssertEqual(OCRSplitter.numberedStepBody("1."), "")
+        XCTAssertEqual(OCRSplitter.numberedStepBody("2)"), "")
+        XCTAssertNil(OCRSplitter.numberedStepBody("1.5 cups flour"))
+        let draft = OCRSplitter.split(["Title", "1.", "Do stuff."])
+        XCTAssertEqual(draft.stepLines, ["Do stuff."])
+    }
+
+    func testCompoundHyphenJoin() {
+        XCTAssertEqual(
+            OCRSplitter.joinHyphenBreaks(["all-", "purpose flour"]),
+            ["all-purpose flour"]
+        )
+        XCTAssertEqual(
+            OCRSplitter.joinHyphenBreaks(["self-", "rising flour"]),
+            ["self-rising flour"]
+        )
+        XCTAssertEqual(
+            OCRSplitter.joinHyphenBreaks(["addi-", "tional milk"]),
+            ["additional milk"]
+        )
+    }
+
+    func testYieldHeaderGeneric() {
+        XCTAssertTrue(OCRSplitter.isYieldHeader("Makes 4 servings"))
+        XCTAssertTrue(OCRSplitter.isYieldHeader("Serves 4"))
+        XCTAssertTrue(OCRSplitter.isYieldHeader("PREP: 10 MIN COOK: 15 MIN YIELD: NINE 4-INCH PANCAKES"))
+        // A header in the middle of the page is skipped wherever it appears.
+        let draft = OCRSplitter.split([
+            "Soup", "1 cup rice", "Serves 4", "Stir well and serve.",
+        ])
+        XCTAssertEqual(draft.ingredientLines, ["1 cup rice"])
+        XCTAssertEqual(draft.stepLines, ["Stir well and serve."])
+    }
+
+    func testOcrDraftTimesAndFootnote() {
+        let pancake = OCRSplitter.split(Self.pancakeOcrLines)
+        XCTAssertEqual(pancake.prepMinutes, 10)
+        XCTAssertEqual(pancake.cookMinutes, 15)
+        XCTAssertTrue(pancake.footnote.contains("maple"))
+        let custom = OCRSplitter.split([
+            "Soup", "PREP: 5 MIN COOK: 10 MIN", "1 cup rice", "Stir well.",
+        ])
+        XCTAssertEqual(custom.prepMinutes, 5)
+        XCTAssertEqual(custom.cookMinutes, 10)
+        XCTAssertEqual(custom.ingredientLines, ["1 cup rice"])
+        XCTAssertEqual(custom.stepLines, ["Stir well."])
+    }
+
+    func testPasteFreeTextSplitsSteps() {
+        // Mirrors the Android PasteIngestTest CI case: unnumbered lines after
+        // a complete sentence start new steps instead of merging.
+        let draft = OCRSplitter.split([
+            "Weeknight Miso Salmon",
+            "4 salmon fillets",
+            "3 tbsp white miso",
+            "Heat oven to 220C.",
+            "Whisk miso and glaze.",
+        ])
+        XCTAssertEqual(draft.title, "Weeknight Miso Salmon")
+        XCTAssertEqual(draft.ingredientLines, ["4 salmon fillets", "3 tbsp white miso"])
+        XCTAssertEqual(draft.stepLines, ["Heat oven to 220C.", "Whisk miso and glaze."])
     }
 
     func testHyphenJoin() {

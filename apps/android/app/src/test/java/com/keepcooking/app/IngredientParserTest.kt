@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** JVM port of iOS IngredientParserTests (parser + detector + OCR splitter + clip host). */
@@ -123,6 +124,86 @@ class IngredientParserTest {
         assertNull(IngredientParser.parse("375°F.").quantity)
     }
 
+    @Test fun `step marker strips to quantity`() {
+        val p = IngredientParser.parse("1. 2 cups flour")
+        assertEquals(2.0, p.quantity ?: -1.0, 0.001)
+        assertEquals("cup", p.unit)
+        assertEquals("flour", p.name)
+        val q = IngredientParser.parse("2) 1 tsp salt")
+        assertEquals(1.0, q.quantity ?: -1.0, 0.001)
+        assertEquals("tsp", q.unit)
+        assertEquals("salt", q.name)
+    }
+
+    @Test fun `bare step marker alone`() {
+        val p = IngredientParser.parse("1.")
+        assertNull(p.quantity)
+        assertEquals("1.", p.name)
+        val q = IngredientParser.parse("2)")
+        assertNull(q.quantity)
+        assertEquals("2)", q.name)
+    }
+
+    @Test fun `temperature and duration not ingredients`() {
+        for (line in listOf("375 F", "375F oven", "375 degrees", "375°F", "15 minutes until golden.")) {
+            assertNull(line, IngredientParser.parse(line).quantity)
+        }
+        // Short unitless noun phrases still count.
+        assertEquals(4.0, IngredientParser.parse("4 salmon fillets").quantity ?: -1.0, 0.001)
+        assertEquals(1.0, IngredientParser.parse("1 large egg").quantity ?: -1.0, 0.001)
+        // Long unitless sentences are steps, not ingredients.
+        assertNull(IngredientParser.parse("2 sifted scoops of flour folded gently into batter").quantity)
+    }
+
+    @Test fun `bare numbered marker skipped`() {
+        assertEquals("", OcrSplitter.numberedStepBody("1."))
+        assertEquals("", OcrSplitter.numberedStepBody("2)"))
+        assertNull(OcrSplitter.numberedStepBody("1.5 cups flour"))
+        val draft = OcrSplitter.split(listOf("Title", "1.", "Do stuff."))
+        assertEquals(listOf("Do stuff."), draft.stepLines)
+    }
+
+    @Test fun `compound hyphen join`() {
+        assertEquals(
+            listOf("all-purpose flour"),
+            OcrSplitter.joinHyphenBreaks(listOf("all-", "purpose flour")),
+        )
+        assertEquals(
+            listOf("self-rising flour"),
+            OcrSplitter.joinHyphenBreaks(listOf("self-", "rising flour")),
+        )
+        assertEquals(
+            listOf("additional milk"),
+            OcrSplitter.joinHyphenBreaks(listOf("addi-", "tional milk")),
+        )
+    }
+
+    @Test fun `yield header generic`() {
+        assertTrue(OcrSplitter.isYieldHeader("Makes 4 servings"))
+        assertTrue(OcrSplitter.isYieldHeader("Serves 4"))
+        assertTrue(OcrSplitter.isYieldHeader("PREP: 10 MIN COOK: 15 MIN YIELD: NINE 4-INCH PANCAKES"))
+        // A header in the middle of the page is skipped wherever it appears.
+        val draft = OcrSplitter.split(
+            listOf("Soup", "1 cup rice", "Serves 4", "Stir well and serve."),
+        )
+        assertEquals(listOf("1 cup rice"), draft.ingredientLines)
+        assertEquals(listOf("Stir well and serve."), draft.stepLines)
+    }
+
+    @Test fun `ocr draft times and footnote`() {
+        val pancake = OcrSplitter.split(pancakeOcrLines)
+        assertEquals(10, pancake.prepMinutes)
+        assertEquals(15, pancake.cookMinutes)
+        assertTrue(pancake.footnote.contains("maple"))
+        val custom = OcrSplitter.split(
+            listOf("Soup", "PREP: 5 MIN COOK: 10 MIN", "1 cup rice", "Stir well."),
+        )
+        assertEquals(5, custom.prepMinutes)
+        assertEquals(10, custom.cookMinutes)
+        assertEquals(listOf("1 cup rice"), custom.ingredientLines)
+        assertEquals(listOf("Stir well."), custom.stepLines)
+    }
+
     @Test fun `large egg keeps name`() {
         val p = IngredientParser.parse("1 large egg")
         assertEquals(1.0, p.quantity ?: -1.0, 0.001)
@@ -150,6 +231,10 @@ class IngredientParserTest {
         val draft = OcrSplitter.split(pancakeOcrLines)
         assertEquals("Pancakes", draft.title)
         assertEquals(draft.ingredientLines.toString(), 7, draft.ingredientLines.size)
+        if (draft.stepLines.size < 3) {
+            fail("expected 3 steps, got ${draft.stepLines}")
+            return
+        }
         assertEquals(draft.stepLines.toString(), 3, draft.stepLines.size)
         assertTrue(draft.stepLines[0].startsWith("In medium bowl"))
         assertTrue(draft.stepLines[0].contains("additional 1 to 2 tablespoons milk if necessary."))
