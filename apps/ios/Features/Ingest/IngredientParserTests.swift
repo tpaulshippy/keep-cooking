@@ -116,6 +116,93 @@ final class IngredientParserTests: XCTestCase {
         XCTAssertEqual(draft.stepLines, ["Simmer 20 minutes."])
     }
 
+    func testStepMarkerNotQuantity() {
+        for line in ["1. In medium bowl stir together flour, sugar,",
+                     "2. Heat griddle over medium heat.",
+                     "3) For each pancake pour batter."] {
+            let p = IngredientParser.parse(line)
+            XCTAssertNil(p.quantity, line)
+        }
+        XCTAssertTrue(IngredientParser.isStepMarker("1."))
+        XCTAssertTrue(IngredientParser.isStepMarker("2)"))
+        XCTAssertFalse(IngredientParser.isStepMarker("1.5"))
+        XCTAssertFalse(IngredientParser.isStepMarker("375°F."))
+    }
+
+    func testPureDecimalStillQuantity() {
+        let p = IngredientParser.parse("1.5 cups flour")
+        XCTAssertEqual(p.quantity ?? -1, 1.5, accuracy: 0.001)
+        XCTAssertEqual(p.unit, "cup")
+        // Trailing-dot temperature / footnote tokens never parse.
+        XCTAssertNil(IngredientParser.parse("375°F.").quantity)
+    }
+
+    func testLargeEggKeepsName() {
+        let p = IngredientParser.parse("1 large egg")
+        XCTAssertEqual(p.quantity ?? -1, 1.0, accuracy: 0.001)
+        XCTAssertEqual(p.unit, "")
+        XCTAssertEqual(p.name, "large egg")
+    }
+
+    func testPancakeOcrGrouping() {
+        let draft = OCRSplitter.split(Self.pancakeOcrLines)
+        XCTAssertEqual(draft.title, "Pancakes")
+        XCTAssertEqual(draft.ingredientLines.count, 7, "\(draft.ingredientLines)")
+        XCTAssertEqual(draft.stepLines.count, 3, "\(draft.stepLines)")
+        XCTAssertTrue(draft.stepLines[0].hasPrefix("In medium bowl"))
+        XCTAssertTrue(draft.stepLines[0].contains("additional 1 to 2 tablespoons milk if necessary."))
+        XCTAssertTrue(draft.stepLines[1].hasPrefix("Heat griddle"))
+        XCTAssertTrue(draft.stepLines[2].hasPrefix("For each pancake"))
+        XCTAssertTrue(draft.stepLines[2].contains("maple syrup"))
+        // Yield header + footnote never leak into ingredients.
+        XCTAssertFalse(draft.ingredientLines.joined(separator: " ").contains("PREP"))
+        XCTAssertFalse(draft.ingredientLines.joined(separator: " ").contains("maple"))
+    }
+
+    func testHyphenJoin() {
+        XCTAssertEqual(
+            OCRSplitter.joinHyphenBreaks(["addi-", "tional milk", "stir."]),
+            ["additional milk", "stir."]
+        )
+        XCTAssertEqual(
+            OCRSplitter.joinHyphenBreaks(["if neces-", "sary."]),
+            ["if necessary."]
+        )
+        // Uppercase next line = real hyphen, keep separate.
+        XCTAssertEqual(
+            OCRSplitter.joinHyphenBreaks(["well-", "Stir."]),
+            ["well-", "Stir."]
+        )
+    }
+
+    /// Vision-style pancake page: one entry per visual line, hyphen breaks,
+    /// fragmented steps, PREP/COOK/YIELD header, "*" footnote.
+    static var pancakeOcrLines: [String] {
+        [
+            "Pancakes",
+            "PREP: 10 MIN COOK: 15 MIN YIELD: NINE 4-INCH PANCAKES",
+            "1 cup all-purpose flour",
+            "2 tablespoons sugar",
+            "2 teaspoons baking powder",
+            "1/2 teaspoon salt",
+            "1 cup milk",
+            "1 large egg",
+            "2 tablespoons melted butter",
+            "1. In medium bowl stir together flour, sugar,",
+            "baking powder and salt.",
+            "until fluffy. Beat in milk, egg and melted",
+            "butter until smooth. For thinner pancakes addi-",
+            "tional 1 to 2 tablespoons milk if neces-",
+            "sary.",
+            "2. Heat griddle over medium heat. Lightly grease",
+            "griddle if necessary.",
+            "3. For each pancake pour 1/4 cup batter onto",
+            "hot griddle. Cook until bubbles form and edges",
+            "are dry. Turn; cook until golden.",
+            "* Serve with maple syrup if desired.",
+        ]
+    }
+
     // MARK: - Clip host helper
 
     func testClipHost() {

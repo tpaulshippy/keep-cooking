@@ -48,6 +48,18 @@ public enum IngredientParser {
 
     // MARK: Parse
 
+    /// Step markers like "1.", "2)", "3." look like Doubles ("1." → 1.0)
+    /// but are numbered-step markers, not quantities. Pure decimals like
+    /// "1.5" still count as quantities.
+    static func isStepMarker(_ token: String) -> Bool {
+        guard token.count >= 2,
+              let last = token.last, last == "." || last == ")",
+              token.dropLast().allSatisfy({ $0.isNumber }),
+              !token.dropLast().isEmpty
+        else { return false }
+        return true
+    }
+
     /// Parse one ingredient line. Never returns nil — unparseable lines
     /// become ParsedIngredient(quantity: nil, unit: "", name: line).
     public static func parse(_ line: String) -> ParsedIngredient {
@@ -61,10 +73,12 @@ public enum IngredientParser {
         }
 
         // 1) Quantity: try mixed number "1 1/2", range "2-3", unicode, fraction, decimal.
+        // A leading step marker ("1.", "2)") never counts as a quantity.
         var quantity: Double?
         var quantityText: String?
         var consumed = 0
 
+        if !isStepMarker(tokens[0]) {
         // Mixed number: "<int> <frac|unicode>"
         if tokens.count >= 2,
            let whole = Int(tokens[0]),
@@ -87,6 +101,7 @@ public enum IngredientParser {
             quantity = v.value
             quantityText = tokens[0]
             consumed = 1
+        }
         }
 
         tokens.removeFirst(min(consumed, tokens.count))

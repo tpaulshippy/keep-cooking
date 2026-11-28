@@ -63,6 +63,73 @@ describe('parsePastedText', () => {
   });
 });
 
+describe('pancake cookbook photo OCR', () => {
+  const CLEAN = `Pancakes
+1 large egg
+1 1/4 cups flour
+1 cup milk
+2 tbsp sugar
+2 tbsp oil
+2 tsp baking powder
+1/2 tsp salt
+PREP: 5 min COOK: 10 min MAKES NINE 4-INCH PANCAKES
+1. In medium bowl, whisk together egg, flour, milk, sugar, oil, baking powder, and salt until smooth.
+2. Heat griddle over medium heat and lightly grease; pour batter to form pancakes.
+3. For each pancake, cook until bubbles form, flip and cook until golden; serve warm.
+*If using self-rising flour, omit baking powder and salt.`;
+  const VISION = `Pancakes
+1 large egg
+1 1/4 cups flour
+1 cup milk
+2 tbsp sugar
+2 tbsp oil
+2 tsp baking powder
+1/2 tsp salt
+PREP: 5 min COOK: 10 min ■ NINE 4-INCH PANCAKES
+1. In medium bowl, whisk together egg,
+flour, milk, sugar, oil, baking powder,
+and salt until smooth.
+2. Heat griddle over medium heat and
+lightly grease; pour batter to form
+pancakes.
+3. For each pancake, cook until bubbles
+form, flip and cook until golden; serve
+warm with addi-
+tional milk if neces-
+sary.
+*If using self-rising flour, omit baking
+powder and salt.`;
+  for (const [label, text] of [['clean', CLEAN], ['vision', VISION]] as const) {
+    it(`parses ${label} lines: 7 ingredients, 3 steps`, () => {
+      const r = parsePastedText(text);
+      expect(r.title).toBe('Pancakes');
+      expect(r.ingredients?.map((i) => i.name)).toHaveLength(7);
+      for (const bad of ['In medium', 'Heat griddle', 'For each']) {
+        expect(r.ingredients?.some((i) => i.name.startsWith(bad))).toBe(false);
+      }
+      const egg = r.ingredients?.find((i) => i.name.toLowerCase().includes('egg'));
+      expect(egg?.quantity).toBe(1);
+      expect(egg?.unit ?? '').toBe('');
+      expect(egg?.name).toBe('large egg');
+      expect(r.steps?.map((s) => s.text)).toHaveLength(3);
+      expect(r.steps?.[0]?.text).toContain('In medium bowl');
+      expect(r.steps?.[1]?.text).toContain('Heat griddle');
+      expect(r.steps?.[2]?.text).toContain('For each pancake');
+      for (const s of r.steps ?? []) {
+        expect(s.text).not.toContain('PREP');
+        expect(s.text.endsWith('-')).toBe(false);
+      }
+      expect(r.description).toContain('PREP');
+      expect(r.description).toContain('If using self-rising flour');
+    });
+  }
+  it('supports unicode fractions without misclassifying steps', () => {
+    const r = parsePastedText('Fractions\n¾ cup milk\n1½ cups flour\nStir well.');
+    expect(r.ingredients?.find((i) => i.name === 'milk')?.quantity).toBeCloseTo(0.75);
+    expect(r.ingredients?.find((i) => i.name === 'flour')?.quantity).toBeCloseTo(1.5);
+  });
+});
+
 describe('preview round-trip', () => {
   it('flattens and rebuilds title/ingredients/steps while preserving base metadata', () => {
     const base = {

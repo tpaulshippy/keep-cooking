@@ -139,3 +139,108 @@ describe('clip pipeline (12 fixtures)', () => {
     expect(r.recipe.title).toBe('Weeknight Miso Salmon');
   });
 });
+
+const PANCAKE_CLEAN = `Pancakes
+1 large egg
+1 1/4 cups flour
+1 cup milk
+2 tbsp sugar
+2 tbsp oil
+2 tsp baking powder
+1/2 tsp salt
+PREP: 5 min COOK: 10 min MAKES NINE 4-INCH PANCAKES
+1. In medium bowl, whisk together egg, flour, milk, sugar, oil, baking powder, and salt until smooth.
+2. Heat griddle over medium heat and lightly grease; pour batter to form pancakes.
+3. For each pancake, cook until bubbles form, flip and cook until golden; serve warm.
+*If using self-rising flour, omit baking powder and salt.`;
+
+const PANCAKE_VISION = `Pancakes
+1 large egg
+1 1/4 cups flour
+1 cup milk
+2 tbsp sugar
+2 tbsp oil
+2 tsp baking powder
+1/2 tsp salt
+PREP: 5 min COOK: 10 min ■ NINE 4-INCH PANCAKES
+1. In medium bowl, whisk together egg,
+flour, milk, sugar, oil, baking powder,
+and salt until smooth.
+2. Heat griddle over medium heat and
+lightly grease; pour batter to form
+pancakes.
+3. For each pancake, cook until bubbles
+form, flip and cook until golden; serve
+warm with addi-
+tional milk if neces-
+sary.
+*If using self-rising flour, omit baking
+powder and salt.`;
+
+function expectPancakeResult(r: ReturnType<typeof parseCaption>, original: string, opts?: { hyphenated: boolean }) {
+  expect(r.recipe.title).toBe('Pancakes');
+  expect(r.recipe.servings).toBe(4);
+  // 7 ingredients, none of them a misclassified numbered step.
+  expect(r.recipe.ingredients.map((i) => i.name)).toHaveLength(7);
+  for (const bad of ['In medium', 'Heat griddle', 'For each']) {
+    expect(r.recipe.ingredients.some((i) => i.name.startsWith(bad))).toBe(false);
+  }
+  for (const want of ['egg', 'flour', 'milk', 'sugar', 'oil', 'baking powder', 'salt']) {
+    expect(r.recipe.ingredients.some((i) => i.name.toLowerCase().includes(want))).toBe(true);
+  }
+  // "1 large egg" keeps "large" in the name — it is not a unit.
+  const egg = r.recipe.ingredients.find((i) => i.name.toLowerCase().includes('egg'));
+  expect(egg?.quantity).toBe(1);
+  expect(egg?.unit ?? '').toBe('');
+  expect(egg?.display).toBe('1 large egg');
+  expect(egg?.name).toBe('large egg');
+  // 3 joined steps, no hyphen fragments, no PREP header leaking into steps.
+  expect(r.recipe.steps.map((s) => s.text)).toHaveLength(3);
+  expect(r.recipe.steps[0]!.text).toContain('In medium bowl');
+  expect(r.recipe.steps[1]!.text).toContain('Heat griddle');
+  expect(r.recipe.steps[2]!.text).toContain('For each pancake');
+  for (const s of r.recipe.steps) {
+    expect(s.text).not.toContain('PREP');
+    expect(s.text.endsWith('-')).toBe(false);
+    expect(s.text).not.toMatch(/[a-z]-\s/i);
+  }
+  if (opts?.hyphenated) {
+    // De-hyphenated Vision fragments rejoin with no space.
+    expect(r.recipe.steps[2]!.text).toContain('additional');
+    expect(r.recipe.steps[2]!.text).toContain('necessary');
+  }
+  // Footnote is preserved but never becomes a numbered step.
+  expect(r.recipe.steps).toHaveLength(3);
+  // Original text (incl. PREP line + footnote) stays in the description.
+  expect(r.recipe.description).toContain('PREP');
+  expect(r.recipe.description).toContain('If using self-rising flour');
+  expect(r.recipe.description).toContain(original.split('\n')[1]!);
+  // PREP/COOK minutes extracted, servings left at default.
+  expect(r.recipe.prepMinutes).toBe(5);
+  expect(r.recipe.cookMinutes).toBe(10);
+}
+
+describe('pancake cookbook photo OCR', () => {
+  it('parses clean pasted lines: 7 ingredients, 3 steps', () => {
+    expectPancakeResult(parseCaption(PANCAKE_CLEAN), PANCAKE_CLEAN);
+  });
+  it('parses hyphenated Vision-style lines: 7 ingredients, 3 steps', () => {
+    expectPancakeResult(parseCaption(PANCAKE_VISION), PANCAKE_VISION, { hyphenated: true });
+  });
+  it('supports unicode and mixed fractions, known units only', () => {
+    const r = parseCaption('Fractions\n¾ cup milk\n1½ cups flour\n¼ tsp salt\nStir well.');
+    const byName = Object.fromEntries(r.recipe.ingredients.map((i) => [i.name, i]));
+    expect(byName['milk']?.quantity).toBeCloseTo(0.75);
+    expect(byName['milk']?.unit).toBe('cup');
+    expect(byName['flour']?.quantity).toBeCloseTo(1.5);
+    expect(byName['flour']?.unit).toBe('cups');
+    expect(byName['salt']?.quantity).toBeCloseTo(0.25);
+    // Unknown words after a qty are name, not unit ...
+    const egg = parseCaption('T\n1 large egg\nCook.');
+    expect(egg.recipe.ingredients[0]?.unit ?? '').toBe('');
+    expect(egg.recipe.ingredients[0]?.name).toBe('large egg');
+    // ... and bare leading numbers (temps, counts) are never ingredients.
+    const temp = parseCaption('T\n375°F oven\n2 cups flour\nBake.');
+    expect(temp.recipe.ingredients.some((i) => /375|°F/.test(i.name))).toBe(false);
+  });
+});

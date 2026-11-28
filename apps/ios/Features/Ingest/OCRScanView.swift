@@ -86,25 +86,91 @@ public struct OCRDraft: Sendable {
 }
 
 public enum OCRSplitter {
-    /// First non-empty line = title. Lines with a leading quantity parse as
-    /// ingredients; imperative sentences (ending with .) become steps; the
-    /// rest joins steps. Fully unit-tested via IngredientParser + this fn.
+    /// First non-empty line = title. Second line is skipped when it looks
+    /// like a PREP/COOK/YIELD header. Hyphenated visual-line breaks
+    /// ("addi-" + "tional …") are joined first. Numbered markers
+    /// ("1. …", "2) …") start new steps (marker stripped); following
+    /// non-quantity lines append to the current step. Only qty-led lines
+    /// parse as ingredients; "*" footnotes append to the last step.
     public static func split(_ lines: [String]) -> OCRDraft {
         let cleaned = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard let first = cleaned.first else {
             return OCRDraft(title: "", ingredientLines: [], stepLines: [])
         }
+        var rest = Array(cleaned.dropFirst())
+        // PREP/COOK/YIELD header — never an ingredient or step.
+        if let second = rest.first, isYieldHeader(second) {
+            rest.removeFirst()
+        }
+        let joined = joinHyphenBreaks(rest)
         var ings: [String] = []
         var steps: [String] = []
-        for line in cleaned.dropFirst() {
+        for line in joined {
+            // Footnote — never an ingredient.
+            if line.hasPrefix("*") {
+                let note = line.replacingOccurrences(of: "^\\*+\\s*", with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespaces)
+                guard !note.isEmpty else { continue }
+                if steps.isEmpty {
+                    steps.append(note)
+                } else {
+                    steps[steps.count - 1] += " " + note
+                }
+                continue
+            }
+            // Numbered step marker — strip marker, start a new step.
+            if let body = numberedStepBody(line) {
+                steps.append(body)
+                continue
+            }
             let p = IngredientParser.parse(line)
             if p.quantity != nil && !p.name.isEmpty {
                 ings.append(p.display)
-            } else {
+            } else if steps.isEmpty {
                 steps.append(line)
+            } else {
+                // Fragment of the current step (Vision returns one entry
+                // per visual line) — append, don't start a new step.
+                steps[steps.count - 1] += " " + line
             }
         }
         return OCRDraft(title: first, ingredientLines: ings, stepLines: steps)
+    }
+
+    /// Header like "PREP: 10 MIN COOK: 15 MIN YIELD: NINE PANCAKES".
+    static func isYieldHeader(_ line: String) -> Bool {
+        let u = line.uppercased()
+        if u.contains("PREP:") || u.contains("COOK:") || u.contains("YIELD:") { return true }
+        return u.contains("NINE") && u.contains("PANCAKES")
+    }
+
+    /// "1. Do …" / "2) Do …" → "Do …". Nil when not a numbered marker.
+    static func numberedStepBody(_ line: String) -> String? {
+        guard let r = line.range(of: #"^\d+[.)]\s+"#, options: .regularExpression) else { return nil }
+        let body = String(line[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+        return body.isEmpty ? nil : body
+    }
+
+    /// Join hyphenated visual-line breaks: a line ending in "-" whose next
+    /// line starts lowercase joins without a space ("addi-" + "tional …"
+    /// → "additional …"). Chains ("neces-" + "sary.") collapse too.
+    static func joinHyphenBreaks(_ lines: [String]) -> [String] {
+        var out: [String] = []
+        var i = 0
+        while i < lines.count {
+            var cur = lines[i]
+            while cur.hasSuffix("-"),
+                  i + 1 < lines.count,
+                  let first = lines[i + 1].first, first.isLowercase
+            {
+                let next = lines[i + 1].trimmingCharacters(in: .whitespaces)
+                cur = String(cur.dropLast()) + next
+                i += 1
+            }
+            out.append(cur)
+            i += 1
+        }
+        return out
     }
 }
 

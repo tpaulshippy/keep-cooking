@@ -36,6 +36,17 @@ object IngredientParser {
         "slice" to "slice", "slices" to "slice", "pinch" to "pinch", "dash" to "dash",
     )
 
+    /** Step markers like "1.", "2)", "3." look like Doubles ("1." → 1.0)
+     * but are numbered-step markers, not quantities. Pure decimals like
+     * "1.5" still count as quantities. */
+    fun isStepMarker(token: String): Boolean {
+        if (token.length < 2) return false
+        val last = token.last()
+        if (last != '.' && last != ')') return false
+        val head = token.dropLast(1)
+        return head.isNotEmpty() && head.all { it.isDigit() }
+    }
+
     /** Parse one ingredient line. Never returns null — unparseable lines keep the whole line as name. */
     fun parse(line: String): ParsedIngredient {
         val trimmed = line.trim()
@@ -47,6 +58,8 @@ object IngredientParser {
         var quantityText: String? = null
         var consumed = 0
 
+        // A leading step marker ("1.", "2)") never counts as a quantity.
+        if (!isStepMarker(tokens[0])) {
         // Mixed number "<int> <frac|unicode>"
         if (tokens.size >= 2 && tokens[0].toIntOrNull() != null && fractionValue(tokens[1]) != null) {
             quantity = tokens[0].toInt() + fractionValue(tokens[1])!!
@@ -75,6 +88,7 @@ object IngredientParser {
                 quantityText = tokens[0]
                 consumed = 1
             }
+        }
         }
 
         repeat(minOf(consumed, tokens.size)) { tokens.removeAt(0) }

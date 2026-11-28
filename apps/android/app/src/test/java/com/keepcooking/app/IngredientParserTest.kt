@@ -102,8 +102,94 @@ class IngredientParserTest {
         assertEquals(listOf("Simmer 20 minutes."), draft.stepLines)
     }
 
+    @Test fun `step marker not quantity`() {
+        for (line in listOf(
+            "1. In medium bowl stir together flour, sugar,",
+            "2. Heat griddle over medium heat.",
+            "3) For each pancake pour batter."
+        )) {
+            assertNull(line, IngredientParser.parse(line).quantity)
+        }
+        assertTrue(IngredientParser.isStepMarker("1."))
+        assertTrue(IngredientParser.isStepMarker("2)"))
+        assertFalse(IngredientParser.isStepMarker("1.5"))
+        assertFalse(IngredientParser.isStepMarker("375°F."))
+    }
+
+    @Test fun `pure decimal still quantity`() {
+        val p = IngredientParser.parse("1.5 cups flour")
+        assertEquals(1.5, p.quantity ?: -1.0, 0.001)
+        assertEquals("cup", p.unit)
+        assertNull(IngredientParser.parse("375°F.").quantity)
+    }
+
+    @Test fun `large egg keeps name`() {
+        val p = IngredientParser.parse("1 large egg")
+        assertEquals(1.0, p.quantity ?: -1.0, 0.001)
+        assertEquals("", p.unit)
+        assertEquals("large egg", p.name)
+    }
+
+    @Test fun `hyphen join`() {
+        assertEquals(
+            listOf("additional milk", "stir."),
+            OcrSplitter.joinHyphenBreaks(listOf("addi-", "tional milk", "stir."))
+        )
+        assertEquals(
+            listOf("if necessary."),
+            OcrSplitter.joinHyphenBreaks(listOf("if neces-", "sary."))
+        )
+        // Uppercase next line = real hyphen, keep separate.
+        assertEquals(
+            listOf("well-", "Stir."),
+            OcrSplitter.joinHyphenBreaks(listOf("well-", "Stir."))
+        )
+    }
+
+    @Test fun `pancake ocr grouping`() {
+        val draft = OcrSplitter.split(pancakeOcrLines)
+        assertEquals("Pancakes", draft.title)
+        assertEquals(draft.ingredientLines.toString(), 7, draft.ingredientLines.size)
+        assertEquals(draft.stepLines.toString(), 3, draft.stepLines.size)
+        assertTrue(draft.stepLines[0].startsWith("In medium bowl"))
+        assertTrue(draft.stepLines[0].contains("additional 1 to 2 tablespoons milk if necessary."))
+        assertTrue(draft.stepLines[1].startsWith("Heat griddle"))
+        assertTrue(draft.stepLines[2].startsWith("For each pancake"))
+        assertTrue(draft.stepLines[2].contains("maple syrup"))
+        assertFalse(draft.ingredientLines.joinToString(" ").contains("PREP"))
+        assertFalse(draft.ingredientLines.joinToString(" ").contains("maple"))
+    }
+
     @Test fun `clip host`() {
         assertEquals("www.allrecipes.com", clipHost("https://www.allrecipes.com/recipe/123"))
         assertEquals("caption-only", clipHost(null))
+    }
+
+    companion object {
+        /** Vision-style pancake page: one entry per visual line, hyphen breaks,
+         * fragmented steps, PREP/COOK/YIELD header, "*" footnote. */
+        val pancakeOcrLines = listOf(
+            "Pancakes",
+            "PREP: 10 MIN COOK: 15 MIN YIELD: NINE 4-INCH PANCAKES",
+            "1 cup all-purpose flour",
+            "2 tablespoons sugar",
+            "2 teaspoons baking powder",
+            "1/2 teaspoon salt",
+            "1 cup milk",
+            "1 large egg",
+            "2 tablespoons melted butter",
+            "1. In medium bowl stir together flour, sugar,",
+            "baking powder and salt.",
+            "until fluffy. Beat in milk, egg and melted",
+            "butter until smooth. For thinner pancakes addi-",
+            "tional 1 to 2 tablespoons milk if neces-",
+            "sary.",
+            "2. Heat griddle over medium heat. Lightly grease",
+            "griddle if necessary.",
+            "3. For each pancake pour 1/4 cup batter onto",
+            "hot griddle. Cook until bubbles form and edges",
+            "are dry. Turn; cook until golden.",
+            "* Serve with maple syrup if desired.",
+        )
     }
 }

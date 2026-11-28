@@ -23,41 +23,172 @@ export function firstNonEmptyLine(text: string): string {
  * Field caps mirror recipeInputSchema (description 8000, step text 8000,
  * ingredient name 300 / display 120) so the local draft stays valid.
  */
-const PASTED_QTY_RE = /^(\d+(?:[./]\d+)?(?:\s+\d+\/\d+)?)\s*([a-zA-Z]*)\s+(.+)$/;
+const UNICODE_FRACTIONS: Record<string, string> = {
+  '½': '1/2', '¼': '1/4', '¾': '3/4',
+  '⅓': '1/3', '⅔': '2/3',
+  '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8',
+  '⅙': '1/6', '⅚': '5/6',
+  '⅕': '1/5', '⅖': '2/5', '⅗': '3/5', '⅘': '4/5',
+  '⅐': '1/7', '⅑': '1/9', '⅒': '1/10',
+};
+
+/** Expand unicode fractions to ascii ("¾" -> "3/4", "1½" -> "1 1/2"). */
+function expandUnicodeFractions(s: string): string {
+  return s.replace(/(\d)?([½¼¾⅓⅔⅛⅜⅝⅞⅙⅚⅕⅖⅗⅘⅐⅑⅒])/g, (m, d: string | undefined, f: string) => {
+    const rep = UNICODE_FRACTIONS[f] ?? f;
+    return d ? `${d} ${rep}` : rep;
+  });
+}
+
+/**
+ * Only these tokens (case-insensitive, trailing punctuation ignored) count as
+ * a unit. Any other word after a qty (e.g. "large" in "1 large egg") is part
+ * of the ingredient name — never a unit.
+ */
+const KNOWN_UNITS = new Set([
+  'teaspoon', 'teaspoons', 'tsp',
+  'tablespoon', 'tablespoons', 'tbsp', 'tbs',
+  'cup', 'cups', 'c',
+  'pint', 'pints', 'pt',
+  'quart', 'quarts', 'qt',
+  'gallon', 'gallons', 'gal',
+  'milliliter', 'milliliters', 'millilitre', 'millilitres', 'ml',
+  'liter', 'liters', 'litre', 'litres', 'l',
+  'gram', 'grams', 'g',
+  'kilogram', 'kilograms', 'kg',
+  'milligram', 'milligrams', 'mg',
+  'ounce', 'ounces', 'oz',
+  'pound', 'pounds', 'lb', 'lbs',
+  'clove', 'cloves',
+  'can', 'cans',
+  'pack', 'packs', 'package', 'packages',
+  'slice', 'slices',
+  'pinch', 'pinches',
+  'dash', 'dashes',
+  'stick', 'sticks',
+  'bunch', 'bunches',
+  'sprig', 'sprigs',
+  'stalk', 'stalks',
+  'head', 'heads',
+  'piece', 'pieces',
+  'cube', 'cubes',
+  'strip', 'strips',
+  'scoop', 'scoops',
+  'box', 'boxes',
+  'bag', 'bags',
+  'bottle', 'bottles',
+  'jar', 'jars',
+  'envelope', 'envelopes',
+  'carton', 'cartons',
+  'drop', 'drops',
+]);
+
+function normUnitToken(tok: string): string {
+  return tok.toLowerCase().replace(/[^a-z]/g, '');
+}
+
+const QTY_NUM_SRC = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:\\.\\d+)?)';
+const QTY_LINE_RE = new RegExp(`^(${QTY_NUM_SRC})\\s+(.+)$`);
+const NUMBERED_LINE_RE = /^\d+[.)]\s+/;
+const FOOTNOTE_LINE_RE = /^\*/;
 const PASTED_STEP_VERB_RE = /^(add|mix|heat|bake|stir|cook|serve|top|pour|chop|diced|minced)/i;
+
+/** Header/meta lines (PREP/COOK/YIELD...) are never ingredients or steps. */
+function isMetaLine(line: string): boolean {
+  if (/^\s*(PREP|COOK|TOTAL(\s+TIME)?)\s*:/i.test(line)) return true;
+  if (/\bPREP\s*:/i.test(line) && /\bCOOK\s*:/i.test(line)) return true;
+  if (/^\s*(MAKES?|SERVES?|SERVINGS?|YIELD)\b/i.test(line)) return true;
+  if (/^\s*[■●▪◾⬛]\s*/.test(line) && /\b(NINE|MAKES?|SERVES?|SERVINGS?|YIELD|PANCAKES?|-INCH)\b/i.test(line)) return true;
+  return false;
+}
+
+function minutesAfter(label: string, line: string): number | null {
+  const m = line.match(new RegExp(`${label}\\s*:?\\s*(\\d+)`, 'i'));
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseQtyValue(raw: string): number | null {
+  const parts = raw.trim().split(/\s+/);
+  let total = 0;
+  for (const p of parts) {
+    if (p.includes('/')) {
+      const [a, b] = p.split('/').map(Number);
+      if (!b) return null;
+      total += a! / b!;
+    } else {
+      const n = Number(p);
+      if (!Number.isFinite(n)) return null;
+      total += n;
+    }
+  }
+  return total;
+}
+
+interface QtyIngredient {
+  name: string;
+  quantity: number;
+  unit: string;
+}
+
+/**
+ * Parse a qty-led ingredient line, or null when the line is not an
+ * ingredient. A leading number only counts when followed by a known unit
+ * ("2 tbsp sugar") or a short unit-less noun phrase ("1 large egg",
+ * "2 eggs") — so numbered steps ("1. In medium bowl...") and temperatures
+ * ("375°F...") never become ingredients.
+ */
+function parseQtyIngredientLine(line: string): QtyIngredient | null {
+  const expanded = expandUnicodeFractions(line).trim();
+  if (/[°]/.test(expanded)) return null;
+  const qm = expanded.match(QTY_LINE_RE);
+  if (!qm) return null;
+  const rest = qm[2]!.trim();
+  if (!/^[A-Za-z'“"(\[]/.test(rest)) return null;
+  if (/^[A-Za-z]\s+\d/.test(rest)) return null; // dimensions ("x 13 inch")
+  const qty = parseQtyValue(qm[1]!.trim());
+  if (qty == null || !Number.isFinite(qty)) return null;
+  const words = rest.split(/\s+/);
+  if (KNOWN_UNITS.has(normUnitToken(words[0]!)) && words.length >= 2) {
+    const unit = words[0]!.replace(/['"“”‘’).,;:!?()\]]+$/, '');
+    return { name: words.slice(1).join(' '), quantity: qty, unit };
+  }
+  // Unit-less noun phrase only: long sentences are steps, not ingredients.
+  if (words.length > 6) return null;
+  return { name: rest, quantity: qty, unit: '' };
+}
+
+/**
+ * Join hyphenated line-break splits from Vision OCR: a line ending in "-"
+ * glues to the next line with no space ("addi-" + "tional" = "additional").
+ */
+function dehyphenateLines(lines: string[]): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    let cur = lines[i]!;
+    while (cur.endsWith('-') && i + 1 < lines.length) {
+      const nxt = lines[i + 1]!.trimStart().replace(/^([-•]\s+|\d+[.)]\s+)/, '');
+      cur = cur.slice(0, -1) + nxt;
+      i++;
+    }
+    out.push(cur);
+    i++;
+  }
+  return out;
+}
 
 function parsePastedQtyIngredient(
   line: string,
   position: number,
 ): { name: string; quantity?: number | null; unit?: string; display?: string; position?: number } | null {
-  const qm = line.match(PASTED_QTY_RE);
-  if (!qm) return null;
-  const qtyRaw = qm[1]!.trim();
-  let qty: number | null = null;
-  if (qtyRaw.includes('/')) {
-    const parts = qtyRaw.split(/\s+/);
-    let total = 0;
-    let ok = true;
-    for (const p of parts) {
-      if (p.includes('/')) {
-        const [a, b] = p.split('/').map(Number);
-        if (!b) {
-          ok = false;
-          break;
-        }
-        total += a! / b!;
-      } else {
-        total += Number(p);
-      }
-    }
-    qty = ok ? total : null;
-  } else {
-    qty = Number(qtyRaw);
-  }
+  const qi = parseQtyIngredientLine(line);
+  if (!qi) return null;
   return {
-    name: qm[3]!.trim().slice(0, 300),
-    quantity: Number.isFinite(qty) ? qty : null,
-    unit: (qm[2] ?? '').slice(0, 60),
+    name: qi.name.slice(0, 300),
+    quantity: qi.quantity,
+    unit: qi.unit.slice(0, 60),
     display: line.slice(0, 120),
     position,
   };
@@ -67,32 +198,68 @@ export function parsePastedText(
   caption: string,
   opts?: { sourceUrl?: string },
 ): RecipeInput {
-  const lines = caption
+  const rawLines = caption
     .split(/\r?\n/)
-    .map((l) => l.trim().replace(/^([-*•]\s+|\d+[.)]\s+)/, '').trim())
+    .map((l) => l.trim())
     .filter(Boolean);
-  const title = (lines[0] ?? '').slice(0, 60) || 'Pasted draft';
+  const lines = dehyphenateLines(rawLines);
+  const title = (lines[0] ?? '').replace(/^([-*•]\s+|\d+[.)]\s+)/, '').trim().slice(0, 60) || 'Pasted draft';
   const ingredients: { name: string; quantity?: number | null; unit?: string; display?: string; position?: number }[] = [];
   const steps: { text: string; position: number }[] = [];
+  let prepMinutes: number | null = null;
+  let cookMinutes: number | null = null;
+  let sawNumbered = false;
+  let inFootnote = false;
   if (lines.length === 1) {
     // Single-line paste: keep the line as one step (nothing else to split).
     steps.push({ text: lines[0]!.slice(0, 8000), position: 0 });
   } else {
-    for (const line of lines.slice(1)) {
-      const ing = parsePastedQtyIngredient(line, ingredients.length);
+    for (const raw of lines.slice(1)) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (isMetaLine(line)) {
+        prepMinutes ??= minutesAfter('PREP', line);
+        cookMinutes ??= minutesAfter('COOK', line);
+        continue;
+      }
+      if (FOOTNOTE_LINE_RE.test(line)) {
+        inFootnote = true;
+        continue;
+      }
+      const numMark = line.match(NUMBERED_LINE_RE);
+      if (numMark) {
+        inFootnote = false;
+        sawNumbered = true;
+        const text = line.slice(numMark[0].length).trim().slice(0, 8000);
+        if (text && steps.length < 200) steps.push({ text, position: steps.length });
+        continue;
+      }
+      if (inFootnote) {
+        // Wrapped footnote continuation — stays in the description, never a
+        // step or ingredient.
+        continue;
+      }
+      if (/^[\d\s.,;:•\-–—_]+$/.test(line)) continue; // OCR noise (page numbers)
+      if (sawNumbered) {
+        // Soft-wrapped OCR continuation of the current numbered step.
+        steps[steps.length - 1]!.text = `${steps[steps.length - 1]!.text} ${line}`.slice(0, 8000);
+        continue;
+      }
+      const debulleted = line.replace(/^([-•]\s+)/, '').trim();
+      const ing = parsePastedQtyIngredient(debulleted, ingredients.length);
       if (ing) {
         if (ingredients.length < 200) ingredients.push(ing);
         continue;
       }
-      if (line.length < 140 && PASTED_STEP_VERB_RE.test(line)) {
-        if (steps.length < 200) steps.push({ text: line.slice(0, 8000), position: steps.length });
+      if (line.length < 140 && PASTED_STEP_VERB_RE.test(debulleted)) {
+        if (steps.length < 200) steps.push({ text: debulleted.slice(0, 8000), position: steps.length });
         continue;
       }
-      if (ingredients.length === 0) {
-        ingredients.push({ name: line.slice(0, 300), display: line.slice(0, 120), position: 0 });
+      if (ingredients.length === 0 && !/^\d/.test(debulleted)) {
+        ingredients.push({ name: debulleted.slice(0, 300), display: debulleted.slice(0, 120), position: 0 });
         continue;
       }
-      if (steps.length < 200) steps.push({ text: line.slice(0, 8000), position: steps.length });
+      if (steps.length < 200) steps.push({ text: debulleted.slice(0, 8000), position: steps.length });
     }
   }
   return {
@@ -102,6 +269,8 @@ export function parsePastedText(
     source: 'clip',
     ingredients,
     steps,
+    ...(prepMinutes != null ? { prepMinutes } : {}),
+    ...(cookMinutes != null ? { cookMinutes } : {}),
     ...(opts?.sourceUrl ? { sourceUrl: opts.sourceUrl } : {}),
   };
 }
