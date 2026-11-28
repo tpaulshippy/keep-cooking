@@ -1,0 +1,36 @@
+api/src/clip.ts
+  h_6bbd00fe0a456a 221,225-227,229-232,240-241,289-291,298-301,310-313,369-383
+api/test/clip.test.ts
+  h_6bbd00fe0a456a 245-288
+apps/android/app/src/main/java/com/keepcooking/app/ingest/IngredientParser.kt
+  h_6bbd00fe0a456a 50-59,66-80,124-130,197-208
+apps/android/app/src/main/java/com/keepcooking/app/ingest/OcrSplitter.kt
+  h_6bbd00fe0a456a 11-16,20,22,25-39,44,48-51,53-58,63,69,72,74,78-92,94-101,104-106,110,114-132,135,140-143,153-154,162-170
+apps/android/app/src/main/java/com/keepcooking/app/navigation/NavGraph.kt
+  h_6bbd00fe0a456a 84-85,130-131
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/IngestScreen.kt
+  h_6bbd00fe0a456a 70-71,337-338,354-355,455-456,480-481,495-496,504,573-574
+apps/android/app/src/test/java/com/keepcooking/app/IngredientParserTest.kt
+  h_6bbd00fe0a456a 8,127-206,234-237
+apps/ios/Features/Ingest/IngredientParser.swift
+  h_6bbd00fe0a456a 65-73,84-98,137-145,220-232
+apps/ios/Features/Ingest/IngredientParserTests.swift
+  h_6bbd00fe0a456a 140-170,182-185,197-260
+apps/ios/Features/Ingest/OCRScanView.swift
+  h_6bbd00fe0a456a 86-91,95-109,113-114,116,120-123,125-130,136,145,147,149,155-157,159-160,164-166,169-171,174-176,180-181,185-207,209-210,214-217,228,236-251,294-295,500-501,512-513,543
+apps/web/src/ingest.test.ts
+  h_6bbd00fe0a456a 122-127,136-176
+apps/web/src/ingest.ts
+  h_6bbd00fe0a456a 91,96-98,100-103,111-112,160-162,169-172,181-184,249-263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28c1d25d8cb4ace5f91cbbf2c662a013d33c6694",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
