@@ -27,8 +27,6 @@ public final class ShareViewController: UIViewController {
     /// Distinct from didFinish (request completed) so success/failure buttons
     /// can still call completeRequest after the status is shown.
     private var didSettle = false
-    /// Saved URL for the success-state "Open in Keep Cooking" deep link.
-    private var savedURLString: String?
 
     // MARK: - UI
 
@@ -40,7 +38,6 @@ public final class ShareViewController: UIViewController {
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let hintLabel = UILabel()
     private let cancelButton = UIButton(type: .system)
-    private let openAppButton = UIButton(type: .system)
     private let doneButton = UIButton(type: .system)
 
     // MARK: - Lifecycle
@@ -125,19 +122,7 @@ public final class ShareViewController: UIViewController {
         cancelButton.tintColor = accent
         cancelButton.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
 
-        // PRIMARY success action: accent-filled, opens host app clip flow.
-        openAppButton.setTitle("Open in Keep Cooking", for: .normal)
-        openAppButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .headline)
-        openAppButton.backgroundColor = accent
-        openAppButton.setTitleColor(.white, for: .normal)
-        openAppButton.layer.cornerRadius = 12
-        openAppButton.layer.masksToBounds = true
-        openAppButton.contentEdgeInsets = UIEdgeInsets(top: 12, left: 20, bottom: 12, right: 20)
-        openAppButton.accessibilityIdentifier = "ShareOpenAppButton"
-        openAppButton.addTarget(self, action: #selector(openAppTapped), for: .touchUpInside)
-        openAppButton.isHidden = true
-
-        // Secondary success action + failure dismissal: plain Done.
+        // Success dismissal + failure dismissal: plain Done.
         doneButton.setTitle("Done", for: .normal)
         doneButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
         doneButton.tintColor = accent
@@ -145,7 +130,7 @@ public final class ShareViewController: UIViewController {
         doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
         doneButton.isHidden = true
 
-        [iconWrap, titleLabel, statusLabel, spinner, hintLabel, cancelButton, openAppButton, doneButton].forEach(stack.addArrangedSubview)
+        [iconWrap, titleLabel, statusLabel, spinner, hintLabel, cancelButton, doneButton].forEach(stack.addArrangedSubview)
 
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -183,18 +168,17 @@ public final class ShareViewController: UIViewController {
             spinner.startAnimating()
             // Loading: work in flight → Cancel only.
             cancelButton.isHidden = false
-            openAppButton.isHidden = true
             doneButton.isHidden = true
         case .success(let message):
             iconView.image = UIImage(systemName: "checkmark.circle.fill")
             iconView.tintColor = .systemGreen
             iconWrap.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.15)
             statusLabel.text = message
-            hintLabel.text = "Open the app to review"
+            hintLabel.text = "Open Keep Cooking to review your clip"
             spinner.stopAnimating()
-            // Success: PRIMARY open-app + secondary Done.
+            // Success: Done only (NSExtensionContext.open is unsupported
+            // from share-services extensions, so no open-app button).
             cancelButton.isHidden = true
-            openAppButton.isHidden = false
             doneButton.isHidden = false
         case .failure(let message):
             iconView.image = UIImage(systemName: "exclamationmark.circle.fill")
@@ -205,7 +189,6 @@ public final class ShareViewController: UIViewController {
             spinner.stopAnimating()
             // Failure: Done replaces Cancel (same Done behavior).
             cancelButton.isHidden = true
-            openAppButton.isHidden = true
             doneButton.isHidden = false
         }
     }
@@ -216,30 +199,7 @@ public final class ShareViewController: UIViewController {
                                userInfo: [NSLocalizedDescriptionKey: "Share cancelled"]))
     }
 
-    /// PRIMARY success action: open host app straight into Clip review flow,
-    /// then completeRequest in the open-completion (single-shot, on main).
-    /// Any failure/unavailable open falls back to completing (never strands).
-    @objc private func openAppTapped() {
-        guard let context = extensionContext else {
-            finishCompletion()
-            return
-        }
-        guard let saved = savedURLString,
-              // Strict encoding: recipe URLs often carry their own ?query
-              // (& would split this value into separate query items).
-              let encoded = saved.addingPercentEncoding(withAllowedCharacters: .shareURLQueryValueAllowed),
-              let url = URL(string: "smidgen://clip?url=\(encoded)") else {
-            finishCompletion()
-            return
-        }
-        context.open(url, completionHandler: { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.finishCompletion()
-            }
-        })
-    }
-
-    /// Secondary success action + failure dismissal: just completes.
+    /// Success + failure dismissal: just completes.
     @objc private func doneTapped() {
         finishCompletion()
     }
@@ -409,7 +369,6 @@ public final class ShareViewController: UIViewController {
             finish(message: "Nothing to share", success: false)
             return
         }
-        savedURLString = trimmed
         ShareStore.enqueue(url: trimmed)
         finish(message: "Saved to Keep Cooking ✓", success: true)
     }
@@ -419,8 +378,8 @@ public final class ShareViewController: UIViewController {
             guard let self, !self.didSettle, !self.didFinish else { return }
             self.didSettle = true // single-shot: status locks; dismissal is via buttons
             self.setState(success ? .success(message) : .failure(message))
-            // No auto-dismiss timer: user taps Open/Done to dismiss.
-            // completeRequest runs in openAppTapped/doneTapped via finishCompletion.
+            // No auto-dismiss timer: user taps Done to dismiss.
+            // completeRequest runs in doneTapped via finishCompletion.
         }
     }
 
@@ -430,14 +389,6 @@ public final class ShareViewController: UIViewController {
         didSettle = true
         spinner.stopAnimating()
         extensionContext?.cancelRequest(withError: error)
-    }
-}
-
-/// Percent-encoding for a full URL embedded as a single query value:
-/// unreserved marks only (RFC 3986 §2.3), so embedded `?&=` never split it.
-private extension CharacterSet {
-    static var shareURLQueryValueAllowed: CharacterSet {
-        CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
     }
 }
 
