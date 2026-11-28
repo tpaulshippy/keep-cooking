@@ -22,6 +22,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- Prod API URL seam: overridden per-config via the SMIDGEN_API_BASE_URL
+	     build setting. Re-apply by hand after any `xcodegen generate`. -->
+	<key>SMIDGEN_API_BASE_URL</key>
+	<string>$(SMIDGEN_API_BASE_URL)</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
