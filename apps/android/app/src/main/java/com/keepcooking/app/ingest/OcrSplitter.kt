@@ -165,7 +165,7 @@ object OcrSplitter {
      * "whole-", "semi-", "non-", "pre-", "re-"). */
     fun compoundHyphenJoin(line: String): Boolean {
         val stem = if (line.endsWith("-")) line.dropLast(1) else line
-        val run = stem.reversed().takeWhile { it.isLetter() }.reversed().joinToString("").lowercase()
+        val run = stem.takeLastWhile { it.isLetter() }.lowercase()
         return run in setOf("all", "self", "whole", "well", "semi", "non", "pre", "re")
     }
 }
