@@ -2173,7 +2173,7 @@ struct SettingsView: View {
                 // This device already has a key that may hold synced data —
                 // require explicit confirmation before switching households.
                 pendingJoin = bundle
-                joinResult = "This device is •\(String(prev.prefix(8))). Joining switches to •\(String(bundle.hash.prefix(8))) and replaces this device's key."
+                joinResult = "This device is •\(String(prev.prefix(8))). Joining switches to •\(String(bundle.hash.prefix(8))) and replaces this device's key. Joining erases this device's local data (recipes, plans, lists, pantry, menus)."
                 return
             }
             finishJoin(try e2eJoin(bundle: bundle), previousHash: previousHash, newHash: bundle.hash)
@@ -2223,11 +2223,13 @@ struct SettingsView: View {
         pasteInput = ""
     }
 
-    /// Deletes every local record across all model types in
+    /// Deletes every synced local record across the syncable model types in
     /// `KeepCookingApp.modelTypes` (children first; Recipe→Ingredient/Step
-    /// and ShoppingList→ListItem also cascade) and saves. Called on household
-    /// hash change only, so the next `sync()` — which enqueues ALL local rows
-    /// each run — cannot upload old-household rows into the new hash bucket.
+    /// and ShoppingList→ListItem also cascade) and saves. SavedSearch is
+    /// local-only by design and is intentionally preserved. Called on
+    /// household hash change only, so the next `sync()` — which enqueues ALL
+    /// local rows each run — cannot upload old-household rows into the new
+    /// hash bucket.
     private func clearLocalDataForHouseholdSwitch() {
         try? modelContext.delete(model: Ingredient.self)
         try? modelContext.delete(model: Step.self)
@@ -2238,7 +2240,6 @@ struct SettingsView: View {
         try? modelContext.delete(model: Plan.self)
         try? modelContext.delete(model: Menu.self)
         try? modelContext.delete(model: Cookbook.self)
-        try? modelContext.delete(model: SavedSearch.self)
         try? modelContext.save()
     }
 

@@ -2038,7 +2038,7 @@ async function doJoin(): Promise<void> {
       // This browser already has a key that may hold synced data — require
       // explicit confirmation before switching households.
       pendingJoin = bundle;
-      joinResult = `This device is •${active.metadata.hash.slice(0, 8)}. Joining switches to •${bundle.hash.slice(0, 8)} and replaces this device's key.`;
+      joinResult = `This device is •${active.metadata.hash.slice(0, 8)}. Joining switches to •${bundle.hash.slice(0, 8)}, replaces this device's key, and erases this device's local data (recipes, plans, lists, pantry, menus).`;
     } else {
       await finishJoin(bundle);
     }

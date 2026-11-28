@@ -348,7 +348,7 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
                                 // synced data — require explicit confirmation
                                 // before switching households.
                                 pendingJoin = bundle
-                                joinResult = "This device is •${active.metadata.hash.take(8)}. Joining switches to •${bundle.hash.take(8)} and replaces this device's key."
+                                joinResult = "This device is •${active.metadata.hash.take(8)}. Joining switches to •${bundle.hash.take(8)}, replaces this device's key, and erases this device's local data (recipes, plans, lists, pantry, menus)."
                             } else {
                                 performJoin(bundle)
                             }
