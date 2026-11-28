@@ -275,7 +275,7 @@ final class ShareReviewFormView: UIView {
 
     private func styleCaption(_ label: UILabel, text: String) {
         label.text = text
-        label.font = UIFont.preferredFont(forTextStyle: .caption)
+        label.font = UIFont.preferredFont(forTextStyle: .footnote)
         label.textColor = .secondaryLabel
         label.adjustsFontForContentSizeCategory = true
     }
