@@ -1,0 +1,14 @@
+apps/web/src/main.ts
+  h_6bbd00fe0a456a 40-44,647-651,654-655,660-667,721-723,725-731,736-737,739-740,765-767,806-810,812
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50aed7bfbe9ed4e70d330cc82574b668f6961cf6",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
