@@ -466,4 +466,57 @@ final class DemoFlowsUITests: XCTestCase {
             "pantry count should drop by exactly one")
         sleep(1)
     }
+
+    // MARK: 6 — pantry-location-pill: single header up top + new location.
+
+    func testPantryLocationPill() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        goDrawer(app, "drawer-pantry")
+        // The top-bar location pill is the single header: it exists…
+        let pill = id(app, "pantry-location-pill")
+        wait(pill, "pantry location pill missing")
+        // …and the old static section pill must be gone (no duplicate).
+        XCTAssertEqual(
+            app.descendants(matching: .any).matching(identifier: "section-pill").count,
+            0, "duplicate Pantry header still present")
+        sleep(1)
+
+        // The pill menu offers the locations + a way to create one.
+        pill.tap()
+        wait(app.buttons["New location…"], "New location entry missing")
+        // Screenshot the open menu, then create a new empty location.
+        sleep(1)
+        let menuShot = app.screenshot()
+        try? menuShot.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/kc-pantry-pill-menu-ios.png"))
+        add(XCTAttachment(screenshot: menuShot))
+        app.buttons["New location…"].tap()
+        let nameField = app.textFields["Name"]
+        wait(nameField, "new location name field missing")
+        nameField.tap()
+        nameField.typeText("Garage")
+        app.buttons["Create"].tap()
+        sleep(1)
+        // The pill switches to the new location…
+        XCTAssertTrue(
+            pill.label.contains("Garage"),
+            "pill did not switch to the new location")
+        // …and the empty location survives switching away and back
+        // (the tab only reports locations with items, so the shell must
+        // merge rather than replace its list).
+        pill.tap()
+        wait(app.buttons["Pantry"], "Pantry entry missing")
+        app.buttons["Pantry"].tap()
+        sleep(1)
+        pill.tap()
+        wait(app.buttons["Garage"], "empty location lost after switching away")
+        app.buttons["Garage"].tap()
+        sleep(1)
+
+        let shot = app.screenshot()
+        let url = URL(fileURLWithPath: "/tmp/kc-pantry-pill-ios.png")
+        try? shot.pngRepresentation.write(to: url)
+        add(XCTAttachment(screenshot: shot))
+    }
 }
