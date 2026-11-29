@@ -1,5 +1,5 @@
 import './styles.css';
-import { api, resolveApiBase, setApiBaseOverride, getApiBaseOverride, enrollDevice, validateCustomServer, suggest, lookupProduct, getPantryByBarcode } from './api';
+import { api, resolveApiBase, setApiBaseOverride, getApiBaseOverride, enrollDevice, validateCustomServer, suggest, lookupProduct, getPantryByBarcode, WEB_HOUSEHOLD } from './api';
 import type { RecipeInput, ImportFormat, SuggestItem } from './api';
 import { Store, visible, DEFAULT_PANTRY_LOCATION, type SyncEnvelope } from './store';
 import {
@@ -838,7 +838,8 @@ function viewPlan(): void {
       return payload ? { servings: payload.servings, ingredients: payload.ingredients } : undefined;
     };
     const weekPlans = plans.map((pl) => ({ ...(pl.payload as { date: string; servings?: number; recipeId?: string | null }) }));
-    const items = aggregateWeekToList(collectPlanIngredients(weekPlans, days, lookup));
+    const items = aggregateWeekToList(collectPlanIngredients(weekPlans, days, lookup))
+      .map((it) => ({ ...it, id: crypto.randomUUID(), checked: false }));
     store.upsert('list', '', { name: `Week of ${days[0]}`, items });
     navigate('/lists');
   });
@@ -1040,9 +1041,11 @@ function viewLists(): void {
   const aisleOpts = (cur?: string | null): string => {
     const seen = new Set<string>();
     const opts: string[] = [];
+    const blank = (cur ?? '').trim() === '';
     for (const a of [...CANONICAL_AISLES, 'Other']) {
       seen.add(a.toLowerCase());
-      opts.push(`<option${(cur ?? '') === a ? ' selected' : ''}>${esc(a)}</option>`);
+      const selected = blank ? a === 'Other' : (cur ?? '') === a;
+      opts.push(`<option${selected ? ' selected' : ''}>${esc(a)}</option>`);
     }
     const c = (cur ?? '').trim();
     if (c && !seen.has(c.toLowerCase())) opts.push(`<option selected>${esc(c)}</option>`);
@@ -1129,6 +1132,8 @@ function viewLists(): void {
   <label>Location <select name="location">${locationOpts(DEFAULT_PANTRY_LOCATION)}</select></label>
   <label>Custom location <input name="locationCustom" placeholder="Optional" /></label>
   <label>Barcode <input name="barcode" placeholder="Optional" /></label>
+  <label>Expires <input name="expiresAt" type="date" /></label>
+  <label>Low threshold <input name="lowThreshold" placeholder="Optional" /></label>
   <button type="submit">Add to pantry (offline OK)</button>`}
   </form>
   ${editingPantry ? `<form id="editpantry"><h3>Edit pantry item</h3>
@@ -1170,7 +1175,7 @@ function viewLists(): void {
     if (!code) return;
     const status = document.getElementById('scanstatus');
     if (status) status.textContent = `Looking up ${code}…`;
-    const [stocked, product] = await Promise.all([getPantryByBarcode(code), lookupProduct(code)]);
+    const [stocked, product] = await Promise.all([getPantryByBarcode(code, WEB_HOUSEHOLD), lookupProduct(code, WEB_HOUSEHOLD)]);
     const name = stocked?.name ?? product?.name ?? '';
     const aisle = stocked?.aisle ?? product?.aisle ?? '';
     if (status) {
@@ -1190,6 +1195,8 @@ function viewLists(): void {
       const pname = document.getElementById('pantry-name') as HTMLInputElement | null;
       pname?.focus();
       if (pname) pname.value = name || code;
+      const pbarcode = document.querySelector('#addpantry [name="barcode"]') as HTMLInputElement | null;
+      if (pbarcode) pbarcode.value = code;
     }
   });
 
@@ -1199,9 +1206,9 @@ function viewLists(): void {
     // A hand edit discards the previously picked suggestion metadata.
     delete addName.dataset.aisle;
     delete addName.dataset.barcode;
+    const seq = ++suggestSeq;
     window.clearTimeout(suggestTimer);
     suggestTimer = window.setTimeout(async () => {
-      const seq = ++suggestSeq;
       const query = addName.value;
       if (query.trim().length < 2) {
         suggestRows = [];
@@ -1212,7 +1219,7 @@ function viewLists(): void {
         return;
       }
       try {
-        suggestRows = await suggest(query);
+        suggestRows = await suggest(query, WEB_HOUSEHOLD);
       } catch {
         suggestRows = [];
       }
@@ -1305,10 +1312,9 @@ function viewLists(): void {
     b.addEventListener('click', () => {
       if (!current) return;
       const idx = Number(b.dataset.itemdel);
-      if (editingItemKey === itemKey(items[idx], idx)) {
-        editingItemKey = null;
-        editingItemListId = null;
-      }
+      // Any structural delete shifts idx: keys; always cancel the edit.
+      editingItemKey = null;
+      editingItemListId = null;
       const latest = store.state.lists.find((l) => l.id === current.id);
       const payload = (latest?.payload ?? cp) as { name?: string; items?: ShopRow[] };
       const nextItems = (payload.items ?? []).filter((_, j) => j !== idx);
@@ -1409,11 +1415,14 @@ function viewLists(): void {
     const name = String(fd.get('name') || '').trim();
     if (!name) return;
     const customLoc = String(fd.get('locationCustom') || '').trim();
+    const expiresRaw = String(fd.get('expiresAt') || '').trim();
     const fields: PantryForm = {
       name,
       quantity: String(fd.get('quantity') || ''),
       location: customLoc || String(fd.get('location') || '') || DEFAULT_PANTRY_LOCATION,
       barcode: String(fd.get('barcode') || ''),
+      expiresAt: expiresRaw || null,
+      lowThreshold: String(fd.get('lowThreshold') || ''),
     };
     store.upsert('pantryItem', '', fields);
     render();
@@ -1554,7 +1563,7 @@ function viewMenus(): void {
         return scaleIngredientsForServings(payload.ingredients ?? [], recipeServings, en.servings ?? recipeServings)
           .map((i) => ({ ...i, recipeId: r?.id }));
       });
-      store.upsert('list', '', { name: `${mp?.name ?? 'Menu'} — shopping`, items: aggregateWeekToList(ings) });
+      store.upsert('list', '', { name: `${mp?.name ?? 'Menu'} — shopping`, items: aggregateWeekToList(ings).map((it) => ({ ...it, id: crypto.randomUUID(), checked: false })) });
       navigate('/lists');
       return;
     }

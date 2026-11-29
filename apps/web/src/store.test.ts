@@ -216,6 +216,8 @@ describe('pantry defaults', () => {
     const created = store.upsert('pantryItem', '', { name: 'Flour' });
     expect((created.payload as { location: string }).location).toBe('Pantry');
     // An explicit location (even blank-on-edit) is never overwritten.
+    const edited = store.upsert('pantryItem', created.id, { ...(created.payload as object), location: '' });
+    expect((edited.payload as { location: string }).location).toBe('');
     const kept = store.upsert('pantryItem', '', { name: 'Salt', location: 'Spice rack' });
     expect((kept.payload as { location: string }).location).toBe('Spice rack');
   });

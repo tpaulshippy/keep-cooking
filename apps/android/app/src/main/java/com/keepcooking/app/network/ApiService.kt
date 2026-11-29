@@ -160,6 +160,7 @@ data class SuggestItemDto(
     val name: String = "",
     val aisle: String = "",
     val source: String = "",
+    val barcode: String = "",
 )
 
 @kotlinx.serialization.Serializable

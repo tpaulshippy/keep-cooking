@@ -75,26 +75,36 @@ public enum GrocerySort: String, CaseIterable, Hashable, Sendable {
 
 /// Add-item field with a debounced GET /api/suggest dropdown plus a local
 /// fallback (filters existing pantry/list/ingredient names). Selecting a
-/// row fills the name (+ aisle/barcode when known).
+/// row fills the name and stashes its aisle/barcode metadata; submit
+/// forwards `(name, aisle, barcode)` so the caller stores them instead of
+/// discarding them (falls back to nil when the text was edited after pick).
 public struct SuggestField: View {
     @Binding var text: String
     var placeholder: String
     var localCandidates: [String]
     var onPickAisle: ((String) -> Void)?
     var onPickBarcode: ((String) -> Void)?
-    var onSubmit: () -> Void
+    /// Fires on suggestion selection with (name, aisle?, barcode?) so the
+    /// host's Add button can forward the same metadata as onSubmit.
+    var onPick: ((String, String?, String?) -> Void)?
+    var onSubmit: (String, String?, String?) -> Void
     @State private var results: [SuggestResult] = []
     @State private var showDropdown = false
     @State private var task: Task<Void, Never>?
+    @State private var pickedName: String?
+    @State private var pickedAisle: String?
+    @State private var pickedBarcode: String?
 
     public init(text: Binding<String>, placeholder: String = "Add item",
                 localCandidates: [String] = [],
                 onPickAisle: ((String) -> Void)? = nil,
                 onPickBarcode: ((String) -> Void)? = nil,
-                onSubmit: @escaping () -> Void) {
+                onPick: ((String, String?, String?) -> Void)? = nil,
+                onSubmit: @escaping (String, String?, String?) -> Void) {
         _text = text; self.placeholder = placeholder
         self.localCandidates = localCandidates
         self.onPickAisle = onPickAisle; self.onPickBarcode = onPickBarcode
+        self.onPick = onPick
         self.onSubmit = onSubmit
     }
 
@@ -104,7 +114,7 @@ public struct SuggestField: View {
                 .textInputAutocapitalization(.words)
                 .submitLabel(.done)
                 .onChange(of: text) { _, v in debounce(query: v) }
-                .onSubmit { onSubmit() }
+                .onSubmit { onSubmit(text, effectiveAisle, effectiveBarcode) }
             if showDropdown && !results.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Ingredients")
@@ -113,8 +123,12 @@ public struct SuggestField: View {
                     ForEach(results, id: \.name) { r in
                         Button {
                             text = r.name
+                            pickedName = r.name
+                            pickedAisle = r.aisle.isEmpty ? nil : r.aisle
+                            pickedBarcode = r.barcode.isEmpty ? nil : r.barcode
                             if !r.aisle.isEmpty { onPickAisle?(r.aisle) }
                             if !r.barcode.isEmpty { onPickBarcode?(r.barcode) }
+                            onPick?(r.name, pickedAisle, pickedBarcode)
                             showDropdown = false
                         } label: {
                             HStack {
@@ -136,6 +150,16 @@ public struct SuggestField: View {
         }
     }
 
+    /// Stashed metadata, valid only when the text still matches the pick
+    /// (manual edits after picking discard it; the caller guesses instead).
+    private var effectiveAisle: String? {
+        pickedName == text ? pickedAisle : nil
+    }
+
+    private var effectiveBarcode: String? {
+        pickedName == text ? pickedBarcode : nil
+    }
+
     private func debounce(query: String) {
         task?.cancel()
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -147,6 +171,7 @@ public struct SuggestField: View {
             guard !Task.isCancelled else { return }
             var remote: [SuggestResult] = []
             if q.count >= 2 { remote = await ShopNetwork.suggest(query: q) }
+            guard !Task.isCancelled else { return }
             if remote.isEmpty {
                 remote = localSuggest(query: q, candidates: localCandidates)
                     .map { SuggestResult(name: $0, aisle: guessAisle(for: $0)) }
@@ -176,17 +201,55 @@ public struct QuantityStepperRow: View {
     }
 }
 
-private func numericPrefix(_ s: String) -> Double? {
+/// Locale-aware decimal parsing for the stepper (same approach as Android:
+/// parse the numeric prefix with the locale decimal separator, keep the
+/// unit suffix text after the numeric prefix untouched).
+private let stepperNumberFormatter: NumberFormatter = {
+    let f = NumberFormatter()
+    f.numberStyle = .decimal
+    f.locale = Locale.current
+    return f
+}()
+
+/// Splits "1,5 kg" into ("1,5", "kg"): the longest leading run of
+/// number-ish characters (digits, signs, locale decimal/grouping
+/// separators plus ASCII "."/"," fallbacks).
+private func splitNumericPrefix(_ s: String) -> (head: String, unit: String) {
     let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-    let num = String(t.prefix(while: { $0.isNumber || $0 == "." }))
-    return Double(num)
+    let decSep = Locale.current.decimalSeparator ?? "."
+    let grpSep = Locale.current.groupingSeparator ?? ","
+    var i = t.startIndex
+    while i < t.endIndex {
+        let c = t[i]
+        if c.isNumber { i = t.index(after: i); continue }
+        let sc = String(c)
+        if sc == decSep || sc == grpSep || c == "." || c == "," || c == "+" || c == "-" {
+            i = t.index(after: i); continue
+        }
+        break
+    }
+    let head = String(t[..<i])
+    let unit = String(t[i...]).trimmingCharacters(in: .whitespaces)
+    return (head, unit)
+}
+
+private func numericPrefix(_ s: String) -> Double? {
+    let (head, _) = splitNumericPrefix(s)
+    let trimmed = head.trimmingCharacters(in: .whitespaces)
+    guard !trimmed.isEmpty, trimmed.contains(where: { $0.isNumber }) else { return nil }
+    if let n = stepperNumberFormatter.number(from: trimmed) { return n.doubleValue }
+    // ASCII fallback (e.g. "." typed under a "," locale).
+    return Double(trimmed.replacingOccurrences(of: ",", with: "."))
 }
 
 private func setNumericPrefix(_ s: String, to v: Double) -> String {
-    let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-    let idx = t.firstIndex(where: { !$0.isNumber && $0 != "." }) ?? t.endIndex
-    let unit = String(t[idx...]).trimmingCharacters(in: .whitespaces)
-    let n = v.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(v)) : String(v)
+    let (_, unit) = splitNumericPrefix(s)
+    let n: String
+    if v.truncatingRemainder(dividingBy: 1) == 0 {
+        n = String(Int(v))
+    } else {
+        n = stepperNumberFormatter.string(from: NSNumber(value: v)) ?? String(v)
+    }
     return unit.isEmpty ? n : "\(n) \(unit)"
 }
 
@@ -504,13 +567,14 @@ public struct GroceryListsSheet: View {
 /// Multi-list view: each list groups unchecked items under aisle-sorted
 /// Section headers, shows an "X of Y left" progress header, and keeps
 /// checked items collapsible. `onToggle(listId:itemId:)` persists the flip
-/// via the caller's SwiftData context. `onAddItem(listId:name:)` persists a
-/// manually added row (nil = add row hidden).
+/// via the caller's SwiftData context. `onAddItem(listId:name:aisle:barcode:)`
+/// persists a manually added row (nil = add row hidden); the suggest field
+/// forwards picked aisle/barcode metadata when the user chose a suggestion.
 public struct ShopListsView: View {
     private let lists: [ShoppingListSnapshot]
     var onToggle: ((String, String) -> Void)?
     var onAddRecipeToList: ((String) -> Void)? // recipeId -> scaled add sheet
-    var onAddItem: ((String, String) -> Void)? // (listId, name) -> insert item
+    var onAddItem: ((String, String, String?, String?) -> Void)? // (listId, name, aisle, barcode) -> insert item
     var onEditItem: ((String, ShopItemSnapshot) -> Void)? // (listId, item) -> edit screen
     var onBarcode: ((String, String) -> Void)? // (listId, code) -> lookup insert
     var localSuggestNames: [String] = []
@@ -518,6 +582,7 @@ public struct ShopListsView: View {
     var recipeNames: [String: String] = [:]
     @State private var collapsedChecked: Set<String> = []
     @State private var drafts: [String: String] = [:]
+    @State private var pickedMeta: [String: (name: String, aisle: String?, barcode: String?)] = [:]
     @State private var showScannerFor: String? = nil
     @State private var searchText = ""
     @State private var filter: GroceryFilter = .all
@@ -526,7 +591,7 @@ public struct ShopListsView: View {
     public init(lists: [ShoppingListSnapshot],
                 onToggle: ((String, String) -> Void)? = nil,
                 onAddRecipeToList: ((String) -> Void)? = nil,
-                onAddItem: ((String, String) -> Void)? = nil) {
+                onAddItem: ((String, String, String?, String?) -> Void)? = nil) {
         self.lists = lists; self.onToggle = onToggle
         self.onAddRecipeToList = onAddRecipeToList; self.onAddItem = onAddItem
     }
@@ -534,7 +599,7 @@ public struct ShopListsView: View {
     public init(lists: [ShoppingListSnapshot],
                 onToggle: ((String, String) -> Void)? = nil,
                 onAddRecipeToList: ((String) -> Void)? = nil,
-                onAddItem: ((String, String) -> Void)? = nil,
+                onAddItem: ((String, String, String?, String?) -> Void)? = nil,
                 onEditItem: ((String, ShopItemSnapshot) -> Void)?,
                 onBarcode: ((String, String) -> Void)?,
                 localSuggestNames: [String],
@@ -589,14 +654,14 @@ public struct ShopListsView: View {
                                 }
                             }
                         }
-                        if !checkedItems(in: list).isEmpty && filter != .toBuy {
+                        if !filteredChecked(in: list).isEmpty && filter != .toBuy {
                             Section {
                                 DisclosureGroup(isExpanded: checkedBinding(for: list.id)) {
                                     ForEach(filteredChecked(in: list)) { item in
                                         itemRow(listId: list.id, item: item)
                                     }
                                 } label: {
-                                    Text("Checked (\(checkedItems(in: list).count))")
+                                    Text("Checked (\(filteredChecked(in: list).count))")
                                         .font(.subheadline).foregroundStyle(.secondary)
                                 }
                             }
@@ -612,7 +677,13 @@ public struct ShopListsView: View {
                                     SuggestField(text: draftBinding(for: list.id),
                                                  placeholder: "Add item",
                                                  localCandidates: localSuggestNames,
-                                                 onSubmit: { submitDraft(for: list.id) })
+                                                 onPick: { name, aisle, barcode in
+                                        pickedMeta[list.id] = (name, aisle, barcode)
+                                    },
+                                                 onSubmit: { name, aisle, barcode in
+                                        submitDraft(for: list.id, name: name,
+                                                    aisle: aisle, barcode: barcode)
+                                    })
                                     .accessibilityIdentifier("add-item-field-\(list.id)")
                                     if onBarcode != nil {
                                         Button {
@@ -622,7 +693,15 @@ public struct ShopListsView: View {
                                         }
                                         .accessibilityIdentifier("list-scan-button-\(list.id)")
                                     }
-                                    Button("Add") { submitDraft(for: list.id) }
+                                    Button("Add") {
+                                        let draft = draftText(for: list.id)
+                                        if let m = pickedMeta[list.id], m.name == draft {
+                                            submitDraft(for: list.id, name: draft,
+                                                        aisle: m.aisle, barcode: m.barcode)
+                                        } else {
+                                            submitDraft(for: list.id)
+                                        }
+                                    }
                                         .buttonStyle(.bordered)
                                         .disabled(draftText(for: list.id)
                                             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -756,13 +835,19 @@ public struct ShopListsView: View {
             return aisleGroupedNames(items: filteredUnchecked(in: list),
                                      aisleOf: { $0.aisle }, nameOf: { $0.name })
         case .recipe:
-            // Sort By Recipe: group by recipe (nil = "No recipe").
+            // Sort By Recipe: group by recipe, ordered by recipe title
+            // ("No recipe" for nil, "Recipe" fallback), stable by id.
             var seen: [String] = []
             for item in filteredUnchecked(in: list) {
                 let key = item.recipeId ?? ""
                 if !seen.contains(key) { seen.append(key) }
             }
-            return seen
+            return seen.sorted {
+                let lt = $0.isEmpty ? "No recipe" : (recipeNames[$0] ?? "Recipe")
+                let rt = $1.isEmpty ? "No recipe" : (recipeNames[$1] ?? "Recipe")
+                if lt != rt { return lt.localizedCaseInsensitiveCompare(rt) == .orderedAscending }
+                return $0 < $1
+            }
         }
     }
 
@@ -811,11 +896,13 @@ public struct ShopListsView: View {
         Binding(get: { drafts[listId] ?? "" }, set: { drafts[listId] = $0 })
     }
 
-    private func submitDraft(for listId: String) {
-        let text = draftText(for: listId).trimmingCharacters(in: .whitespacesAndNewlines)
+    private func submitDraft(for listId: String, name: String? = nil,
+                             aisle: String? = nil, barcode: String? = nil) {
+        let text = (name ?? draftText(for: listId)).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        onAddItem?(listId, text)
+        onAddItem?(listId, text, aisle, barcode)
         drafts[listId] = ""
+        pickedMeta[listId] = nil
     }
 
     // Kept for callers that sort a flat item array (unchecked first, then aisle).
@@ -846,9 +933,12 @@ public struct PantryView: View {
     @State private var showScanner = false
     var onBarcode: ((String) -> Void)?
     var onEdit: ((PantrySnapshot) -> Void)?
-    var onAdd: ((String) -> Void)?
+    var onAdd: ((String, String?, String?) -> Void)?
     var localSuggestNames: [String] = []
     @State private var draft = ""
+    @State private var pickedName: String?
+    @State private var pickedAisle: String?
+    @State private var pickedBarcode: String?
     @State private var searchText = ""
 
     public init(items: [PantrySnapshot], onBarcode: ((String) -> Void)? = nil) {
@@ -858,7 +948,7 @@ public struct PantryView: View {
     public init(items: [PantrySnapshot],
                 onBarcode: ((String) -> Void)?,
                 onEdit: ((PantrySnapshot) -> Void)?,
-                onAdd: ((String) -> Void)?,
+                onAdd: ((String, String?, String?) -> Void)?,
                 localSuggestNames: [String]) {
         self.items = items; self.onBarcode = onBarcode
         self.onEdit = onEdit; self.onAdd = onAdd
@@ -872,8 +962,20 @@ public struct PantryView: View {
                     HStack {
                         SuggestField(text: $draft, placeholder: "Add pantry item",
                                      localCandidates: localSuggestNames,
-                                     onSubmit: submitDraft)
-                        Button("Add", action: submitDraft)
+                                     onPick: { name, aisle, barcode in
+                            pickedName = name; pickedAisle = aisle; pickedBarcode = barcode
+                        },
+                                     onSubmit: { name, aisle, barcode in
+                            submitDraft(name: name, aisle: aisle, barcode: barcode)
+                        })
+                        Button("Add") {
+                            let d = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if let pn = pickedName, pn == d {
+                                submitDraft(name: d, aisle: pickedAisle, barcode: pickedBarcode)
+                            } else {
+                                submitDraft()
+                            }
+                        }
                             .buttonStyle(.bordered)
                             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -950,11 +1052,13 @@ public struct PantryView: View {
         }
     }
 
-    private func submitDraft() {
-        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func submitDraft(name: String? = nil, aisle: String? = nil,
+                             barcode: String? = nil) {
+        let t = (name ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        onAdd?(t)
+        onAdd?(t, aisle, barcode)
         draft = ""
+        pickedName = nil; pickedAisle = nil; pickedBarcode = nil
     }
 
     private func pantryRow(_ item: PantrySnapshot) -> some View {

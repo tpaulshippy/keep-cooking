@@ -1163,6 +1163,7 @@ components:
         quantity: { type: string }
         aisle: { type: string }
         barcode: { type: string }
+        notes: { type: string }
         checked: { type: boolean, default: false }
         recipeId: { type: string, nullable: true }
     ListItemInput:
@@ -1174,6 +1175,7 @@ components:
         quantity: { type: string }
         aisle: { type: string }
         barcode: { type: string }
+        notes: { type: string }
         checked: { type: boolean }
         recipeId: { type: string, nullable: true }
     PantryItem:
@@ -1188,6 +1190,9 @@ components:
             expiresAt: { type: string, format: date, nullable: true }
             lowThreshold: { type: string }
             barcode: { type: string }
+            notes: { type: string }
+            inStock: { type: boolean }
+            boughtAt: { type: string, format: date, nullable: true }
             householdId: { type: string }
     PantryItemInput:
       type: object
@@ -1200,6 +1205,9 @@ components:
         expiresAt: { type: string, format: date, nullable: true }
         lowThreshold: { type: string }
         barcode: { type: string }
+        notes: { type: string }
+        inStock: { type: boolean }
+        boughtAt: { type: string, format: date, nullable: true }
         householdId: { type: string }
     SuggestResponse:
       type: object

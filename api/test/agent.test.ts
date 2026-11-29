@@ -1157,9 +1157,10 @@ describe('0004 migration is wired into every deploy path', () => {
       expect(i4).toBeGreaterThan(i3);
       expect(i5).toBeGreaterThan(i4);
     }
-    // Fresh BYO-backend script.
+    // Fresh BYO-backend script applies the whole chain via a sorted glob so
+    // future migrations can't be missed (seed.sql skipped: data, not schema).
     const backendSh = readFileSync(join(root, 'scripts/deploy-backend.sh'), 'utf8');
-    expect(backendSh).toContain('0004_agent_enrollments.sql');
-    expect(backendSh).toContain('0005_is_favorite.sql');
+    expect(backendSh).toContain('drizzle/0*.sql');
+    expect(backendSh).toContain('seed.sql');
   });
 });

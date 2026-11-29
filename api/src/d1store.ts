@@ -19,6 +19,7 @@ import {
 } from './store';
 import { envelopeHeader, type EncryptedEnvelope } from './e2e';
 import type { AgentEnrollment } from './agent';
+import { guessAisle } from './aisles';
 
 // D1-backed store. Uses drizzle() for the connection (D1 via Drizzle) and
 // parameterized raw SQL for queries — table/column names match
@@ -142,14 +143,20 @@ export class D1Store extends MemoryStore implements Store {
           steps: stepsByRecipe.get(id) ?? [],
         });
       }
-      const itemsByList = new Map<string, { id: string; name: string; quantity: string; aisle: string; barcode: string; checked: boolean; recipeId: string | null }[]>();
+      const itemsByList = new Map<string, { id: string; name: string; quantity: string; aisle: string; barcode: string; notes: string; checked: boolean; recipeId: string | null }[]>();
       for (const it of await q('SELECT * FROM list_items')) {
         const lid = String(it['list_id']);
         if (!itemsByList.has(lid)) itemsByList.set(lid, []);
+        const nm = String(it['name'] ?? '');
+        const rawAisle = String(it['aisle'] ?? '');
         itemsByList.get(lid)!.push({
-          id: String(it['id']), name: String(it['name'] ?? ''),
-          quantity: String(it['quantity'] ?? ''), aisle: String(it['aisle'] ?? ''),
+          id: String(it['id']), name: nm,
+          quantity: String(it['quantity'] ?? ''),
+          // Legacy rows predate inference: normalize blank aisle in memory
+          // only (no write-back).
+          aisle: rawAisle.trim() ? rawAisle : guessAisle(nm),
           barcode: String(it['barcode'] ?? ''),
+          notes: String(it['notes'] ?? ''),
           checked: Number(it['checked'] ?? 0) === 1,
           recipeId: it['recipe_id'] == null ? null : String(it['recipe_id']),
         });
@@ -165,12 +172,19 @@ export class D1Store extends MemoryStore implements Store {
       }
       for (const p of await q('SELECT * FROM pantry_items')) {
         const id = String(p['id']);
+        const nm = String(p['name'] ?? '');
+        const rawAisle = String(p['aisle'] ?? '');
         this.pantry.set(id, {
-          id, entity: 'pantryItem', householdId: String(p['household_id'] ?? ''), name: String(p['name'] ?? ''),
+          id, entity: 'pantryItem', householdId: String(p['household_id'] ?? ''), name: nm,
           quantity: String(p['quantity'] ?? ''), location: String(p['location'] ?? ''),
-          aisle: String(p['aisle'] ?? ''),
+          // Legacy rows predate inference: normalize blank aisle in memory
+          // only (no write-back).
+          aisle: rawAisle.trim() ? rawAisle : guessAisle(nm),
           expiresAt: p['expires_at'] == null ? null : String(p['expires_at']),
           lowThreshold: String(p['low_threshold'] ?? ''), barcode: String(p['barcode'] ?? ''),
+          notes: String(p['notes'] ?? ''),
+          inStock: p['in_stock'] == null ? true : Number(p['in_stock']) !== 0,
+          boughtAt: p['bought_at'] == null ? null : String(p['bought_at']),
           updatedAt: String(p['updated_at'] ?? ''), deviceId: String(p['device_id'] ?? ''),
           deleted: Number(p['deleted'] ?? 0) === 1,
         });
@@ -604,8 +618,8 @@ export class D1Store extends MemoryStore implements Store {
       );
       for (const it of row.items) {
         await this.persist(
-          'INSERT INTO list_items (id, list_id, name, quantity, aisle, barcode, checked, recipe_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET list_id=excluded.list_id, name=excluded.name, quantity=excluded.quantity, aisle=excluded.aisle, barcode=excluded.barcode, checked=excluded.checked, recipe_id=excluded.recipe_id',
-          it.id, row.id, it.name, it.quantity, it.aisle, (it as { barcode?: string }).barcode ?? '', it.checked ? 1 : 0, it.recipeId,
+          'INSERT INTO list_items (id, list_id, name, quantity, aisle, barcode, notes, checked, recipe_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET list_id=excluded.list_id, name=excluded.name, quantity=excluded.quantity, aisle=excluded.aisle, barcode=excluded.barcode, notes=excluded.notes, checked=excluded.checked, recipe_id=excluded.recipe_id',
+          it.id, row.id, it.name, it.quantity, it.aisle, (it as { barcode?: string }).barcode ?? '', (it as { notes?: string }).notes ?? '', it.checked ? 1 : 0, it.recipeId,
         );
       }
       await this.pruneChildren('list_items', 'list_id', row.id, row.items.map((it) => it.id));
@@ -615,8 +629,8 @@ export class D1Store extends MemoryStore implements Store {
       const row = this.pantry.get(env.id);
       if (!row) return;
       await this.persist(
-        'INSERT INTO pantry_items (id, household_id, name, quantity, location, aisle, expires_at, low_threshold, barcode, updated_at, device_id, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, quantity=excluded.quantity, location=excluded.location, aisle=excluded.aisle, expires_at=excluded.expires_at, low_threshold=excluded.low_threshold, barcode=excluded.barcode, updated_at=excluded.updated_at, device_id=excluded.device_id, deleted=excluded.deleted',
-        row.id, row.householdId, row.name, row.quantity, row.location, row.aisle ?? '', row.expiresAt, row.lowThreshold, row.barcode, row.updatedAt, row.deviceId, row.deleted ? 1 : 0,
+        'INSERT INTO pantry_items (id, household_id, name, quantity, location, aisle, expires_at, low_threshold, barcode, notes, in_stock, bought_at, updated_at, device_id, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, quantity=excluded.quantity, location=excluded.location, aisle=excluded.aisle, expires_at=excluded.expires_at, low_threshold=excluded.low_threshold, barcode=excluded.barcode, notes=excluded.notes, in_stock=excluded.in_stock, bought_at=excluded.bought_at, updated_at=excluded.updated_at, device_id=excluded.device_id, deleted=excluded.deleted',
+        row.id, row.householdId, row.name, row.quantity, row.location, row.aisle ?? '', row.expiresAt, row.lowThreshold, row.barcode, (row as { notes?: string }).notes ?? '', (row as { inStock?: boolean }).inStock === false ? 0 : 1, (row as { boughtAt?: string | null }).boughtAt ?? null, row.updatedAt, row.deviceId, row.deleted ? 1 : 0,
       );
       return;
     }
@@ -655,8 +669,8 @@ export class D1Store extends MemoryStore implements Store {
     );
     for (const it of l.items) {
       await this.persist(
-        'INSERT INTO list_items (id, list_id, name, quantity, aisle, barcode, checked, recipe_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET list_id=excluded.list_id, name=excluded.name, quantity=excluded.quantity, aisle=excluded.aisle, barcode=excluded.barcode, checked=excluded.checked, recipe_id=excluded.recipe_id',
-        it.id, l.id, it.name, it.quantity, it.aisle, it.barcode ?? '', it.checked ? 1 : 0, it.recipeId,
+        'INSERT INTO list_items (id, list_id, name, quantity, aisle, barcode, notes, checked, recipe_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET list_id=excluded.list_id, name=excluded.name, quantity=excluded.quantity, aisle=excluded.aisle, barcode=excluded.barcode, notes=excluded.notes, checked=excluded.checked, recipe_id=excluded.recipe_id',
+        it.id, l.id, it.name, it.quantity, it.aisle, it.barcode ?? '', (it as { notes?: string }).notes ?? '', it.checked ? 1 : 0, it.recipeId,
       );
     }
     await this.pruneChildren('list_items', 'list_id', l.id, l.items.map((it) => it.id));
@@ -671,8 +685,8 @@ export class D1Store extends MemoryStore implements Store {
   override async createPantry(input: any, meta: { deviceId: string; id?: string; updatedAt?: string }): Promise<PantryItem> {
     const p = await super.createPantry(input, meta);
     await this.persist(
-      'INSERT INTO pantry_items (id, household_id, name, quantity, location, aisle, expires_at, low_threshold, barcode, updated_at, device_id, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT(id) DO UPDATE SET name=excluded.name, quantity=excluded.quantity, location=excluded.location, aisle=excluded.aisle, expires_at=excluded.expires_at, low_threshold=excluded.low_threshold, barcode=excluded.barcode, updated_at=excluded.updated_at, device_id=excluded.device_id',
-      p.id, p.householdId, p.name, p.quantity, p.location, p.aisle ?? '', p.expiresAt, p.lowThreshold, p.barcode, p.updatedAt, p.deviceId,
+      'INSERT INTO pantry_items (id, household_id, name, quantity, location, aisle, expires_at, low_threshold, barcode, notes, in_stock, bought_at, updated_at, device_id, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT(id) DO UPDATE SET name=excluded.name, quantity=excluded.quantity, location=excluded.location, aisle=excluded.aisle, expires_at=excluded.expires_at, low_threshold=excluded.low_threshold, barcode=excluded.barcode, notes=excluded.notes, in_stock=excluded.in_stock, bought_at=excluded.bought_at, updated_at=excluded.updated_at, device_id=excluded.device_id',
+      p.id, p.householdId, p.name, p.quantity, p.location, p.aisle ?? '', p.expiresAt, p.lowThreshold, p.barcode, p.notes ?? '', p.inStock === false ? 0 : 1, p.boughtAt ?? null, p.updatedAt, p.deviceId,
     );
     return p;
   }

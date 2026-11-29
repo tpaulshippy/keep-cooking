@@ -6,14 +6,14 @@
 
 export const canonicalAisles = [
   'Produce',
-  'Bakery',
-  'Deli',
+  'Dairy',
   'Meat',
   'Seafood',
-  'Dairy',
+  'Bakery',
+  'Deli',
   'Frozen',
-  'Canned',
   'Dry Goods',
+  'Canned Goods',
   'Pasta',
   'Baking',
   'Spices',
@@ -25,24 +25,29 @@ export const canonicalAisles = [
 
 export type CanonicalAisle = (typeof canonicalAisles)[number];
 
+// First match wins. Evaluation order is NOT the canonical display order:
+// Frozen, Dairy, Snacks, Seafood, Meat, Beverages, Produce, Baking, Bakery,
+// Deli, Canned Goods, Pasta, Spices, Dry Goods, Household, Other.
+// Baking is evaluated BEFORE Bakery so cake mix / frosting route to Baking,
+// not Bakery. Dairy is evaluated BEFORE Snacks so chocolate milk → Dairy.
 const AISLE_RULES: [RegExp, string][] = [
-  // Snacks first: chocolate/chips/cookies/candy must win over baking/dry-goods.
-  [/chocolate|chips?|crackers?|cookies?|candy|candies|snack|popcorn|pretzel|granola\s*bar|trail\s*mix|peanut|almond|walnut|cashew|\bnuts?\b|nachos?/i, 'Snacks'],
-  [/frozen|ice\s*cream|frosting|\bpeas\b/i, 'Frozen'],
-  [/seafood|shrimp|salmon|tuna|\bcod\b|tilapia|shellfish|oyster|clam|mussel|crab|lobster/i, 'Seafood'],
-  [/milk|cheese|yogurt|yoghurt|butter|cream|\beggs?\b/i, 'Dairy'],
-  [/apple|banana|onion|garlic|tomato|lettuce|spinach|potato|carrot|lemon|lime|herb|parsley|cilantro|basil|eggplant|avocado|orange|berry|berries|fruit|vegetable|kale|cucumber|broccoli|mushroom/i, 'Produce'],
+  [/frozen|ice\s*cream|frozen\s*pizza|\bpeas\b/i, 'Frozen'],
+  [/milk|cheese|yogurt|yoghurt|butter|cream|\beggs?\b|parmesan|mozzarella/i, 'Dairy'],
+  [/chocolate|chips?|crackers?|cookies?|candy|candies|snack|popcorn|pretzel|granola\s*bar|trail\s*mix|peanuts?|almonds?|walnuts?|cashews?|\bnuts?\b|nachos?/i, 'Snacks'],
+  [/seafood|shrimp|salmon|tuna|\bcod\b|tilapia|shellfish|oyster|clam|mussel|crab|lobster|anchov|surimi|\bfish\b/i, 'Seafood'],
   [/chicken|beef|pork|turkey|bacon|sausage|steak|\bham\b|meat/i, 'Meat'],
-  [/\bfish\b|anchov|surimi/i, 'Seafood'],
-  [/bread|tortilla|\bbun\b|rolls?|bagel|croissant|muffin|cake|donut|doughnut|pastry|pita/i, 'Bakery'],
+  [/coffee|tea|juice|wine|beer|soda|cola|beverage|water|lemonade/i, 'Beverages'],
+  // tomato(?!...) keeps "tomato paste" falling through to Canned Goods while
+  // every other tomato form stays in Produce.
+  [/apple|banana|berries?|avocado|onion|garlic|tomato(?!\s*paste)|lettuce|spinach|potato|carrot|lemon|lime|herb|parsley|cilantro|basil|eggplant|mushroom|cucumber|broccoli|kale|fruit|vegetable|orange|bell\s*pepper|jalape[ñn]o|habanero|sweet\s*pepper|chili\s*pepper|pepperoncini|banana\s*pepper/i, 'Produce'],
+  [/flour|sugar\b|baking\b|yeast|vanilla|cocoa|frosting|cake\s*mix|brownie|muffin\s*mix|baking\s*(powder|soda)/i, 'Baking'],
+  [/bread|tortilla|\bbun\b|rolls?|bagel|croissant|muffin|donut|doughnut|pastry|pita|\bpizza\b|dough/i, 'Bakery'],
   [/deli|hummus|charcuterie|salami|prosciutto|pastrami|coleslaw|quiche/i, 'Deli'],
-  [/canned|\bcans?\b|soup|broth|\bstock\b/i, 'Canned'],
-  [/pasta|spaghetti|noodle|lasagna|macaroni|penne|linguine|ravioli/i, 'Pasta'],
-  [/baking(\s*powder|\s*soda)?|yeast|cocoa|vanilla|flour|sugar\b/i, 'Baking'],
-  [/spice|salt|pepper|paprika|cumin|oregano|cinnamon|seasoning|turmeric|chili\s*(powder|flakes)?/i, 'Spices'],
-  [/coffee|tea|juice|soda|cola|beer|wine|beverage|drink|sparkling|kombucha|lemonade/i, 'Beverages'],
-  [/soap|detergent|paper|towel|tissue|cleaner|trash|foil|plastic|napkin|household|bleach/i, 'Household'],
-  [/rice|\bbeans?\b|lentil|\boats?\b|quinoa|cereal|grain|oil|vinegar|honey|\bdry\b/i, 'Dry Goods'],
+  [/canned|\bcans?\b|soup|broth|\bstock\b|tomato\s*paste/i, 'Canned Goods'],
+  [/pasta|spaghetti|ramen|noodle|lasagna|macaroni|penne/i, 'Pasta'],
+  [/spice|cinnamon|curry|masala|thyme|rosemary|sage|bay\s*leaf|turmeric|cayenne|seasoning|salsa|soy\s*sauce|hot\s*sauce|ketchup|mustard|mayo|mayonnaise|vinegar|\bsalt\b|\bpepper\b|paprika|cumin|oregano/i, 'Spices'],
+  [/rice|\boil\b|beans?|lentils?|oats?|cereal|honey|quinoa/i, 'Dry Goods'],
+  [/soap|detergent|cleaner|paper\s*towel|toilet|napkin|\bfoil\b|trash\s*bag|sponge|toothpaste|deodorant|lotion|diaper|wipes?|tissue|battery|lightbulb/i, 'Household'],
 ];
 
 export function guessAisle(name: string): string {

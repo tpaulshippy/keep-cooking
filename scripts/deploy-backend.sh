@@ -90,10 +90,16 @@ else
 fi
 
 echo "==> 3/6 D1 schema (remote)"
-for migration in "$API_DIR/drizzle/0001_init.sql" "$API_DIR/drizzle/0002_e2e_blobs.sql" "$API_DIR/drizzle/0003_device_keys.sql" "$API_DIR/drizzle/0004_agent_enrollments.sql" "$API_DIR/drizzle/0005_is_favorite.sql" "$API_DIR/drizzle/0006_editor_metadata.sql"; do
+# Sorted glob so future migrations (0008+, ...) can never be missed by an
+# explicit file list. One-time ALTER TABLEs (no ADD COLUMN IF NOT EXISTS)
+# fail with "duplicate column" on re-runs — the ONLY tolerated failure (see
+# api/scripts/apply-migration.sh). Anything else aborts the deploy.
+for migration in "$API_DIR"/drizzle/0*.sql; do
+  # seed.sql is data, not schema — never apply it here.
+  case "$(basename "$migration")" in seed.sql) continue;; esac
   if [ -f "$migration" ]; then
     echo "    applying $migration --remote"
-    # One-time ALTER TABLEs (0005/0006, no ADD COLUMN IF NOT EXISTS) fail
+    # One-time ALTER TABLEs (no ADD COLUMN IF NOT EXISTS) fail
     # with "duplicate column" on re-runs — the ONLY tolerated failure (see
     # api/scripts/apply-migration.sh). Anything else aborts the deploy.
     "$API_DIR/scripts/apply-migration.sh" --remote "$migration"

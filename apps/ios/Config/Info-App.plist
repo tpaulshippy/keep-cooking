@@ -26,7 +26,7 @@
 	     after any `xcodegen generate`. -->
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo of a cookbook page to scan its text.</string>
+	<string>Scan a cookbook page or barcode to add recipes and grocery items.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Pick a photo of a cookbook page to scan its text.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

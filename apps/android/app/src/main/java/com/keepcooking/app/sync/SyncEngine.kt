@@ -436,6 +436,7 @@ class SyncEngine(
                     checked = o["checked"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
                     recipeId = o.str("recipeId"),
                     barcode = o.str("barcode") ?: "",
+                    notes = o.str("notes") ?: "",
                     updatedAt = remoteTs,
                     deviceId = env.deviceId,
                 )
@@ -446,6 +447,9 @@ class SyncEngine(
     private suspend fun upsertPantry(env: SyncEnvelopeDto, remoteTs: Long) {
         val p = env.payload
         val expires = p.str("expiresAt")?.let {
+            runCatching { LocalDate.parse(it, DateTimeFormatter.ISO_DATE).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+        }
+        val bought = p.str("boughtAt")?.let {
             runCatching { LocalDate.parse(it, DateTimeFormatter.ISO_DATE).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
         }
         database.pantry().upsertAll(
@@ -460,6 +464,9 @@ class SyncEngine(
                     lowThreshold = p.str("lowThreshold") ?: "",
                     barcode = p.str("barcode") ?: "",
                     aisle = p.str("aisle") ?: "",
+                    notes = p.str("notes") ?: "",
+                    inStock = p["inStock"]?.takeIf { it != JsonNull }?.jsonPrimitive?.booleanOrNull ?: true,
+                    boughtAt = bought,
                     updatedAt = remoteTs,
                     deviceId = env.deviceId,
                     deleted = env.deleted,

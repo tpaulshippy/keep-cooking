@@ -63,7 +63,9 @@ public enum ShopNetwork {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard q.count >= 2, let base = baseURL() else { return [] }
         var comps = URLComponents(url: base.appendingPathComponent("suggest"), resolvingAgainstBaseURL: false)
-        comps?.queryItems = [URLQueryItem(name: "q", value: q)]
+        let householdId = E2EKeyStore.loadMetadata()?.householdId ?? "hh-demo"
+        comps?.queryItems = [URLQueryItem(name: "q", value: q),
+                             URLQueryItem(name: "householdId", value: householdId)]
         guard let url = comps?.url else { return [] }
         guard let json = await getJSON(url) else { return [] }
         // Accept {suggestions:[{name,aisle,barcode}]}, {items:[…]}, or bare […].
@@ -105,12 +107,19 @@ public enum ShopNetwork {
     }
 
     /// GET /api/pantry/by-barcode?barcode=… Existing pantry match (name + aisle).
+    /// The endpoint returns a JSON ARRAY — the first element is the match.
     public static func pantryByBarcode(barcode: String) async -> ProductLookupResult? {
         let code = barcode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !code.isEmpty, let base = baseURL() else { return nil }
         var comps = URLComponents(url: base.appendingPathComponent("pantry/by-barcode"), resolvingAgainstBaseURL: false)
         comps?.queryItems = [URLQueryItem(name: "barcode", value: code)]
         guard let url = comps?.url, let json = await getJSON(url) else { return nil }
+        // Array response: first element is the match.
+        if let arr = json as? [[String: Any]], let d = arr.first {
+            let n = string(d, "name", "title", "label")
+            guard !n.isEmpty else { return nil }
+            return ProductLookupResult(name: n, aisle: string(d, "aisle", "category"), barcode: code)
+        }
         if let d = json as? [String: Any] {
             let p = (d["item"] as? [String: Any]) ?? (d["pantryItem"] as? [String: Any]) ?? d
             let n = string(p, "name", "title", "label")

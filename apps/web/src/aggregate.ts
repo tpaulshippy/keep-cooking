@@ -25,21 +25,21 @@ export function aisleRank(aisle: string | undefined | null): number {
 }
 
 const AISLE_RULES: [RegExp, string][] = [
-  [/frozen|ice cream|peas\b|pizza\b/i, 'Frozen'],
+  [/frozen|ice\s*cream|frozen\s*pizza|\bpeas\b/i, 'Frozen'],
   [/milk|cheese|yogurt|yoghurt|butter|cream|\beggs?\b|parmesan|mozzarella/i, 'Dairy'],
-  [/chocolate|chip\b|chips\b|cookie|biscuit|candy|sweets|cracker|pretzel|popcorn|granola bar|snack/i, 'Snacks'],
-  [/apple|banana|berries?|avocado|onion|garlic|tomato|lettuce|spinach|potato|carrot|lemon|lime|herb|parsley|cilantro|basil|eggplant|mushroom|cucumber|broccoli|pepper\b/i, 'Produce'],
-  [/chicken|beef|pork|bacon|sausage|turkey/i, 'Meat'],
-  [/fish|salmon|tuna|shrimp|cod|seafood/i, 'Seafood'],
+  [/chocolate|chips?|crackers?|cookies?|candy|candies|snack|popcorn|pretzel|granola\s*bar|trail\s*mix|peanuts?|almonds?|walnuts?|cashews?|\bnuts?\b|nachos?/i, 'Snacks'],
+  [/seafood|shrimp|salmon|tuna|\bcod\b|tilapia|shellfish|oyster|clam|mussel|crab|lobster|anchov|surimi|\bfish\b/i, 'Seafood'],
+  [/chicken|beef|pork|turkey|bacon|sausage|steak|\bham\b|meat/i, 'Meat'],
+  [/coffee|tea|juice|wine|beer|soda|cola|beverage|water|lemonade/i, 'Beverages'],
+  [/canned|\bcans?\b|soup|broth|\bstock\b|tomato\s*paste/i, 'Canned Goods'],
+  [/pasta|spaghetti|ramen|noodle|lasagna|macaroni|penne/i, 'Pasta'],
+  [/apple|banana|berries?|avocado|onion|garlic|tomato|lettuce|spinach|potato|carrot|lemon|lime|herb|parsley|cilantro|basil|eggplant|mushroom|cucumber|broccoli|kale|fruit|vegetable|orange|bell\s*pepper|jalape[ñn]o|habanero|sweet\s*pepper|chili\s*pepper|pepperoncini|banana\s*pepper/i, 'Produce'],
+  [/flour|sugar\b|baking\b|yeast|vanilla|cocoa|frosting|cake\s*mix|brownie|muffin\s*mix|baking\s*(powder|soda)/i, 'Baking'],
+  [/bread|tortilla|\bbun\b|rolls?|bagel|croissant|muffin|donut|doughnut|pastry|pita|\bpizza\b|dough/i, 'Bakery'],
   [/deli|hummus|charcuterie/i, 'Deli'],
-  [/bread|baguette|tortilla|bun|roll|bagel|pita/i, 'Bakery'],
-  [/canned|\bcan\b|beans|broth|stock|tomato paste/i, 'Canned Goods'],
-  [/pasta|spaghetti|ramen|noodle|lasagna/i, 'Pasta'],
-  [/flour|sugar\b|baking|yeast|vanilla|cocoa|cake mix|brownie|muffin mix/i, 'Baking'],
-  [/spice|cumin|paprika|oregano|cinnamon|curry|masala|sage|thyme|rosemary/i, 'Spices'],
-  [/coffee|tea|juice|soda|water|wine|beer|beverage|cola|lemonade/i, 'Beverages'],
-  [/soap|detergent|tissue|paper towel|cleaner|shampoo|household|trash bag|foil|napkin/i, 'Household'],
-  [/flour|sugar|rice|pasta|spaghetti|noodle|oil|vinegar|spice|salt|pepper|bean|lentil|oat|cereal|honey|quinoa/i, 'Dry Goods'],
+  [/spice|cinnamon|curry|masala|thyme|rosemary|sage|bay\s*leaf|turmeric|cayenne|seasoning|salsa|soy\s*sauce|hot\s*sauce|ketchup|mustard|mayo|mayonnaise|vinegar|\bsalt\b|\bpepper\b|paprika|cumin|oregano/i, 'Spices'],
+  [/rice|\boil\b|beans?|lentils?|oats?|cereal|honey|quinoa/i, 'Dry Goods'],
+  [/soap|detergent|cleaner|paper\s*towel|toilet|napkin|\bfoil\b|trash\s*bag|sponge|toothpaste|deodorant|lotion|diaper|wipes?|tissue|battery|lightbulb/i, 'Household'],
 ];
 
 export function guessAisle(name: string): string {

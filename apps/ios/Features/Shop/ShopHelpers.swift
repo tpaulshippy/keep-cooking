@@ -11,7 +11,7 @@ import Foundation
 /// Unknown aisles sort after known ones, alphabetically.
 public let canonicalAisles = [
     "produce", "bakery", "deli", "meat", "seafood",
-    "dairy", "frozen", "canned", "dry goods", "pasta",
+    "dairy", "frozen", "canned goods", "dry goods", "pasta",
     "baking", "spices", "snacks", "beverages", "household",
 ]
 
@@ -37,9 +37,11 @@ public func aisleSortKey(aisle: String, name: String) -> (Int, String, String) {
 }
 
 /// Normalized aisle key: trimmed + lowercased, so values that differ only
-/// by case or surrounding whitespace group into one section.
+/// by case or surrounding whitespace group into one section. Blank and
+/// "other" collapse to the same "other" bucket (both display as Other).
 public func normalizedAisleKey(_ aisle: String) -> String {
-    aisle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let key = aisle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return key.isEmpty ? "other" : key
 }
 
 public func aisleGroupedNames<T>(items: [T], aisleOf: (T) -> String, nameOf: (T) -> String) -> [String] {
@@ -62,58 +64,80 @@ public func aisleGroupedNames<T>(items: [T], aisleOf: (T) -> String, nameOf: (T)
 // MARK: - Aisle guess (canonical keyword table)
 
 /// Keyword → canonical aisle. Unknown → "Other".
-/// Covers produce/bakery/deli/meat/seafood/dairy/frozen/canned/dry goods/
-/// pasta/baking/spices plus expanded snacks (chocolate/chips/cookies/candy/
-/// crackers/bars), beverages, and household.
+/// Evaluation order: frozen → dairy → snacks → seafood → meat → beverages →
+/// produce → baking → bakery → deli → canned goods → pasta → spices →
+/// dry goods → household. Snacks evaluates before produce/baking so
+/// "potato chips" and "chocolate chip cookies" land in snacks.
+/// Matching: single-word keys match whole words only (the name is
+/// tokenized on non-alphanumerics, so "egg" never matches "eggplant",
+/// "oil" never matches "foil", and "ham" never matches "graham");
+/// multiword keys (contain a space) keep substring matching and are
+/// checked first across all tables (most-specific wins, so "tomato
+/// paste" lands in canned goods despite produce's "tomato", and
+/// "bell pepper" lands in produce despite spices' "pepper").
+/// Produce has NO bare "pepper" or "pizza" keys.
 public func guessAisle(for name: String) -> String {
     let n = name.lowercased()
+    let words: Set<String> = Set(n.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+    func hit(_ key: String) -> Bool {
+        if key.contains(" ") { return n.contains(key) }
+        return words.contains(key)
+    }
     let table: [(aisle: String, keys: [String])] = [
-        ("produce", ["onion", "garlic", "tomato", "lettuce", "spinach", "carrot", "potato",
-                     "avocado", "lemon", "lime", "herb", "basil", "cilantro", "parsley",
-                     "mushroom", "pepper", "cucumber", "broccoli", "apple", "banana", "berry", "berries",
-                     "orange", "kale", "celery", "zucchini", "squash", "asparagus", "cauliflower",
-                     "cabbage", "radish", "beet", "ginger", "lime", "mango", "melon", "peach", "pear",
-                     "plum", "grape", "kiwi", "pineapple", "salad", "arugula", "chard"]),
-        ("bakery", ["bread", "baguette", "bun", "roll", "tortilla", "pita", "bagel", "croissant",
-                    "muffin", "donut", "doughnut", "cake", "pie crust", "croûton", "crouton"]),
-        ("deli", ["deli", "salami", "prosciutto", "pastrami", "hummus", "tzatziki", "charcuterie",
-                  "olive", "pickle", "pimento", "antipasto", "pâté", "pate", "coldcuts", "cold cuts",
-                  "sandwich meat", "rotisserie"]),
-        ("meat", ["chicken", "beef", "pork", "bacon", "sausage", "turkey", "ham", "steak",
-                  "ground meat", "meatball", "brisket", "ribs", "lamb", "veal", "duck"]),
-        ("seafood", ["salmon", "tuna", "shrimp", "cod", "fish", "crab", "lobster", "scallop",
-                     "tilapia", "sardine", "anchovy", "mussel", "clam", "oyster", "halibut"]),
-        ("dairy", ["milk", "cheese", "butter", "cream", "yogurt", "yoghurt", "egg", "parmesan",
-                   "mozzarella", "cheddar", "ghee", "kefir", "ricotta", "feta", "brie", "half-and-half",
-                   "half and half", "sour cream", "cottage cheese"]),
-        ("frozen", ["frozen", "ice cream", "icecream", "gelato", "sorbet", "popsicle", "pizza rolls",
-                    "frozen peas", "frozen berries"]),
-        ("canned", ["canned", "can ", "beans", "tomato paste", "broth", "stock", "canned tuna",
-                    "canned tomato", "chickpea", "lentil soup", "coconut milk", "jarred"]),
-        ("dry goods", ["rice", "oat", "cereal", "quinoa", "lentil", "granola", "muesli", "couscous",
-                       "bulgur", "farro", "barley", "oats", "grain"]),
-        ("pasta", ["pasta", "spaghetti", "ramen", "noodle", "lasagna", "penne", "macaroni",
-                   "fettuccine", "linguine", "orzo", "gnocchi", "udon", "soba", "mac and cheese"]),
-        ("baking", ["flour", "baking", "yeast", "vanilla", "cocoa", "baking powder", "baking soda",
-                    "cornstarch", "chocolate chip", "morsel", "shortening", "food coloring"]),
-        ("spices", ["salt", "pepper", "cumin", "paprika", "oregano", "gochujang", "pesto",
-                    "spice", "cinnamon", "curry", "masala", "thyme", "rosemary", "sage", "bay leaf",
-                    "chili powder", "turmeric", "cayenne", "seasoning", "salsa", "soy sauce",
-                    "hot sauce", "ketchup", "mustard", "mayo", "mayonnaise", "vinegar", "oil"]),
-        ("snacks", ["snack", "chocolate", "chips", "cookie", "cookies", "candy", "crackers",
-                    "cracker", "bars", "granola bar", "protein bar", "popcorn", "pretzel",
-                    "trail mix", "nuts", "almond", "cashew", "peanut", "walnut", "pecan",
-                    "gummy", "brownie", "cupcake", "pastry", "ice pop", "fruit snack"]),
-        ("beverages", ["coffee", "tea", "juice", "wine", "beer", "soda", "seltzer", "sparkling water",
-                       "lemonade", "kombucha", "energy drink", "milkshake", "smoothie", "water",
-                       "cola", "cider", "liquor", "whiskey", "vodka", "latte", "espresso"]),
-        ("household", ["soap", "detergent", "bleach", "cleaner", "disinfect", "paper towel",
-                       "toilet paper", "napkin", "trash bag", "foil", "plastic wrap", "parchment",
-                       "sponge", "broom", "mop", "laundry", "dishwasher", "shampoo", "conditioner",
-                       "toothpaste", "deodorant", "lotion", "diaper", "wipe", "tissue", "battery",
-                       "lightbulb", "trash", "recycling bag"]),
+        ("frozen", ["frozen", "ice cream", "frozen pizza", "peas"]),
+        ("dairy", ["milk", "cheese", "yogurt", "yoghurt", "butter", "cream",
+                   "egg", "eggs", "parmesan", "mozzarella"]),
+        ("snacks", ["chocolate", "chips", "chip", "crackers", "cracker",
+                    "cookies", "cookie", "candy", "candies", "snack", "popcorn",
+                    "pretzel", "granola bar", "protein bar", "trail mix", "nuts",
+                    "nut", "almond", "cashew", "peanut", "walnut", "pecan",
+                    "bars", "nachos"]),
+        ("seafood", ["salmon", "tuna", "shrimp", "cod", "fish", "crab", "lobster",
+                     "scallop", "tilapia", "sardine", "anchovy", "mussel", "clam",
+                     "oyster", "halibut"]),
+        ("meat", ["chicken", "beef", "pork", "bacon", "sausage", "turkey", "ham",
+                  "steak", "ground meat", "meatball", "brisket", "ribs", "lamb",
+                  "veal", "duck"]),
+        ("beverages", ["coffee", "tea", "juice", "wine", "beer", "soda", "cola",
+                       "beverage", "water", "lemonade"]),
+        ("produce", ["apple", "banana", "berries", "berry", "avocado", "onion",
+                     "garlic", "tomato", "lettuce", "spinach", "potato", "carrot",
+                     "lemon", "lime", "herb", "parsley", "cilantro", "basil",
+                     "eggplant", "mushroom", "cucumber", "broccoli", "kale",
+                     "fruit", "vegetable", "orange", "bell pepper", "jalapeño",
+                     "habanero", "sweet pepper", "chili pepper", "pepperoncini",
+                     "banana pepper"]),
+        ("baking", ["flour", "sugar", "baking", "yeast", "vanilla", "cocoa",
+                    "frosting", "cake mix", "brownie", "muffin mix",
+                    "baking powder", "baking soda"]),
+        ("bakery", ["bread", "tortilla", "bun", "rolls", "roll", "bagel",
+                    "croissant", "muffin", "donut", "doughnut", "pastry", "pita",
+                    "pizza", "dough"]),
+        ("deli", ["deli", "salami", "prosciutto", "pastrami", "hummus", "tzatziki",
+                  "charcuterie", "olive", "pickle", "pimento", "antipasto",
+                  "pâté", "pate", "coldcuts", "cold cuts", "sandwich meat",
+                  "rotisserie"]),
+        ("canned goods", ["canned", "can", "soup", "broth", "stock", "tomato paste"]),
+        ("pasta", ["pasta", "spaghetti", "ramen", "noodle", "lasagna", "macaroni",
+                   "penne"]),
+        ("spices", ["spice", "cinnamon", "curry", "masala", "thyme", "rosemary",
+                    "sage", "bay leaf", "turmeric", "cayenne", "seasoning",
+                    "salsa", "soy sauce", "hot sauce", "ketchup", "mustard",
+                    "mayo", "mayonnaise", "vinegar", "salt", "pepper", "paprika",
+                    "cumin", "oregano"]),
+        ("dry goods", ["rice", "oil", "bean", "beans", "lentil", "oat", "cereal",
+                       "honey", "quinoa"]),
+        ("household", ["soap", "detergent", "cleaner", "paper towel", "toilet",
+                       "napkin", "foil", "trash bag", "sponge", "toothpaste",
+                       "deodorant", "lotion", "diaper", "wipe", "tissue",
+                       "battery", "lightbulb", "trash", "recycling bag"]),
     ]
-    for (aisle, keys) in table where keys.contains(where: { n.contains($0) }) {
+    // Pass 1: multiword keys in table order (most specific first).
+    for (aisle, keys) in table where keys.contains(where: { $0.contains(" ") && hit($0) }) {
+        return aisle
+    }
+    // Pass 2: single-word keys (whole-word only) in table order.
+    for (aisle, keys) in table where keys.contains(where: { !$0.contains(" ") && hit($0) }) {
         return aisle
     }
     return "Other"
@@ -124,6 +148,7 @@ public func guessAisle(for name: String) -> String {
 /// Local fallback for the suggest dropdown: filters pantry/list/ingredient
 /// names by prefix/substring, deduped case-insensitively, capped.
 public func localSuggest(query: String, candidates: [String], limit: Int = 8) -> [String] {
+    guard limit > 0 else { return [] }
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     guard q.count >= 1 else { return [] }
     var seen = Set<String>()

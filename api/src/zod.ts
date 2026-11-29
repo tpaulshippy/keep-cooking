@@ -74,13 +74,19 @@ export const recipeInputSchema = z.object({
 });
 
 // ---- Lists ----
+// Child fields are optional WITHOUT defaults so older clients that omit them
+// don't erase stored metadata on update: store.ts fills create-path defaults
+// (aisle blank→guessAisle, barcode/notes→'', checked→false) and updateList
+// pre-merges undefined fields from the current row before rebuilding.
+// Explicit '' still clears (except aisle ''→guess stays).
 export const listItemInputSchema = z.object({
   id: z.string().max(120).optional(),
   name: z.string().min(1).max(300),
-  quantity: z.string().max(120).optional().default(''),
-  aisle: z.string().max(120).optional().default(''),
-  barcode: z.string().max(120).optional().default(''),
-  checked: z.boolean().optional().default(false),
+  quantity: z.string().max(120).optional(),
+  aisle: z.string().max(120).optional(),
+  barcode: z.string().max(120).optional(),
+  notes: z.string().max(2000).optional(),
+  checked: z.boolean().optional(),
   recipeId: z.string().max(120).nullable().optional(),
 });
 export const shoppingListInputSchema = z.object({
@@ -90,14 +96,22 @@ export const shoppingListInputSchema = z.object({
 });
 
 // ---- Pantry ----
+// Same optional-without-default rule as list items: store.ts fills
+// create-path defaults (location blank→'Pantry', aisle blank→guessAisle,
+// barcode/notes→'', inStock→true) and updatePantry pre-merges undefined
+// fields from the current row. Explicit '' still clears (except aisle '' and
+// location '' keep their guess/default).
 export const pantryInputSchema = z.object({
   name: z.string().min(1).max(300),
-  quantity: z.string().max(120).optional().default(''),
-  location: z.string().max(120).optional().default(''),
-  aisle: z.string().max(120).optional().default(''),
+  quantity: z.string().max(120).optional(),
+  location: z.string().max(120).optional(),
+  aisle: z.string().max(120).optional(),
   expiresAt: z.string().date().nullable().optional(),
-  lowThreshold: z.string().max(120).optional().default(''),
-  barcode: z.string().max(120).optional().default(''),
+  lowThreshold: z.string().max(120).optional(),
+  barcode: z.string().max(120).optional(),
+  notes: z.string().max(2000).optional(),
+  inStock: z.boolean().optional(),
+  boughtAt: z.string().date().nullable().optional(),
   householdId: z.string().max(120).optional().default('hh-demo'),
 });
 

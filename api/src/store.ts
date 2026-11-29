@@ -57,6 +57,7 @@ export interface ListItem {
   quantity: string;
   aisle: string;
   barcode: string;
+  notes: string;
   checked: boolean;
   recipeId: string | null;
 }
@@ -81,6 +82,9 @@ export interface PantryItem {
   expiresAt: string | null;
   lowThreshold: string;
   barcode: string;
+  notes: string;
+  inStock: boolean;
+  boughtAt: string | null;
   updatedAt: string;
   deviceId: string;
   deleted: boolean;
@@ -483,6 +487,7 @@ export class MemoryStore implements Store {
           quantity: it.quantity ?? '',
           aisle: rawAisle.trim() ? rawAisle : guessAisle(name),
           barcode: typeof it.barcode === 'string' ? it.barcode : '',
+          notes: typeof it.notes === 'string' ? it.notes : '',
           checked: it.checked ?? false,
           recipeId: it.recipeId ?? null,
         };
@@ -498,7 +503,26 @@ export class MemoryStore implements Store {
   async updateList(id: string, input: any, meta: { deviceId: string }): Promise<ShoppingList | null> {
     const cur = this.lists.get(id);
     if (!cur || cur.deleted) return null;
-    const next = await this.createList(input, { deviceId: meta.deviceId, id });
+    // Pre-merge: older clients omit optional child fields (undefined) — fill
+    // them from the current row so an update never erases metadata it didn't
+    // send. Explicit '' still clears (except aisle ''→guess stays, handled in
+    // createList). Items with new IDs get create-path defaults.
+    const curById = new Map(cur.items.map((it) => [it.id, it]));
+    const rawItems = Array.isArray(input.items) ? input.items : cur.items.map((it) => ({ ...it }));
+    const mergedItems = rawItems.map((it: any) => {
+      const curIt = typeof it?.id === 'string' ? curById.get(it.id) : undefined;
+      if (!curIt) return it;
+      return {
+        ...it,
+        quantity: it.quantity === undefined ? curIt.quantity : it.quantity,
+        aisle: it.aisle === undefined ? curIt.aisle : it.aisle,
+        barcode: it.barcode === undefined ? curIt.barcode : it.barcode,
+        notes: it.notes === undefined ? curIt.notes : it.notes,
+        checked: it.checked === undefined ? curIt.checked : it.checked,
+        recipeId: it.recipeId === undefined ? curIt.recipeId : it.recipeId,
+      };
+    });
+    const next = await this.createList({ ...input, items: mergedItems }, { deviceId: meta.deviceId, id });
     return next;
   }
   async deleteList(id: string, deviceId: string): Promise<boolean> {
@@ -533,6 +557,9 @@ export class MemoryStore implements Store {
       expiresAt: input.expiresAt ?? null,
       lowThreshold: input.lowThreshold ?? '',
       barcode: input.barcode ?? '',
+      notes: typeof input.notes === 'string' ? input.notes : '',
+      inStock: input.inStock ?? true,
+      boughtAt: input.boughtAt ?? null,
       updatedAt: meta.updatedAt ?? nowIso(),
       deviceId: meta.deviceId,
       deleted: false,
@@ -544,7 +571,22 @@ export class MemoryStore implements Store {
   async updatePantry(id: string, input: any, meta: { deviceId: string }): Promise<PantryItem | null> {
     const cur = this.pantry.get(id);
     if (!cur || cur.deleted) return null;
-    return this.createPantry(input, { deviceId: meta.deviceId, id });
+    // Same pre-merge rule as updateList: undefined optional fields inherit
+    // the current row; explicit ''/null/false still clear (except blank aisle
+    // →guess and blank location →'Pantry', handled in createPantry).
+    const merged = {
+      ...input,
+      quantity: input.quantity === undefined ? cur.quantity : input.quantity,
+      location: input.location === undefined ? cur.location : input.location,
+      aisle: input.aisle === undefined ? cur.aisle : input.aisle,
+      expiresAt: input.expiresAt === undefined ? cur.expiresAt : input.expiresAt,
+      lowThreshold: input.lowThreshold === undefined ? cur.lowThreshold : input.lowThreshold,
+      barcode: input.barcode === undefined ? cur.barcode : input.barcode,
+      notes: input.notes === undefined ? cur.notes : input.notes,
+      inStock: input.inStock === undefined ? cur.inStock : input.inStock,
+      boughtAt: input.boughtAt === undefined ? cur.boughtAt : input.boughtAt,
+    };
+    return this.createPantry(merged, { deviceId: meta.deviceId, id });
   }
   async deletePantry(id: string, deviceId: string): Promise<boolean> {
     const p = this.pantry.get(id);
@@ -819,7 +861,15 @@ export class MemoryStore implements Store {
       const trimmed = name.trim();
       if (!trimmed || !trimmed.toLowerCase().startsWith(needle)) return;
       const key = trimmed.toLowerCase();
-      if (!byKey.has(key)) byKey.set(key, { ...s, name: trimmed });
+      const prev = byKey.get(key);
+      if (!prev) {
+        byKey.set(key, { ...s, name: trimmed });
+        return;
+      }
+      // Duplicate lowercase name: first source wins, but fill gaps so aisle /
+      // barcode metadata from a later source isn't discarded.
+      if (!prev.aisle && s.aisle) prev.aisle = s.aisle;
+      if (!prev.barcode && s.barcode) prev.barcode = s.barcode;
     };
     for (const p of this.pantry.values()) {
       if (p.deleted || !inScope(p.householdId)) continue;
@@ -940,6 +990,7 @@ export class MemoryStore implements Store {
             quantity: it.quantity ?? '',
             aisle: rawAisle.trim() ? rawAisle : guessAisle(nm),
             barcode: typeof it.barcode === 'string' ? it.barcode : '',
+            notes: typeof it.notes === 'string' ? it.notes : '',
             checked: it.checked ?? false,
             recipeId: it.recipeId ?? null,
           };
@@ -961,6 +1012,9 @@ export class MemoryStore implements Store {
         aisle: rawAisle.trim() ? rawAisle : guessAisle(nm),
         expiresAt: p.expiresAt ?? null, lowThreshold: p.lowThreshold ?? '',
         barcode: typeof p.barcode === 'string' ? p.barcode : '',
+        notes: typeof p.notes === 'string' ? p.notes : '',
+        inStock: p.inStock ?? true,
+        boughtAt: p.boughtAt ?? null,
         updatedAt: env.updatedAt, deviceId: env.deviceId, deleted: env.deleted,
       });
       return;

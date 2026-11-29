@@ -1769,23 +1769,29 @@ struct ListsTabView: View {
 
     private func toggle(listId: String, itemId: String) {
         guard let item = (try? context.fetch(FetchDescriptor<ListItem>()))?.first(where: { $0.id == itemId }) else { return }
+        let did = currentDeviceId()
         item.checked.toggle()
         item.updatedAt = Date()
-        if let list = liveLists.first(where: { $0.id == listId }) { list.updatedAt = Date() }
+        item.deviceId = did
+        if let list = liveLists.first(where: { $0.id == listId }) { list.updatedAt = Date(); list.deviceId = did }
         try? context.save()
     }
 
     /// Manually added row: persists a new unchecked `ListItem` on `listId`
     /// with a locally guessed aisle; the list re-renders with the item.
-    private func addItem(listId: String, name: String) {
+    private func addItem(listId: String, name: String, aisle: String? = nil, barcode: String? = nil) {
         let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         guard let list = liveLists.first(where: { $0.id == listId }) else { return }
-        let item = ListItem(listId: listId, name: text, aisle: guessAisle(for: text),
-            deviceId: currentDeviceId())
+        let did = currentDeviceId()
+        let item = ListItem(listId: listId, name: text,
+            aisle: (aisle?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? guessAisle(for: text),
+            barcode: barcode ?? "",
+            deviceId: did)
         item.shoppingList = list
         context.insert(item)
         list.updatedAt = Date()
+        list.deviceId = did
         try? context.save()
     }
 
@@ -1796,18 +1802,21 @@ struct ListsTabView: View {
     private func saveEdit(itemId: String, fromListId: String, name: String,
                           notes: String, quantity: String, aisle: String, toListId: String) {
         guard let item = (try? context.fetch(FetchDescriptor<ListItem>()))?.first(where: { $0.id == itemId }) else { return }
+        let did = currentDeviceId()
         item.name = name.isEmpty ? item.name : name
         item.notes = notes
         item.quantity = quantity
         item.aisle = aisle.isEmpty ? guessAisle(for: item.name) : aisle
         item.updatedAt = Date()
+        item.deviceId = did
         if toListId != fromListId,
            let dest = liveLists.first(where: { $0.id == toListId }) {
             item.listId = toListId
             item.shoppingList = dest
             dest.updatedAt = Date()
+            dest.deviceId = did
         }
-        if let src = liveLists.first(where: { $0.id == fromListId }) { src.updatedAt = Date() }
+        if let src = liveLists.first(where: { $0.id == fromListId }) { src.updatedAt = Date(); src.deviceId = did }
         try? context.save()
     }
 
@@ -1829,6 +1838,7 @@ struct ListsTabView: View {
         guard let list = liveLists.first(where: { $0.id == id }) else { return }
         list.name = text
         list.updatedAt = Date()
+        list.deviceId = currentDeviceId()
         try? context.save()
     }
 
@@ -1836,6 +1846,7 @@ struct ListsTabView: View {
         guard let list = liveLists.first(where: { $0.id == id }) else { return }
         list.tombstoned = true
         list.updatedAt = Date()
+        list.deviceId = currentDeviceId()
         try? context.save()
         if selectedListId == id { selectedListId = nil }
         confirmMessage = "Deleted \(list.name)"
@@ -1873,18 +1884,21 @@ struct ListsTabView: View {
         if aisle.isEmpty { aisle = guessAisle(for: name) }
         await MainActor.run {
             guard let list = liveLists.first(where: { $0.id == listId }) else { return }
+            let did = currentDeviceId()
             if let existing = (try? context.fetch(FetchDescriptor<ListItem>()))?.first(where: {
                 $0.barcode == text && $0.listId == listId
             }) {
                 existing.updatedAt = Date()
+                existing.deviceId = did
             } else {
                 let item = ListItem(listId: listId, name: name, aisle: aisle,
-                    barcode: text, deviceId: currentDeviceId())
+                    barcode: text, deviceId: did)
                 item.shoppingList = list
                 context.insert(item)
             }
             // Items ride the parent list envelope: bump it so sync picks this up.
             list.updatedAt = Date()
+            list.deviceId = did
             try? context.save()
         }
     }
@@ -2039,11 +2053,13 @@ struct PantryTabView: View {
         return out
     }
 
-    private func addItem(_ raw: String) {
+    private func addItem(_ raw: String, aisle: String? = nil, barcode: String? = nil) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         context.insert(PantryItem(householdId: "hh-demo", name: text,
-            location: selectedLocation, aisle: guessAisle(for: text),
+            location: selectedLocation,
+            barcode: barcode ?? "",
+            aisle: (aisle?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? guessAisle(for: text),
             boughtAt: Date(), deviceId: currentDeviceId()))
         try? context.save()
     }
@@ -2061,6 +2077,7 @@ struct PantryTabView: View {
         item.aisle = aisle.isEmpty ? guessAisle(for: item.name) : aisle
         item.location = location.isEmpty ? "Pantry" : location
         item.updatedAt = Date()
+        item.deviceId = currentDeviceId()
         try? context.save()
         if (location.isEmpty ? "Pantry" : location) != selectedLocation {
             selectedLocation = location.isEmpty ? "Pantry" : location
@@ -2082,12 +2099,14 @@ struct PantryTabView: View {
         }
         if aisle.isEmpty { aisle = guessAisle(for: name) }
         await MainActor.run {
+            let did = currentDeviceId()
             if let existing = live.first(where: { $0.barcode == text }) {
                 existing.updatedAt = Date()
+                existing.deviceId = did
             } else {
                 context.insert(PantryItem(householdId: "hh-demo", name: name,
                     location: selectedLocation, barcode: text, aisle: aisle,
-                    boughtAt: Date(), deviceId: currentDeviceId()))
+                    boughtAt: Date(), deviceId: did))
             }
             try? context.save()
         }

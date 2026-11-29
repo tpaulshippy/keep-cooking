@@ -22,7 +22,7 @@ export interface ShoppingList { id: string; updatedAt: string; name: string; ite
 export interface ListItem { id?: string; name: string; quantity?: string; aisle?: string; checked?: boolean; recipeId?: string | null; barcode?: string; notes?: string; }
 export interface PantryItem { id: string; updatedAt: string; name: string; quantity?: string; location?: string; aisle?: string; barcode?: string; expiresAt?: string | null; lowThreshold?: string; inStock?: boolean; boughtAt?: string | null; notes?: string; [k: string]: unknown; }
 export interface SuggestItem { name: string; aisle?: string; barcode?: string; }
-export interface SuggestResponse { ingredients: SuggestItem[]; }
+export interface SuggestResponse { suggestions: SuggestItem[]; }
 export interface ProductInfo { barcode: string; name: string; aisle?: string; brand?: string; }
 export interface Plan { id: string; updatedAt: string; date: string; meal: string; recipeId?: string | null; note?: string; servings?: number; [k: string]: unknown; }
 export interface Menu { id: string; updatedAt: string; name: string; entries?: { dayOffset?: number; meal?: string; recipeId?: string; servings?: number }[]; [k: string]: unknown; }
@@ -329,6 +329,9 @@ export function bulkExportUrl(
 /** URL builders for every export route (per-recipe + bulk). */
 export const exportUrls = { recipe: recipeExportUrl, bulk: bulkExportUrl };
 
+/** Single web household id (matches the server default + store writes). */
+export const WEB_HOUSEHOLD = 'hh-demo';
+
 /** Suggestion lookup: GET /suggest?q=&householdId=. Open read. The server
  *  response may be a bare array, {ingredients:[...]}, {suggestions:[...]} or
  *  {items:[...]} — all normalize to SuggestItem[]. Failures resolve to []. */
@@ -374,11 +377,12 @@ export async function suggest(query: string, householdId?: string, base = resolv
 }
 
 /** Barcode product lookup: GET /products/lookup?barcode= (open read). Null on miss. */
-export async function lookupProduct(barcode: string, base = resolveApiBase()): Promise<ProductInfo | null> {
+export async function lookupProduct(barcode: string, householdId?: string, base = resolveApiBase()): Promise<ProductInfo | null> {
   const code = barcode.trim();
   if (!code) return null;
   const url = buildUrl(base, '/products/lookup');
   url.searchParams.set('barcode', code);
+  if (householdId) url.searchParams.set('householdId', householdId);
   let res: Response;
   try {
     res = await fetch(url.toString());
@@ -402,11 +406,12 @@ export async function lookupProduct(barcode: string, base = resolveApiBase()): P
 }
 
 /** Pantry lookup by barcode: GET /pantry/by-barcode?barcode=. Null when not stocked. */
-export async function getPantryByBarcode(barcode: string, base = resolveApiBase()): Promise<PantryItem | null> {
+export async function getPantryByBarcode(barcode: string, householdId?: string, base = resolveApiBase()): Promise<PantryItem | null> {
   const code = barcode.trim();
   if (!code) return null;
   const url = buildUrl(base, '/pantry/by-barcode');
   url.searchParams.set('barcode', code);
+  if (householdId) url.searchParams.set('householdId', householdId);
   let res: Response;
   try {
     res = await fetch(url.toString());
@@ -428,8 +433,8 @@ export async function getPantryByBarcode(barcode: string, base = resolveApiBase(
 export const api = {
   suggest: (query: string, householdId?: string, base?: string) =>
     suggest(query, householdId, base ?? resolveApiBase()),
-  lookupProduct: (barcode: string, base?: string) => lookupProduct(barcode, base ?? resolveApiBase()),
-  getPantryByBarcode: (barcode: string, base?: string) => getPantryByBarcode(barcode, base ?? resolveApiBase()),
+  lookupProduct: (barcode: string, householdId?: string, base?: string) => lookupProduct(barcode, householdId, base ?? resolveApiBase()),
+  getPantryByBarcode: (barcode: string, householdId?: string, base?: string) => getPantryByBarcode(barcode, householdId, base ?? resolveApiBase()),
   base: resolveApiBase,
   health: (base?: string) => req<{ ok: boolean; version?: string }>('GET', '/health', undefined, false, base ?? resolveApiBase()),
   importReport: (input: ImportRequest, base?: string) =>

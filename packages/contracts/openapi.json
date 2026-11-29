@@ -498,6 +498,9 @@
           "name": {
             "type": "string"
           },
+          "notes": {
+            "type": "string"
+          },
           "quantity": {
             "type": "string"
           },
@@ -528,6 +531,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "notes": {
             "type": "string"
           },
           "quantity": {
@@ -628,6 +634,11 @@
               "barcode": {
                 "type": "string"
               },
+              "boughtAt": {
+                "format": "date",
+                "nullable": true,
+                "type": "string"
+              },
               "expiresAt": {
                 "format": "date",
                 "nullable": true,
@@ -636,6 +647,9 @@
               "householdId": {
                 "type": "string"
               },
+              "inStock": {
+                "type": "boolean"
+              },
               "location": {
                 "type": "string"
               },
@@ -643,6 +657,9 @@
                 "type": "string"
               },
               "name": {
+                "type": "string"
+              },
+              "notes": {
                 "type": "string"
               },
               "quantity": {
@@ -661,6 +678,11 @@
           "barcode": {
             "type": "string"
           },
+          "boughtAt": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
           "expiresAt": {
             "format": "date",
             "nullable": true,
@@ -669,6 +691,9 @@
           "householdId": {
             "type": "string"
           },
+          "inStock": {
+            "type": "boolean"
+          },
           "location": {
             "type": "string"
           },
@@ -676,6 +701,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "notes": {
             "type": "string"
           },
           "quantity": {

@@ -147,6 +147,8 @@
                 "name": { "type": "string" },
                 "quantity": { "type": "string" },
                 "aisle": { "type": "string" },
+                "barcode": { "type": "string" },
+                "notes": { "type": "string" },
                 "checked": { "type": "boolean" },
                 "recipeId": { "type": ["string", "null"] }
               }
@@ -189,9 +191,13 @@
           "name": { "type": "string" },
           "quantity": { "type": "string" },
           "location": { "type": "string" },
+          "aisle": { "type": "string" },
           "expiresAt": { "type": ["string", "null"] },
           "lowThreshold": { "type": "string" },
           "barcode": { "type": "string" },
+          "notes": { "type": "string" },
+          "inStock": { "type": "boolean" },
+          "boughtAt": { "type": ["string", "null"] },
           "householdId": { "type": "string" }
         }
       }
@@ -207,9 +213,13 @@
           "name": { "type": "string" },
           "quantity": { "type": "string" },
           "location": { "type": "string" },
+          "aisle": { "type": "string" },
           "expiresAt": { "type": ["string", "null"] },
           "lowThreshold": { "type": "string" },
           "barcode": { "type": "string" },
+          "notes": { "type": "string" },
+          "inStock": { "type": "boolean" },
+          "boughtAt": { "type": ["string", "null"] },
           "householdId": { "type": "string" }
         }
       }

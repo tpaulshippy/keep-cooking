@@ -7,6 +7,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import com.keepcooking.app.data.AppDatabase
 import com.keepcooking.app.data.MIGRATION_2_3
 import com.keepcooking.app.data.MIGRATION_3_4
+import com.keepcooking.app.data.MIGRATION_4_5
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -35,7 +36,7 @@ class Migration23Test {
         val dbName = "migration23-test.db"
         context.getDatabasePath(dbName).delete()
 
-        // Canonical v3 DDL + identity hash straight from Room so every
+        // Canonical v5 DDL + identity hash straight from Room so every
         // non-recipes table matches Room's expected schema exactly.
         val reference = Room.inMemoryDatabaseBuilder(
             context,
@@ -63,9 +64,9 @@ class Migration23Test {
         reference.close()
         assertTrue("reference schema covers recipes", v3Ddl.any { it.first == "recipes" })
 
-        // v2 schema = v4 schema minus nutritionText + v4 shop columns.
-        // (v2 predates barcode/aisle; strip them too so the 2->3->4 chain
-        // exercises both ADD COLUMN migrations.)
+        // v2 schema = v5 schema minus nutritionText + v4/v5 shop columns.
+        // (v2 predates barcode/aisle/notes/inStock/boughtAt; strip them too so
+        // the 2->3->4->5 chain exercises every ADD COLUMN migration.)
         val v2Ddl = v3Ddl.map { (name, sql) ->
             var out = sql
             if (name == "recipes") {
@@ -75,8 +76,16 @@ class Migration23Test {
                     !out.contains("nutritionText"),
                 )
             }
-            if (name == "list_items") out = stripColumn(out, "barcode")
-            if (name == "pantry_items") out = stripColumn(out, "aisle")
+            if (name == "list_items") {
+                out = stripColumn(out, "barcode")
+                out = stripColumn(out, "notes")
+            }
+            if (name == "pantry_items") {
+                out = stripColumn(out, "aisle")
+                out = stripColumn(out, "notes")
+                out = stripIntegerColumn(out, "inStock")
+                out = stripIntegerColumn(out, "boughtAt")
+            }
             out
         }
 
@@ -104,9 +113,11 @@ class Migration23Test {
                 "'src', 'https://src', '[]', NULL, NULL, NULL, 1700000000000, 'd1', 0)",
         )
 
-        // The migrations under test: 2->3 ADD COLUMN + 3->4 shop columns.
+        // The migrations under test: 2->3 ADD COLUMN + 3->4 shop columns +
+        // 4->5 shop extras (notes/inStock/boughtAt).
         MIGRATION_2_3.migrate(db)
         MIGRATION_3_4.migrate(db)
+        MIGRATION_4_5.migrate(db)
 
         // Row survives with the backfill default.
         db.query("SELECT nutritionText FROM recipes WHERE id = 'r1'", emptyArray()).use { c ->
@@ -115,6 +126,8 @@ class Migration23Test {
         }
         db.query("SELECT barcode FROM list_items LIMIT 1", emptyArray()).use { /* schema check only */ }
         db.query("SELECT aisle FROM pantry_items LIMIT 1", emptyArray()).use { /* schema check only */ }
+        db.query("SELECT notes FROM list_items LIMIT 1", emptyArray()).use { /* schema check only */ }
+        db.query("SELECT notes, inStock, boughtAt FROM pantry_items LIMIT 1", emptyArray()).use { /* schema check only */ }
 
         // Stamp Room metadata + version so the follow-up Room open validates
         // the migrated schema instead of re-running the migration.
@@ -123,7 +136,7 @@ class Migration23Test {
             "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES (42, ?)",
             arrayOf(identityHash),
         )
-        db.version = 4
+        db.version = 5
         helper.close()
 
         // Must not throw "Room cannot verify the data integrity" (or any
@@ -133,7 +146,7 @@ class Migration23Test {
             context,
             AppDatabase::class.java,
             dbName,
-        ).addMigrations(MIGRATION_2_3, MIGRATION_3_4).allowMainThreadQueries().build()
+        ).addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).allowMainThreadQueries().build()
         val row = migrated.recipes().byId("r1")
         assertNotNull("migrated row readable via Room", row)
         assertEquals("", row!!.nutritionText)
@@ -175,6 +188,24 @@ class Migration23Test {
         }
         if (out.contains(col)) {
             out = out.replace(Regex(",\\s*[`\"']$col[`\"']\\s+TEXT[^,)]*"), "")
+        }
+        return out
+    }
+
+    /** Drops a `, "col" INTEGER ...` column definition (with/without default). */
+    private fun stripIntegerColumn(sql: String, col: String): String {
+        var out = sql
+        for (q in listOf("`", "\"")) {
+            for (def in listOf(
+                ", $q$col$q INTEGER NOT NULL DEFAULT 1",
+                ", $q$col$q INTEGER NOT NULL DEFAULT (1)",
+                ", $q$col$q INTEGER",
+            )) {
+                out = out.replace(def, "")
+            }
+        }
+        if (out.contains(col)) {
+            out = out.replace(Regex(",\\s*[`\"']$col[`\"']\\s+INTEGER[^,)]*"), "")
         }
         return out
     }

@@ -310,24 +310,23 @@ const handlers: Record<string, Handler> = {
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 5000);
-      let res: Response;
       try {
-        res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`, {
+        const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`, {
           signal: ctrl.signal,
           headers: { 'user-agent': 'keep-cooking/0.1.0' },
         });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            status?: number;
+            product?: { product_name?: string; brands?: string };
+          };
+          const name = typeof data.product?.product_name === 'string' ? data.product.product_name.trim() : '';
+          if (data.status === 1 && name) {
+            return { barcode, name, brand: typeof data.product?.brands === 'string' ? data.product.brands : '', source: 'openfoodfacts' };
+          }
+        }
       } finally {
         clearTimeout(t);
-      }
-      if (res.ok) {
-        const data = (await res.json()) as {
-          status?: number;
-          product?: { product_name?: string; brands?: string };
-        };
-        const name = typeof data.product?.product_name === 'string' ? data.product.product_name.trim() : '';
-        if (data.status === 1 && name) {
-          return { barcode, name, brand: typeof data.product?.brands === 'string' ? data.product.brands : '', source: 'openfoodfacts' };
-        }
       }
     } catch {
       // fall through to 404 below

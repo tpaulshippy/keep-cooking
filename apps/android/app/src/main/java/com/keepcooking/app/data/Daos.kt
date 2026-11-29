@@ -38,8 +38,16 @@ interface IngredientDao {
     @Query("DELETE FROM ingredients WHERE recipeId = :recipeId AND id = :id")
     suspend fun deleteById(recipeId: String, id: String)
 
-    @Query("SELECT DISTINCT name FROM ingredients WHERE deleted = 0 AND name LIKE :prefix || '%' COLLATE NOCASE ORDER BY name ASC LIMIT :limit")
+    @Query("SELECT DISTINCT name FROM ingredients WHERE deleted = 0 AND name COLLATE NOCASE LIKE replace(replace(replace(:prefix, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%' ESCAPE '\\' ORDER BY name ASC LIMIT :limit")
     suspend fun suggestNames(prefix: String, limit: Int = 20): List<String>
+
+    /**
+     * Full distinct-name list for Unicode-aware Kotlin-side prefix filtering
+     * (SQLite NOCASE is ASCII-only). Small table — correctness over SQL
+     * cleverness; see [com.keepcooking.app.shop.filterSuggestCandidates].
+     */
+    @Query("SELECT DISTINCT name FROM ingredients WHERE deleted = 0 AND name != '' LIMIT :limit")
+    suspend fun candidateNames(limit: Int = 500): List<String>
 }
 
 @Dao
@@ -82,7 +90,7 @@ interface ListItemDao {
     @Query("DELETE FROM list_items WHERE listId = :listId")
     suspend fun deleteForList(listId: String)
 
-    @Query("SELECT DISTINCT name FROM list_items WHERE deleted = 0 AND name LIKE :prefix || '%' COLLATE NOCASE ORDER BY name ASC LIMIT :limit")
+    @Query("SELECT DISTINCT name FROM list_items WHERE deleted = 0 AND name COLLATE NOCASE LIKE replace(replace(replace(:prefix, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%' ESCAPE '\\' ORDER BY name ASC LIMIT :limit")
     suspend fun suggestNames(prefix: String, limit: Int = 20): List<String>
 
     @Query("SELECT * FROM list_items WHERE barcode = :barcode AND deleted = 0 LIMIT 1")
@@ -101,8 +109,16 @@ interface PantryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(rows: List<PantryItemEntity>)
 
-    @Query("SELECT DISTINCT name FROM pantry_items WHERE deleted = 0 AND name LIKE :prefix || '%' COLLATE NOCASE ORDER BY name ASC LIMIT :limit")
+    @Query("SELECT DISTINCT name FROM pantry_items WHERE deleted = 0 AND name COLLATE NOCASE LIKE replace(replace(replace(:prefix, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%' ESCAPE '\\' ORDER BY name ASC LIMIT :limit")
     suspend fun suggestNames(prefix: String, limit: Int = 20): List<String>
+
+    /**
+     * Full distinct-name list for Unicode-aware Kotlin-side prefix filtering
+     * (SQLite NOCASE is ASCII-only). Small table — correctness over SQL
+     * cleverness; see [com.keepcooking.app.shop.filterSuggestCandidates].
+     */
+    @Query("SELECT DISTINCT name FROM pantry_items WHERE deleted = 0 AND name != '' LIMIT :limit")
+    suspend fun candidateNames(limit: Int = 500): List<String>
 
     @Query("SELECT * FROM pantry_items WHERE barcode = :barcode AND deleted = 0 LIMIT 1")
     suspend fun byBarcode(barcode: String): PantryItemEntity?

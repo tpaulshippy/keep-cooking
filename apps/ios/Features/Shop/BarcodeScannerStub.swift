@@ -152,6 +152,10 @@ private struct BarcodePreviewView: UIViewControllerRepresentable {
 private final class BarcodePreviewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     private let onCode: (String) -> Void
     private var session: AVCaptureSession?
+    /// Dedicated serial queue for ALL capture-session work (configuration,
+    /// startRunning/stopRunning, metadata callbacks). The main thread only
+    /// attaches the preview layer and publishes UI state.
+    private static let sessionQueue = DispatchQueue(label: "com.keepcooking.barcodescanner")
 
     init(onCode: @escaping (String) -> Void) {
         self.onCode = onCode
@@ -164,22 +168,30 @@ private final class BarcodePreviewController: UIViewController, AVCaptureMetadat
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        guard let session = BarcodeScannerStub.makeCaptureSession() else { return }
-        self.session = session
-        let preview = AVCaptureVideoPreviewLayer(session: session)
-        preview.videoGravity = .resizeAspectFill
-        preview.frame = view.bounds
-        preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.layer.addSublayer(preview)
-        if let output = session.outputs.compactMap({ $0 as? AVCaptureMetadataOutput }).first {
-            output.setMetadataObjectsDelegate(self, queue: DispatchQueue.main)
+        Self.sessionQueue.async { [weak self] in
+            guard let session = BarcodeScannerStub.makeCaptureSession() else { return }
+            if let output = session.outputs.compactMap({ $0 as? AVCaptureMetadataOutput }).first,
+               let strongSelf = self {
+                output.setMetadataObjectsDelegate(strongSelf, queue: Self.sessionQueue)
+            }
+            session.startRunning()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.session == nil else { return }
+                self.session = session
+                let preview = AVCaptureVideoPreviewLayer(session: session)
+                preview.videoGravity = .resizeAspectFill
+                preview.frame = self.view.bounds
+                preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                self.view.layer.addSublayer(preview)
+            }
         }
-        session.startRunning()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        session?.stopRunning()
+        if let session {
+            Self.sessionQueue.async { session.stopRunning() }
+        }
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput,
@@ -188,7 +200,10 @@ private final class BarcodePreviewController: UIViewController, AVCaptureMetadat
         for obj in metadataObjects.compactMap({ $0 as? AVMetadataMachineReadableCodeObject }) {
             if [.ean13, .ean8, .upce].contains(obj.type),
                let code = obj.stringValue, !code.isEmpty {
-                onCode(code)
+                // Callback arrives on sessionQueue: hop back to the main
+                // thread for UI state (lastCode/dismiss live there).
+                let callback = onCode
+                DispatchQueue.main.async { callback(code) }
                 return
             }
         }

@@ -297,6 +297,8 @@ object AppShortcuts {
                     put("quantity", JsonPrimitive(item.quantity))
                     put("aisle", JsonPrimitive(item.aisle))
                     put("checked", JsonPrimitive(item.checked))
+                    put("barcode", JsonPrimitive(item.barcode))
+                    put("notes", JsonPrimitive(item.notes))
                     if (item.recipeId != null) put("recipeId", JsonPrimitive(item.recipeId))
                 }
             }))

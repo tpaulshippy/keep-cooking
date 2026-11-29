@@ -38,6 +38,21 @@ describe('snacks + canonical aisles', () => {
     expect(guessAisle('hummus')).toBe('Deli');
     expect(guessAisle('salmon fillet')).toBe('Seafood');
     expect(guessAisle('cake mix')).toBe('Baking');
+    expect(guessAisle('frosting')).toBe('Baking');
+  });
+
+  it('covers the canonical taxonomy edge cases', () => {
+    expect(guessAisle('frosting')).toBe('Baking');
+    expect(guessAisle('cake mix')).toBe('Baking');
+    expect(guessAisle('orange juice')).toBe('Beverages');
+    expect(guessAisle('tomato paste')).toBe('Canned Goods');
+    expect(guessAisle('black pepper')).toBe('Spices');
+    expect(guessAisle('bell pepper')).toBe('Produce');
+    expect(guessAisle('pizza dough')).toBe('Bakery');
+    expect(guessAisle('frozen pizza')).toBe('Frozen');
+    expect(guessAisle('spaghetti')).toBe('Pasta');
+    expect(guessAisle('canned beans')).toBe('Canned Goods');
+    expect(guessAisle('chocolate milk')).toBe('Dairy');
   });
 
   it('ranks canonical aisles in order with Other last', () => {
