@@ -12,7 +12,7 @@
   search, cook mode, and plan→list flows work with zero network.
 - Kill + relaunch persists (offline-first store; see `docs/demos/offline-launch.mp4`).
 - There is **no demo account** because there is no account system. Auth is
-  per-device Ed25519 signing keys (see §5).
+  per-device Ed25519 signing keys (see §8).
 
 ## 2. How to exercise the core flows (5 min)
 
@@ -20,20 +20,22 @@
    "salmon", open one, enter Cook mode, scale servings, cross off an
    ingredient, start a step timer.
 2. **Clip:** in Safari open any recipe URL → Share → **Keep Cooking Share**
-   → save. The extension passes the URL/text through the App Group
-   (`group.com.smidgen.share`); the host app drains it and calls
-   `POST /api/clip`. Works with pasted text and TikTok/Instagram captions too.
+   → review the parsed recipe in the extension → Save. The extension calls
+   `POST /api/clip` directly; it stages the edited report in the App Group
+   (`group.com.smidgen.share`) for the host to save. Plain text without a URL
+   — and failed clips — fall back to the host-app queue.
 3. **OCR scan:** Recipes → Scan → photograph any printed page (or pick from
    the photo library) → on-device Vision OCR → editable title/ingredients/
    steps preview → Save. Nothing leaves the device except the saved recipe.
 4. **Plan → list:** Plan → add 2–3 seeded recipes to this week → Add week to
    list → one aisle-sorted grocery list → check items off → open the same
    recipe in Cook mode (see `docs/demos/plan-to-list.mp4`).
-5. **Sync (2 devices):** Settings → Server (default
-   `https://keepcooking.app/api`) → Test (`GET /health` → 200) → Settings →
-   End-to-end encryption → create household → Show invite → on device B paste
-   the invite bundle to join → Sync now. Compare `kid` / 8-char hash prefix on
-   both devices. See `docs/demos/` + `apps/ios/SYNC_TEST.md` for the
+5. **Sync (2 devices):** on device A go to Settings → Devices →
+   Connect a new device (invite shown as QR + manual copy). On device B go
+   to Settings → Devices → paste the code → Join with code. Then Sync now
+   compare `kid` / 8-char hash prefix. To point at a test server, use
+   Settings → Advanced → Custom server (advanced) → Test
+   (`GET /health` → 200). See `docs/demos/` + `apps/ios/SYNC_TEST.md` for the
    2-device convergence proof.
 
 ## 3. E2E invite flow (reviewer script)
@@ -52,9 +54,9 @@
 
 ## 4. Camera / OCR test steps
 
-- `NSCameraUsageDescription`: "Take a photo of a cookbook page to scan its
-  text." `NSPhotoLibraryUsageDescription`: "Pick a photo of a cookbook page
-  to scan its text." Any printed page works; typed or handwritten.
+- `NSCameraUsageDescription`: "Scan a cookbook page or barcode to add
+  recipes and grocery items." `NSPhotoLibraryUsageDescription`: "Pick a photo
+  of a cookbook page to scan its text." Any printed page works; typed or handwritten.
 - OCR runs fully on-device (Apple Vision, `.accurate`). Denying camera/photo
   access only disables scan/pick — everything else works.
 
@@ -103,11 +105,15 @@
   IS the credential (generated on-device, enrolled via open
   `POST /v2/devices {deviceId, publicKey}` → 201/200).
 - Reads (`GET`/`HEAD`/`OPTIONS`), `GET /health`, `GET /openapi.json`, and
-  enrollment stay open. Every other write must carry `x-device-id/ts/sig`
+  enrollment stay open. Every other v1 write must carry `x-device-id/ts/sig`
   (5-min skew window). First verified writer on an empty household becomes
-  **owner**; later devices stay **viewer** (mutations → 403) until an owner
-  grants member/owner. Client in-app enroll/revoke UI is deferred —
-  enrollment is automatic on launch (API-side).
+  **owner** for v1 resource mutations; later devices stay **viewer**
+  (v1 mutations → 403) until an owner grants member/owner. V2 E2E writes
+  (`PUT /v2/sync/:hash`) instead authorize possession of the household key —
+  valid device signature plus the opaque household capability, no household
+  RBAC — so a joined device holding the E2E key can write E2E blobs.
+  Client in-app enroll/revoke UI is deferred — enrollment runs automatically
+  before network writes such as sync and clip (API-side).
 - Nothing the reviewer needs to configure: install → launch → all reads and
   local flows work; writes to the bundled backend enroll automatically.
 
@@ -115,7 +121,8 @@
 
 - Production API: `https://keepcooking.app/api` (single-serve `/api` mount;
   old root-path URLs 404). Health: `GET https://keepcooking.app/api/health`.
-  OpenAPI: `GET https://keepcooking.app/api/openapi.json` (byte-equals
+  OpenAPI: `GET https://keepcooking.app/api/openapi.json` (served from
+  `packages/contracts/openapi.json`; semantically equivalent to
   `packages/contracts/openapi.yaml`).
 - Review build default (`SMIDGEN_API_BASE_URL` in `project.yml`):
   `https://keepcooking.app/api`. Reviewer-reachable, no VPN, no test harness.
@@ -124,8 +131,8 @@
 
 ## 10. Content / UGC position
 
-- All user content (scanned pages, recipes, photos, lists) is private to the
-  user's device/household. There is no public feed, no cross-household
-  discovery, no stranger messaging — so no moderation/reporting/blocking
-  surface exists. Household sharing is invite-code-only; cookbook sharing and
+- User content (scanned pages, recipes, photos, lists) is private by default
+  to the user's device or household. There is no public feed, no
+  cross-household discovery, no stranger messaging — so no
+  moderation/reporting/blocking surface exists. Household sharing is invite-code-only; cookbook sharing and
   exports are explicit owner-gated actions.
