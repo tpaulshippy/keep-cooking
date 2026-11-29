@@ -22,13 +22,23 @@ export function safeHttpUrl(url: unknown): string | null {
   return s;
 }
 
+/** Data-URL image check: `data:image/*;base64,…` values render directly
+ *  (img src) and must never go through the /photos/sign round-trip. */
+export function isDataImageUrl(url: unknown): boolean {
+  const s = String(url ?? '').trim();
+  return /^data:image\/[a-z0-9.+-]+;base64,/i.test(s);
+}
+
 /** Recipe photo variant: `thumb` for list rows, `large` for detail/cook hero. */
 export type PhotoVariant = 'thumb' | 'large';
 
-/** Preferred R2 photo key (or absolute http(s) image URL) for a recipe
- *  payload. Reads `photoKeys` ({original, large1024, thumb}); thumb rows
- *  prefer thumb → large1024 → original, detail prefers large1024 →
- *  original → thumb. Returns null when no usable value is stored. */
+/** Preferred R2 photo key (absolute http(s) image URL, or a data:image/*
+ *  data URL persisted by the web photo picker) for a recipe payload.
+ *  Reads `photoKeys` ({original, large1024, thumb}); thumb rows prefer
+ *  thumb → large1024 → original, detail prefers large1024 →
+ *  original → thumb. Returns null when no usable value is stored.
+ *  Data-URL values pass through as-is — callers render them directly
+ *  (no signing). */
 export function recipePhotoKey(payload: unknown, variant: PhotoVariant): string | null {
   const p = payload as { photoKeys?: unknown } | null | undefined;
   const keys = (p?.photoKeys ?? {}) as Record<string, unknown>;
@@ -224,9 +234,10 @@ export interface EditorPhotoPayload {
 
 /** Photo count reads the API-standard `photoKeys` ({original, large1024,
  *  thumb}) and resolves the thumbnail through the shared hero resolver
- *  (recipePhotoKey — the caller hydrates it for a signed R2 URL), so the
- *  editor never reports zero photos for synced recipes. Legacy bare
- *  http(s) photo fields still render directly. Counts distinct photos. */
+ *  (recipePhotoKey — the caller hydrates R2 keys for a signed URL and
+ *  renders data:image/* + legacy http(s) URLs directly), so the editor
+ *  never reports zero photos for synced recipes. Legacy bare http(s)
+ *  photo fields still render directly. Counts distinct photos. */
 export function editorPhotos(p: EditorPhotoPayload): { count: number; key: string | null; legacyUrl: string | null } {
   const std = p.photoKeys;
   const stdKeys = std && typeof std === 'object'

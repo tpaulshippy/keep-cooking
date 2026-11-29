@@ -137,8 +137,12 @@ code { background: #f5f5f4; padding: 0.1em 0.3em; border-radius: 0.25rem; color:
 .sheet-row-text { display: grid; gap: 0.15rem; }
 .sheet-label { font-size: 1.05rem; font-weight: 500; }
 .sheet-row .muted { color: #a8a29e; }
-.sheet-thumb { width: 5.5rem; height: 5.5rem; border-radius: 1rem; object-fit: cover; flex: none; }
+.sheet-thumb { width: 6rem; height: 6rem; border-radius: 1rem; object-fit: cover; flex: none; }
 .sheet-thumb-empty { display: inline-flex; align-items: center; justify-content: center; background: #44403c; font-size: 1.75rem; }
+/* Designer photo row: the global `label { display: grid }` rule outranks
+   the UA `[hidden]` style, so Add/Change/Remove toggling needs an explicit
+   scoped override (96px thumb lives on .sheet-thumb above). */
+#recipe-editor-photo-sheet [hidden] { display: none !important; }
 .sheet-col { flex-direction: column; align-items: stretch; }
 .sheet-rowline { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .sheet-linkicon { color: #60a5fa; font-size: 1.25rem; text-decoration: none; }

@@ -692,9 +692,12 @@ extension SyncCoordinator {
             if let v = str("sourceUrl") { r.sourceUrl = v }
             if let v = p["categories"]?.arrayValue { r.categories = v.compactMap { $0.stringValue } }
             if let keys = p["photoKeys"]?.objectValue {
-                r.photoOriginal = keys["original"]?.stringValue
-                r.photoLarge1024 = keys["large1024"]?.stringValue
-                r.photoThumb = keys["thumb"]?.stringValue
+                // Empty strings normalize to nil (cleared photos); inline
+                // data URLs (editor picker) and http(s) URLs pass through
+                // verbatim with zero API change.
+                r.photoOriginal = keys["original"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+                r.photoLarge1024 = keys["large1024"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+                r.photoThumb = keys["thumb"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
             }
             if let ings = p["ingredients"]?.arrayValue {
                 for old in r.ingredients { ctx.delete(old) }
@@ -742,9 +745,9 @@ extension SyncCoordinator {
                 isFavorite: p["isFavorite"]?.boolValue ?? false,
                 source: str("source") ?? "", sourceUrl: str("sourceUrl") ?? "",
                 categories: p["categories"]?.arrayValue?.compactMap { $0.stringValue } ?? [],
-                photoOriginal: p["photoKeys"]?.objectValue?["original"]?.stringValue,
-                photoLarge1024: p["photoKeys"]?.objectValue?["large1024"]?.stringValue,
-                photoThumb: p["photoKeys"]?.objectValue?["thumb"]?.stringValue,
+                photoOriginal: p["photoKeys"]?.objectValue?["original"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
+                photoLarge1024: p["photoKeys"]?.objectValue?["large1024"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
+                photoThumb: p["photoKeys"]?.objectValue?["thumb"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
                 difficulty: str("difficulty"),
                 notes: str("notes"),
                 nutritionText: str("nutritionText"),

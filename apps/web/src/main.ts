@@ -18,7 +18,7 @@ import { parsePath, href, navigate, initRouter } from './router';
 import { scaleQuantity, formatQuantity } from './scale';
 import { aggregateWeekToList, collectPlanIngredients, scaleIngredientsForServings, guessAisle, CANONICAL_AISLES, aisleRank } from './aggregate';
 import { toggleItemChecked } from './lists';
-import { safeHttpUrl, ingredientLabel, recipePhotoKey, formatMinutes, clampMinutes, clampServings, ingredientsToText, textToIngredients, stepsToText, textToSteps, nutritionRows, editorPhotos } from './display';
+import { safeHttpUrl, ingredientLabel, recipePhotoKey, formatMinutes, clampMinutes, clampServings, ingredientsToText, textToIngredients, stepsToText, textToSteps, nutritionRows, editorPhotos, isDataImageUrl } from './display';
 import { firstNonEmptyLine, parsePastedText, previewToRecipeInput, recipeToPreviewFields } from './ingest';
 
 const store = new Store();
@@ -144,6 +144,8 @@ const photoUrlCache = new Map<string, string>();
 function photoUrlFor(key: string): Promise<string | null> {
   const cached = photoUrlCache.get(key);
   if (cached) return Promise.resolve(cached);
+  // Picker-persisted data URLs render directly: never sign (or cache) them.
+  if (isDataImageUrl(key)) return Promise.resolve(key);
   const direct = safeHttpUrl(key);
   if (direct) {
     photoUrlCache.set(key, direct);
@@ -173,6 +175,21 @@ function hydrateRecipePhotos(scope: ParentNode = document): void {
       img.remove();
       continue;
     }
+    // Data-URL photos render directly (no /photos/sign round-trip); R2
+    // keys still resolve through the signed-URL cache below.
+    if (isDataImageUrl(key)) {
+      // Data is already in memory: load eagerly. A lazy+hidden img would
+      // never intersect to trigger its own load (deadlock), so the hero
+      // would stay hidden forever.
+      img.loading = 'eager';
+      img.addEventListener('load', () => {
+        img.hidden = false;
+        img.closest('li')?.querySelector('.recipe-thumb--fallback')?.remove();
+      }, { once: true });
+      img.addEventListener('error', () => dropRecipePhoto(img), { once: true });
+      img.src = key;
+      continue;
+    }
     void photoUrlFor(key).then((url) => {
       if (!url || !img.isConnected) {
         if (!url) dropRecipePhoto(img);
@@ -195,6 +212,58 @@ function dropRecipePhoto(img: HTMLImageElement): void {
     img.closest('p')?.remove();
   }
   img.remove();
+}
+
+/** Web photo picker: picked files are downscaled locally on a canvas and
+ *  persisted as data URLs in photoKeys ({original, large1024, thumb}) so
+ *  the existing sync envelope carries them with no backend changes.
+ *  Canvas re-encoding strips EXIF (orientation/location) by construction. */
+const PHOTO_MAX_BYTES = 12 * 1024 * 1024;
+
+/** Draw `bmp` to a JPEG data URL: fit mode scales the longest edge to
+ *  `edge`, square mode center-crops then scales to edge x edge. Images
+ *  smaller than `edge` are never upscaled. */
+function bitmapToJpeg(bmp: ImageBitmap, edge: number, quality: number, square: boolean): string {
+  let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+  if (square) {
+    const side = Math.min(bmp.width, bmp.height);
+    sx = Math.floor((bmp.width - side) / 2);
+    sy = Math.floor((bmp.height - side) / 2);
+    sw = side;
+    sh = side;
+  }
+  const longest = Math.max(sw, sh);
+  const scale = longest > edge ? edge / longest : 1;
+  const tw = Math.max(1, Math.round(sw * scale));
+  const th = Math.max(1, Math.round(sh * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = tw;
+  canvas.height = th;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error("Couldn't process that photo \u2014 try another.");
+  ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, tw, th);
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+/** Downscale a picked file to {original, large1024, thumb} JPEG data URLs:
+ *  a 1024px longest-edge rendition (q0.8) plus a 256px square crop (q0.7).
+ *  The 1024px rendition doubles as `original` to bound the synced payload.
+ *  Rejects non-images and files over 12 MB with an #ed-err message. */
+async function downscalePhoto(file: File): Promise<{ original: string; large1024: string; thumb: string }> {
+  if (!file.type.startsWith('image/')) throw new Error("Couldn't read that photo \u2014 try another.");
+  if (file.size > PHOTO_MAX_BYTES) throw new Error('That photo is too large (over 12MB).');
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(file);
+  } catch {
+    throw new Error("Couldn't read that photo \u2014 try another.");
+  }
+  try {
+    const large = bitmapToJpeg(bmp, 1024, 0.8, false);
+    return { original: large, large1024: large, thumb: bitmapToJpeg(bmp, 256, 0.7, true) };
+  } finally {
+    bmp.close();
+  }
 }
 
 /** Default recipe tile (parity with the iOS list placeholder): a fork-and-knife
@@ -328,7 +397,6 @@ function viewRecipeEditor(editId: string | null): void {
   const savedDifficulty = typeof p.difficulty === 'string' ? p.difficulty : '';
   const savedCookbookList = Array.isArray(p.cookbooks) ? [...(p.cookbooks as string[])] : [];
   const savedCookbook = savedCookbookList[0] ?? '';
-  const photos = editorPhotos(p);
   const domain = editorDomain(p);
   const srcLink = safeHttpUrl(p.sourceUrl);
   let rating = typeof p.rating === 'number' && Number.isFinite(p.rating) ? Math.min(5, Math.max(0, p.rating)) : 0;
@@ -368,16 +436,22 @@ function viewRecipeEditor(editId: string | null): void {
   <section id="ed-info" class="sheet-card" aria-label="Recipe info">
     <label class="sheet-title-label"><span class="sr">Title</span>
       <input id="ed-title" value="${esc(p.title ?? '')}" placeholder="Recipe title" required maxlength="200" /></label>
-    <div class="sheet-row" aria-label="Photos">
-      <div class="sheet-row-text"><span class="sheet-label">Photos</span>
-        <span class="muted">${esc(photos.count)} photo${photos.count === 1 ? '' : 's'}</span></div>
-      ${photos.key
-        // Eager (not lazy): hydrate unhides on load, and a lazy+hidden img
-        // would never intersect to trigger its own load (deadlock).
-        ? `<img class="sheet-thumb" data-photo-key="${esc(photos.key)}" alt="" hidden />`
-        : photos.legacyUrl
-          ? `<img class="sheet-thumb" src="${esc(photos.legacyUrl)}" alt="" loading="lazy" />`
-          : `<span class="sheet-thumb sheet-thumb-empty" aria-hidden="true">📷</span>`}
+    <div class="sheet-row sheet-col" id="recipe-editor-photo-sheet" aria-label="Photos">
+      <div class="sheet-rowline">
+        <div class="sheet-row-text"><span class="sheet-label">Photos</span>
+          <span class="muted" id="recipe-editor-photo-count">0 photos</span></div>
+        <span id="recipe-editor-photo-thumb" class="sheet-thumb sheet-thumb-empty" aria-hidden="true">📷</span>
+      </div>
+      <div class="sheet-rowline" role="group" aria-label="Photo actions">
+        <label class="sheet-linkbtn" id="recipe-editor-photo-add" for="recipe-editor-photo-library" style="cursor:pointer">Add photo</label>
+        <label class="sheet-linkbtn" id="recipe-editor-photo-change" for="recipe-editor-photo-library" style="cursor:pointer" hidden>Change</label>
+        <label class="sheet-linkbtn" id="recipe-editor-photo-take" for="recipe-editor-photo-camera" style="cursor:pointer">Take photo</label>
+        <button type="button" id="recipe-editor-photo-remove" class="sheet-linkbtn" hidden>Remove</button>
+      </div>
+      <input id="recipe-editor-photo-library" class="sr" type="file" accept="image/*" aria-label="Choose photo from library" />
+      <input id="recipe-editor-photo-camera" class="sr" type="file" accept="image/*" capture="environment" aria-label="Take photo with camera" />
+      <p class="muted" id="recipe-editor-photo-status" role="status"></p>
+      <p class="muted">Photos stay on this device and sync only with your household.</p>
     </div>
     <div class="sheet-row" aria-label="Rating">
       <span class="sheet-label">Rating</span>
@@ -561,6 +635,97 @@ function viewRecipeEditor(editId: string | null): void {
   document.getElementById('ed-nut-tablebtn')!.addEventListener('click', () => setNutritionMode('table'));
   document.getElementById('ed-nut-extract')!.addEventListener('click', () => setNutritionMode('table'));
 
+  // Designer photo state (iOS parity): the editor holds a single photo.
+  // `draftPhoto` is set only by the picker (downscaled data URLs, never the
+  // stored payload); `photoRemoved` is set only by Remove. Stored photoKeys
+  // show through until either happens, and a title-only save leaves them
+  // untouched (draft-only). Save is never disabled for photo state — the
+  // button stays enabled; only a Loading state could disable it.
+  let draftPhoto: { original: string; large1024: string; thumb: string } | null = null;
+  let photoRemoved = false;
+  const storedPhoto = editorPhotos(p);
+  const hasStoredPhoto = storedPhoto.count > 0;
+  const hasPhoto = (): boolean => !photoRemoved && (draftPhoto !== null || hasStoredPhoto);
+
+  /** Copy the photo error into both #ed-err and the row status line. */
+  const setPhotoError = (msg: string): void => {
+    document.getElementById('ed-err')!.textContent = msg;
+    document.getElementById('recipe-editor-photo-status')!.textContent = msg;
+  };
+  const clearPhotoError = (): void => {
+    document.getElementById('ed-err')!.textContent = '';
+    document.getElementById('recipe-editor-photo-status')!.textContent = '';
+  };
+
+  /** Repaint the Photos row: 0/1 count, 96px thumb (draft data URLs and
+   *  http(s) URLs render directly; R2 keys hydrate to a signed URL),
+   *  Add vs Change+Remove visibility. */
+  const paintPhoto = (): void => {
+    const has = hasPhoto();
+    document.getElementById('recipe-editor-photo-count')!.textContent = has ? '1 photo' : '0 photos';
+    (document.getElementById('recipe-editor-photo-add') as HTMLLabelElement).hidden = has;
+    (document.getElementById('recipe-editor-photo-change') as HTMLLabelElement).hidden = !has;
+    (document.getElementById('recipe-editor-photo-remove') as HTMLButtonElement).hidden = !has;
+    const direct = draftPhoto?.thumb
+      || (!photoRemoved && storedPhoto.key && (isDataImageUrl(storedPhoto.key) || safeHttpUrl(storedPhoto.key)) ? storedPhoto.key : null)
+      || (!photoRemoved && !draftPhoto && storedPhoto.legacyUrl ? storedPhoto.legacyUrl : null);
+    const signed = !direct && !photoRemoved && !draftPhoto && storedPhoto.key ? storedPhoto.key : null;
+    let node: HTMLElement;
+    if (direct) {
+      const img = document.createElement('img');
+      img.className = 'sheet-thumb';
+      img.alt = 'Recipe photo';
+      img.src = direct;
+      node = img;
+    } else if (signed) {
+      // Eager (not lazy): hydrate unhides on load, and a lazy+hidden img
+      // would never intersect to trigger its own load (deadlock).
+      const img = document.createElement('img');
+      img.className = 'sheet-thumb';
+      img.alt = 'Recipe photo';
+      img.hidden = true;
+      img.dataset.photoKey = signed;
+      node = img;
+    } else {
+      const empty = document.createElement('span');
+      empty.className = 'sheet-thumb sheet-thumb-empty';
+      empty.setAttribute('aria-hidden', 'true');
+      empty.textContent = '\uD83D\uDCF7';
+      node = empty;
+    }
+    node.id = 'recipe-editor-photo-thumb';
+    document.getElementById('recipe-editor-photo-thumb')!.replaceWith(node);
+    if (signed) hydrateRecipePhotos(document.getElementById('recipe-editor-photo-sheet')!);
+  };
+
+  const onPhotoPicked = async (file: File | undefined): Promise<void> => {
+    if (!file) return;
+    try {
+      draftPhoto = await downscalePhoto(file);
+      photoRemoved = false;
+      clearPhotoError();
+      paintPhoto();
+    } catch (e) {
+      setPhotoError(e instanceof Error ? e.message : "Couldn't process that photo \u2014 try another.");
+    }
+  };
+  (document.getElementById('recipe-editor-photo-library') as HTMLInputElement).addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    void onPhotoPicked(input.files?.[0]);
+    input.value = '';
+  });
+  (document.getElementById('recipe-editor-photo-camera') as HTMLInputElement).addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    void onPhotoPicked(input.files?.[0]);
+    input.value = '';
+  });
+  document.getElementById('recipe-editor-photo-remove')!.addEventListener('click', () => {
+    draftPhoto = null;
+    photoRemoved = true;
+    paintPhoto();
+  });
+  paintPhoto();
+
   document.getElementById('ed-cancel')!.addEventListener('click', () => {
     navigate(existing ? '/recipes/' + existing.id : '/recipes');
   });
@@ -602,6 +767,13 @@ function viewRecipeEditor(editId: string | null): void {
       rating: Math.min(5, Math.max(0, rating)),
       notes: (document.getElementById('ed-notes') as HTMLTextAreaElement).value,
       nutritionText: (document.getElementById('ed-nut') as HTMLTextAreaElement).value,
+      // Photo (draft-only): a picked draft persists verbatim as data URLs
+      // so the sync envelope carries the bytes with no backend changes;
+      // Remove clears all three fields to empty strings; an untouched
+      // stored photo is omitted so title-only edits never drop it.
+      ...(photoRemoved
+        ? { photoKeys: { original: '', large1024: '', thumb: '' } }
+        : draftPhoto ? { photoKeys: { ...draftPhoto } } : {}),
       ingredients: textToIngredients(
         (document.getElementById('ed-ings') as HTMLTextAreaElement).value, prevIngredients),
       steps: textToSteps(

@@ -2,6 +2,9 @@ package com.keepcooking.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +52,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
@@ -71,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -82,6 +87,8 @@ import com.keepcooking.app.AppContainer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -100,8 +107,14 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * Draft state lives in remember/mutableState; persisting goes through the
  * caller-supplied [onSave] (NavGraph's Room + sync-outbox write, the same
- * DAO/sync path detail uses). Photo capture is out of scope — the Photos
- * row is display-only. Difficulty / Notes / Nutrition text have no Room
+ * DAO/sync path detail uses). Photos are picked from the gallery
+ * ([ActivityResultContracts.PickVisualMedia]) or captured with the camera
+ * ([ActivityResultContracts.TakePicturePreview]) via an action sheet, and
+ * live draft-only until Save: picked frames are downscaled on-device to a
+ * 1024-longest-edge JPEG (q80) plus a 256 square-crop JPEG (q70), stored as
+ * data URLs in the draft that Coil renders directly (data: bypasses photo
+ * signing). NavGraph's save persists them into photoKeys.
+ * Difficulty / Notes / Nutrition text have no Room
  * columns (Paprika/server-contract extension fields), so they persist per
  * recipe in DataStore ([loadEditorExtras]/[saveEditorExtras]) and round-trip
  * in the sync envelope payload — no DB migration.
@@ -304,6 +317,50 @@ fun RecipeEditorScreen(
     var nutritionTable by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var photoSheetOpen by remember { mutableStateOf(false) }
+
+    /** Downscales [uri] on IO and stores the renditions as data URLs in the draft. */
+    fun ingestPhotoUri(uri: Uri) {
+        error = null
+        if (isPhotoSourceTooLarge(context, uri)) {
+            error = "That photo is too large (over 12MB)."
+            return
+        }
+        scope.launch {
+            val pair = runCatching {
+                withContext(Dispatchers.IO) { processRecipePhoto(context, uri) }
+            }.getOrNull()
+            if (pair == null) {
+                error = "Couldn't read that photo — try another."
+            } else {
+                error = null
+                draft = draft?.copy(photoOriginal = pair.original, photoThumb = pair.thumb)
+            }
+        }
+    }
+    /** Stores a camera-preview frame as data-URL renditions in the draft. */
+    fun ingestPhotoBitmap(bitmap: android.graphics.Bitmap) {
+        error = null
+        scope.launch {
+            val pair = runCatching {
+                withContext(Dispatchers.IO) { processRecipeBitmap(bitmap) }
+            }.getOrNull()
+            if (pair == null) {
+                error = "Couldn't process that photo — try another."
+            } else {
+                error = null
+                draft = draft?.copy(photoOriginal = pair.original, photoThumb = pair.thumb)
+            }
+        }
+    }
+    val pickLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> if (uri != null) ingestPhotoUri(uri) }
+    // Preview thumbnail (no FileProvider, no CAMERA grant — the capture is
+    // delegated to the camera app, same as the iOS lane).
+    val cameraPreviewLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicturePreview(),
+    ) { bitmap -> if (bitmap != null) ingestPhotoBitmap(bitmap) }
 
     LaunchedEffect(recipeId) {
         draft = runCatching { loadRecipeEditDraft(container, recipeId) }.getOrNull()
@@ -401,18 +458,23 @@ fun RecipeEditorScreen(
                     )
                     EditorDivider()
 
-                    // Photos (display-only): count + thumbnail/placeholder.
+                    // Photos: gallery pick + camera capture via an action sheet.
+                    // Renditions live draft-only as data URLs until Save; Coil
+                    // renders data: URLs directly (no photo signing).
                     val hasPhoto = !d.photoThumb.isNullOrBlank() || !d.photoOriginal.isNullOrBlank()
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
+                        Column(
+                            Modifier.weight(1f).testTag("recipe-editor-photo-status"),
+                        ) {
                             Text("Photos", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 if (hasPhoto) "1 photo" else "0 photos",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("photo-count"),
                             )
                         }
                         val thumbKey = d.photoThumb?.takeIf { it.isNotBlank() } ?: d.photoOriginal
@@ -430,18 +492,20 @@ fun RecipeEditorScreen(
                                 placeholder = rememberVectorPainter(Icons.Filled.Image),
                                 error = rememberVectorPainter(Icons.Filled.Image),
                                 onError = {
-                                    if (resolveGen == 0) {
+                                    if (resolveGen == 0 && !isPhotoDataUrl(thumbKey)) {
                                         invalidateSignedPhoto(thumbKey, photoCache)
                                         resolveGen = 1
                                     }
                                 },
                                 modifier = Modifier.size(96.dp).clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .testTag("recipe-editor-photo-thumb"),
                             )
                         } else {
                             Box(
                                 modifier = Modifier.size(96.dp).clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .testTag("recipe-editor-photo-thumb"),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -450,6 +514,33 @@ fun RecipeEditorScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(36.dp),
                                 )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            onClick = { photoSheetOpen = true },
+                            modifier = Modifier.testTag(
+                                if (hasPhoto) "recipe-editor-photo-change"
+                                else "recipe-editor-photo-add",
+                            ),
+                        ) {
+                            Text(
+                                if (hasPhoto) "Change" else "Add photo",
+                                color = Color(0xFF5B9BD5),
+                            )
+                        }
+                        if (hasPhoto) {
+                            TextButton(
+                                onClick = {
+                                    draft = d.copy(photoOriginal = null, photoThumb = null)
+                                },
+                                modifier = Modifier.testTag("recipe-editor-photo-remove"),
+                            ) {
+                                Text("Remove", color = Color(0xFFE57373))
                             }
                         }
                     }
@@ -912,6 +1003,61 @@ fun RecipeEditorScreen(
                 )
             }
             Spacer(Modifier.height(24.dp))
+        }
+
+        // Photo source sheet: camera / library / cancel + privacy line.
+        // The choice only fills the draft — nothing persists until Save.
+        if (photoSheetOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { photoSheetOpen = false },
+                modifier = Modifier.testTag("recipe-editor-photo-sheet"),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                ) {
+                    TextButton(
+                        onClick = {
+                            photoSheetOpen = false
+                            cameraPreviewLauncher.launch(null)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("recipe-editor-photo-take"),
+                    ) {
+                        Text("Take photo", color = Color(0xFF5B9BD5))
+                    }
+                    TextButton(
+                        onClick = {
+                            photoSheetOpen = false
+                            pickLauncher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("recipe-editor-photo-library"),
+                    ) {
+                        Text("Choose from library", color = Color(0xFF5B9BD5))
+                    }
+                    TextButton(
+                        onClick = { photoSheetOpen = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            "Cancel",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        "Photos stay on this device until you save.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
         }
     }
 }

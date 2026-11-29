@@ -495,6 +495,13 @@ internal suspend fun saveRecipeEdit(
             source = resolvedSource,
             sourceUrl = draft.sourceUrl,
             categoriesJson = JsonArray(cats.map { JsonPrimitive(it) }).toString(),
+            photoOriginal = draft.photoOriginal?.ifBlank { null },
+            photoLarge1024 = if (draft.photoOriginal?.ifBlank { null } != existing.photoOriginal) {
+                null
+            } else {
+                existing.photoLarge1024
+            },
+            photoThumb = draft.photoThumb?.ifBlank { null },
             nutritionText = draft.nutritionText,
             updatedAt = now,
             deviceId = deviceId,

@@ -6,9 +6,12 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Single seam for turning a stored recipe photo key into something Coil can
  * load. Absolute http(s), content/file/android.resource and data: URIs pass
- * through untouched. Bare R2 storage keys (e.g. `photos/<sha>.jpg`, as seeded
- * and synced) resolve to null here — see [resolveRecipePhoto] for the signed
- * variant. Callers render their placeholder when resolution returns null.
+ * through untouched — data: URLs are what the recipe editor stores for
+ * freshly picked/captured photos (see EditorPhoto), so they bypass signing
+ * entirely and return as-is. Bare R2 storage keys (e.g. `photos/<sha>.jpg`,
+ * as seeded and synced) resolve to null here — see [resolveRecipePhoto] for
+ * the signed variant. Callers render their placeholder when resolution returns
+ * null.
  */
 fun resolvePhotoUrl(key: String?): String? {
     val v = key?.trim().orEmpty()
