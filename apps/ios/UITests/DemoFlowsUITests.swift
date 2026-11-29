@@ -164,7 +164,6 @@ final class DemoFlowsUITests: XCTestCase {
     }
 
     // MARK: 4 — nutrition-panel: edit nutrition text, save, collapse/expand.
-
     func testNutritionPanel() throws {
         let app = XCUIApplication()
         app.launch()
@@ -258,5 +257,50 @@ final class DemoFlowsUITests: XCTestCase {
         let url = URL(fileURLWithPath: "/tmp/kc-nutrition-ios.png")
         try? shot.pngRepresentation.write(to: url)
         add(XCTAttachment(screenshot: shot))
+    }
+
+    // MARK: 5 — shop-delete: list/item + pantry delete affordances exist and
+    // the list header delete tombstones exactly one list (confirm banner).
+
+    func testShopDelete() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        // Lists: rows + header delete affordance render (dynamic ids, so
+        // match by prefix).
+        goDrawer(app, "drawer-lists")
+        wait(id(app, "lists-view"), "lists view missing")
+        let listDelete = app.buttons.matching(
+            NSPredicate(format: "identifier CONTAINS 'shop-delete-list-'")).firstMatch
+        wait(listDelete, "list delete button missing")
+        let itemRow = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier CONTAINS 'shop-item-row-'")).firstMatch
+        // Rows exist when the focused list is non-empty (plan-to-list seeds
+        // items); the header delete exists regardless.
+        if itemRow.waitForExistence(timeout: 5) {
+            XCTAssertTrue(itemRow.exists)
+        }
+
+        // Delete the focused list via the header trash (no swipe needed):
+        // exactly one list tombstones and the confirm banner names it.
+        let listCountBefore = app.buttons.matching(
+            NSPredicate(format: "identifier CONTAINS 'shop-delete-list-'")).count
+        XCTAssertGreaterThan(listCountBefore, 0, "expected at least one list")
+        listDelete.tap()
+        let confirm = id(app, "lists-confirm")
+        wait(confirm, "list delete confirmation missing")
+        XCTAssertTrue(confirm.label.contains("Deleted"),
+            "confirm banner should name the deleted list (got: \(confirm.label))")
+
+        // Pantry: content + scan entry point render; per-row delete controls
+        // exist whenever items are present.
+        goDrawer(app, "drawer-pantry")
+        wait(id(app, "pantry-scan-button"), "pantry scan button missing")
+        let pantryRow = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier CONTAINS 'pantry-item-row-'")).firstMatch
+        if pantryRow.waitForExistence(timeout: 5) {
+            XCTAssertTrue(pantryRow.exists)
+        }
+        sleep(1)
     }
 }

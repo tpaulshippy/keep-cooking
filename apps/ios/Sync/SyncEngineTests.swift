@@ -724,3 +724,131 @@ final class PlanTombstonePersistenceTests: XCTestCase {
         XCTAssertTrue(refetched.tombstoned)
     }
 }
+
+// MARK: - 8. Shop/pantry delete (list + pantryItem tombstone propagation)
+
+/// Delete-path coverage for iOS shopping/pantry UI deletes:
+/// - ShoppingList delete = tombstone + updatedAt bump (LWW) persists.
+/// - PantryItem delete = tombstone + updatedAt bump persists.
+/// - ListItem delete = row removal + parent list bump (items ride the parent
+///   list envelope, so removal propagates by absence).
+/// - Envelope-level LWW treats list/pantryItem tombstones like any write
+///   (newer tombstone beats older live record and vice versa).
+@MainActor
+final class ShopTombstonePersistenceTests: XCTestCase {
+    private func shopContainer() throws -> ModelContext {
+        let container = try ModelContainer(
+            for: ShoppingList.self, ListItem.self, PantryItem.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        return ModelContext(container)
+    }
+
+    func testShoppingListTombstonePersists() throws {
+        let context = try shopContainer()
+        let list = ShoppingList(householdId: "hh-test", name: "Weekly shop",
+                                deviceId: "test-device")
+        context.insert(list)
+        try context.save()
+        let id = list.id
+        guard let fetched = try context.fetch(
+            FetchDescriptor<ShoppingList>(predicate: #Predicate { $0.id == id })).first
+        else {
+            return XCTFail("inserted list not found")
+        }
+        fetched.tombstoned = true
+        fetched.updatedAt = Date().addingTimeInterval(1)
+        try context.save()
+        guard let refetched = try context.fetch(
+            FetchDescriptor<ShoppingList>(predicate: #Predicate { $0.id == id })).first
+        else {
+            return XCTFail("tombstoned list not found")
+        }
+        XCTAssertTrue(refetched.tombstoned)
+    }
+
+    func testPantryItemTombstonePersists() throws {
+        let context = try shopContainer()
+        let item = PantryItem(householdId: "hh-test", name: "Flour",
+                              deviceId: "test-device")
+        context.insert(item)
+        try context.save()
+        let id = item.id
+        guard let fetched = try context.fetch(
+            FetchDescriptor<PantryItem>(predicate: #Predicate { $0.id == id })).first
+        else {
+            return XCTFail("inserted pantry item not found")
+        }
+        fetched.tombstoned = true
+        fetched.updatedAt = Date().addingTimeInterval(1)
+        try context.save()
+        guard let refetched = try context.fetch(
+            FetchDescriptor<PantryItem>(predicate: #Predicate { $0.id == id })).first
+        else {
+            return XCTFail("tombstoned pantry item not found")
+        }
+        XCTAssertTrue(refetched.tombstoned)
+    }
+
+    func testListItemRemovalPropagatesByAbsence() throws {
+        // Mirrors ListsTabView.deleteItem: delete the row, bump the parent
+        // list (its envelope embeds items, so the removal syncs by absence).
+        let context = try shopContainer()
+        let list = ShoppingList(householdId: "hh-test", name: "Weekly shop",
+                                deviceId: "test-device")
+        context.insert(list)
+        let item = ListItem(listId: list.id, name: "Milk",
+                            deviceId: "test-device")
+        item.shoppingList = list
+        context.insert(item)
+        try context.save()
+        let listId = list.id
+        let itemId = item.id
+
+        guard let target = try context.fetch(FetchDescriptor<ListItem>()).first(where: {
+            $0.id == itemId && $0.listId == listId
+        }) else {
+            return XCTFail("inserted list item not found")
+        }
+        context.delete(target)
+        guard let parent = try context.fetch(
+            FetchDescriptor<ShoppingList>(predicate: #Predicate { $0.id == listId })).first
+        else {
+            return XCTFail("parent list not found")
+        }
+        let bump = Date().addingTimeInterval(1)
+        parent.updatedAt = bump
+        try context.save()
+
+        XCTAssertNil(try context.fetch(FetchDescriptor<ListItem>()).first(where: { $0.id == itemId }))
+        guard let refetched = try context.fetch(
+            FetchDescriptor<ShoppingList>(predicate: #Predicate { $0.id == listId })).first
+        else {
+            return XCTFail("parent list missing after item delete")
+        }
+        XCTAssertTrue(refetched.items.allSatisfy { $0.id != itemId })
+        XCTAssertEqual(refetched.updatedAt, bump)
+    }
+
+    func testListAndPantryTombstonesWinMerge() {
+        // Newer tombstone beats older live record (delete propagates)…
+        let liveList = makeEnv(id: "list-1", at: base, device: "a", entity: .list)
+        let deadList = makeEnv(id: "list-1", at: base.addingTimeInterval(5),
+                               device: "b", deleted: true, entity: .list)
+        XCTAssertEqual(mergeOutcome(local: liveList, remote: deadList), .takeRemote)
+        let livePantry = makeEnv(id: "pantry-1", at: base, device: "a", entity: .pantryItem)
+        let deadPantry = makeEnv(id: "pantry-1", at: base.addingTimeInterval(5),
+                                 device: "b", deleted: true, entity: .pantryItem)
+        XCTAssertEqual(mergeOutcome(local: livePantry, remote: deadPantry), .takeRemote)
+        // …and an older tombstone loses to a newer live record (resurrect wins).
+        let staleDeadList = makeEnv(id: "list-2", at: base,
+                                    device: "a", deleted: true, entity: .list)
+        let freshLiveList = makeEnv(id: "list-2", at: base.addingTimeInterval(5),
+                                    device: "b", entity: .list)
+        XCTAssertEqual(mergeOutcome(local: staleDeadList, remote: freshLiveList), .takeRemote)
+        let staleDeadPantry = makeEnv(id: "pantry-2", at: base,
+                                      device: "a", deleted: true, entity: .pantryItem)
+        let freshLivePantry = makeEnv(id: "pantry-2", at: base.addingTimeInterval(5),
+                                      device: "b", entity: .pantryItem)
+        XCTAssertEqual(mergeOutcome(local: staleDeadPantry, remote: freshLivePantry), .takeRemote)
+    }
+}

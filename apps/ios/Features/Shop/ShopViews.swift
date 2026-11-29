@@ -577,6 +577,11 @@ public struct ShopListsView: View {
     var onAddItem: ((String, String, String?, String?) -> Void)? // (listId, name, aisle, barcode) -> insert item
     var onEditItem: ((String, ShopItemSnapshot) -> Void)? // (listId, item) -> edit screen
     var onBarcode: ((String, String) -> Void)? // (listId, code) -> lookup insert
+    /// (listId) -> tombstone list (sync-safe delete). Nil hides the UI.
+    var onDeleteList: ((String) -> Void)?
+    /// (listId, itemId) -> remove item + bump parent list (sync picks it up
+    /// via the parent envelope). Nil hides the UI.
+    var onDeleteItem: ((String, String) -> Void)?
     var localSuggestNames: [String] = []
     /// Recipe id → title for the Sort By Recipe group headers.
     var recipeNames: [String: String] = [:]
@@ -591,9 +596,12 @@ public struct ShopListsView: View {
     public init(lists: [ShoppingListSnapshot],
                 onToggle: ((String, String) -> Void)? = nil,
                 onAddRecipeToList: ((String) -> Void)? = nil,
-                onAddItem: ((String, String, String?, String?) -> Void)? = nil) {
+                onAddItem: ((String, String, String?, String?) -> Void)? = nil,
+                onDeleteList: ((String) -> Void)? = nil,
+                onDeleteItem: ((String, String) -> Void)? = nil) {
         self.lists = lists; self.onToggle = onToggle
         self.onAddRecipeToList = onAddRecipeToList; self.onAddItem = onAddItem
+        self.onDeleteList = onDeleteList; self.onDeleteItem = onDeleteItem
     }
 
     public init(lists: [ShoppingListSnapshot],
@@ -603,12 +611,15 @@ public struct ShopListsView: View {
                 onEditItem: ((String, ShopItemSnapshot) -> Void)?,
                 onBarcode: ((String, String) -> Void)?,
                 localSuggestNames: [String],
-                recipeNames: [String: String] = [:]) {
+                recipeNames: [String: String] = [:],
+                onDeleteList: ((String) -> Void)? = nil,
+                onDeleteItem: ((String, String) -> Void)? = nil) {
         self.lists = lists; self.onToggle = onToggle
         self.onAddRecipeToList = onAddRecipeToList; self.onAddItem = onAddItem
         self.onEditItem = onEditItem; self.onBarcode = onBarcode
         self.localSuggestNames = localSuggestNames
         self.recipeNames = recipeNames
+        self.onDeleteList = onDeleteList; self.onDeleteItem = onDeleteItem
     }
 
     public var body: some View {
@@ -763,6 +774,17 @@ public struct ShopListsView: View {
                     Spacer()
                     Text("\(left) of \(total) left")
                         .font(.subheadline).foregroundStyle(.secondary)
+                    if onDeleteList != nil {
+                        Button(role: .destructive) {
+                            onDeleteList?(list.id)
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("shop-delete-list-\(list.id)")
+                        .accessibilityLabel("Delete \(list.name)")
+                    }
                 }
                 if total > 0 {
                     ProgressView(value: Double(total - left), total: Double(total))
@@ -810,6 +832,24 @@ public struct ShopListsView: View {
                 .padding(.vertical, 4)
             }
             .buttonStyle(.plain)
+        }
+        .accessibilityIdentifier("shop-item-row-\(item.id)")
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if onDeleteItem != nil {
+                Button(role: .destructive) {
+                    onDeleteItem?(listId, item.id)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .accessibilityIdentifier("shop-delete-item-\(item.id)")
+            }
+        }
+        .contextMenu {
+            if onDeleteItem != nil {
+                Button("Delete", role: .destructive) {
+                    onDeleteItem?(listId, item.id)
+                }
+            }
         }
     }
 
@@ -956,6 +996,8 @@ public struct PantryView: View {
     var onBarcode: ((String) -> Void)?
     var onEdit: ((PantrySnapshot) -> Void)?
     var onAdd: ((String, String?, String?) -> Void)?
+    /// (pantryId) -> tombstone item (sync-safe delete). Nil hides the UI.
+    var onDelete: ((String) -> Void)?
     var localSuggestNames: [String] = []
     @State private var draft = ""
     @State private var pickedName: String?
@@ -963,18 +1005,22 @@ public struct PantryView: View {
     @State private var pickedBarcode: String?
     @State private var searchText = ""
 
-    public init(items: [PantrySnapshot], onBarcode: ((String) -> Void)? = nil) {
+    public init(items: [PantrySnapshot], onBarcode: ((String) -> Void)? = nil,
+                onDelete: ((String) -> Void)? = nil) {
         self.items = items; self.onBarcode = onBarcode
+        self.onDelete = onDelete
     }
 
     public init(items: [PantrySnapshot],
                 onBarcode: ((String) -> Void)?,
                 onEdit: ((PantrySnapshot) -> Void)?,
                 onAdd: ((String, String?, String?) -> Void)?,
-                localSuggestNames: [String]) {
+                localSuggestNames: [String],
+                onDelete: ((String) -> Void)? = nil) {
         self.items = items; self.onBarcode = onBarcode
         self.onEdit = onEdit; self.onAdd = onAdd
         self.localSuggestNames = localSuggestNames
+        self.onDelete = onDelete
     }
 
     public var body: some View {
@@ -1130,5 +1176,23 @@ public struct PantryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("pantry-item-row-\(item.id)")
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if onDelete != nil {
+                Button(role: .destructive) {
+                    onDelete?(item.id)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .accessibilityIdentifier("pantry-delete-item-\(item.id)")
+            }
+        }
+        .contextMenu {
+            if onDelete != nil {
+                Button("Delete", role: .destructive) {
+                    onDelete?(item.id)
+                }
+            }
+        }
     }
 }

@@ -1664,7 +1664,9 @@ struct ListsTabView: View {
                                 Task { await insertBarcode(code, listId: listId) }
                             },
                             localSuggestNames: suggestCandidates,
-                            recipeNames: recipeNameMap)
+                            recipeNames: recipeNameMap,
+                            onDeleteList: deleteList,
+                            onDeleteItem: deleteItem)
                             .accessibilityIdentifier("lists-view")
                     }
                 }
@@ -1840,6 +1842,24 @@ struct ListsTabView: View {
         confirmMessage = "Deleted \(list.name)"
     }
 
+    /// Sync-safe item delete: ListItems ride the parent list envelope
+    /// (see applyList/listEnvelope), so removing the row + bumping the
+    /// parent list's updatedAt/deviceId propagates the removal on next
+    /// sync (tombstone-by-absence). Mirrors the MenusTabView tombstone
+    /// pattern (flag + updatedAt bump + save).
+    private func deleteItem(listId: String, itemId: String) {
+        guard let list = liveLists.first(where: { $0.id == listId }) else { return }
+        guard let item = (try? context.fetch(FetchDescriptor<ListItem>()))?.first(where: {
+            $0.id == itemId && $0.listId == listId
+        }) else { return }
+        let name = item.name
+        context.delete(item)
+        list.updatedAt = Date()
+        list.deviceId = currentDeviceId()
+        try? context.save()
+        confirmMessage = "Deleted \(name)"
+    }
+
     private func duplicateList(id: String) {
         guard let src = liveLists.first(where: { $0.id == id }) else { return }
         let copy = ShoppingList(householdId: src.householdId, name: src.name + " copy",
@@ -1971,7 +1991,8 @@ struct PantryTabView: View {
             PantryView(items: snapshots, onBarcode: { code in
                 Task { await insertBarcode(code) }
             }, onEdit: { editTarget = $0 }, onAdd: addItem,
-                localSuggestNames: suggestCandidates)
+                localSuggestNames: suggestCandidates,
+                onDelete: deletePantryItem)
             .navigationTitle(selectedLocation)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarTitleMenu {
@@ -2036,6 +2057,17 @@ struct PantryTabView: View {
             barcode: barcode ?? "",
             aisle: (aisle?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? guessAisle(for: text),
             boughtAt: Date(), deviceId: currentDeviceId()))
+        try? context.save()
+    }
+
+    /// Sync-safe pantry delete: tombstone + updatedAt bump (last-write-wins),
+    /// mirroring the MenusTabView tombstone pattern. The tombstoned envelope
+    /// propagates on next sync; `live` already filters tombstones locally.
+    private func deletePantryItem(id: String) {
+        guard let item = live.first(where: { $0.id == id }) else { return }
+        item.tombstoned = true
+        item.updatedAt = Date()
+        item.deviceId = currentDeviceId()
         try? context.save()
     }
 
