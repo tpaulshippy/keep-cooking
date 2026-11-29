@@ -484,6 +484,9 @@
           "aisle": {
             "type": "string"
           },
+          "barcode": {
+            "type": "string"
+          },
           "checked": {
             "default": false,
             "type": "boolean"
@@ -512,6 +515,9 @@
       "ListItemInput": {
         "properties": {
           "aisle": {
+            "type": "string"
+          },
+          "barcode": {
             "type": "string"
           },
           "checked": {
@@ -616,6 +622,9 @@
           },
           {
             "properties": {
+              "aisle": {
+                "type": "string"
+              },
               "barcode": {
                 "type": "string"
               },
@@ -646,6 +655,9 @@
       },
       "PantryItemInput": {
         "properties": {
+          "aisle": {
+            "type": "string"
+          },
           "barcode": {
             "type": "string"
           },
@@ -760,6 +772,33 @@
         "required": [
           "date",
           "meal"
+        ],
+        "type": "object"
+      },
+      "ProductLookup": {
+        "properties": {
+          "barcode": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "pantry",
+              "list",
+              "openfoodfacts"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "barcode",
+          "name",
+          "source"
         ],
         "type": "object"
       },
@@ -1115,6 +1154,47 @@
         "required": [
           "seconds",
           "label"
+        ],
+        "type": "object"
+      },
+      "SuggestResponse": {
+        "properties": {
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "suggestions"
+        ],
+        "type": "object"
+      },
+      "Suggestion": {
+        "properties": {
+          "aisle": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "pantry",
+              "list",
+              "ingredient",
+              "recipe"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "source"
         ],
         "type": "object"
       },
@@ -1915,6 +1995,43 @@
         ]
       }
     },
+    "/pantry/by-barcode": {
+      "get": {
+        "operationId": "pantryByBarcode",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "barcode",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/HouseholdId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PantryItem"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "pantry items with an exact barcode match"
+          },
+          "400": {
+            "description": "barcode is required"
+          }
+        }
+      }
+    },
     "/pantry/{id}": {
       "delete": {
         "operationId": "deletePantryItem",
@@ -2191,6 +2308,41 @@
         ]
       }
     },
+    "/products/lookup": {
+      "get": {
+        "description": "Barcode lookup: enrolled-household pantry/list history first, then Open Food Facts (5s timeout). 404 when unknown everywhere.",
+        "operationId": "productLookup",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "barcode",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductLookup"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "400": {
+            "description": "barcode is required"
+          },
+          "404": {
+            "description": "unknown barcode"
+          }
+        }
+      }
+    },
     "/recipes": {
       "get": {
         "operationId": "listRecipes",
@@ -2442,6 +2594,48 @@
             "AgentToken": []
           }
         ]
+      }
+    },
+    "/suggest": {
+      "get": {
+        "description": "Prefix-match autocomplete across pantry items, shopping-list items, recipe ingredients, and recipe titles. Deduped by lowercase name; exact matches first, then alphabetical. limit defaults to 8, max 20.",
+        "operationId": "suggest",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "maxLength": 300,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/HouseholdId"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 8,
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestResponse"
+                }
+              }
+            },
+            "description": "ok"
+          }
+        }
       }
     },
     "/sync/pull": {

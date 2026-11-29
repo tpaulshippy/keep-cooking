@@ -78,6 +78,19 @@ describe('contentSignature', () => {
     expect(contentSignature('pantryItem', { name: 'F', householdId: 'h', expiresAt: '2026-02-01' }))
       .not.toBe(contentSignature('pantryItem', { name: 'F', householdId: 'h' }));
   });
+
+  it('covers the shop/pantry round-trip fields (barcode + aisle + notes)', () => {
+    const listBase = { name: 'N', householdId: 'h', items: [{ name: 'M', quantity: '1', aisle: 'Snacks' }] };
+    expect(contentSignature('list', listBase))
+      .not.toBe(contentSignature('list', { ...listBase, items: [{ name: 'M', quantity: '1', aisle: 'Snacks', barcode: '123' }] }));
+    expect(contentSignature('list', listBase))
+      .not.toBe(contentSignature('list', { ...listBase, items: [{ name: 'M', quantity: '1', aisle: 'Produce' }] }));
+    const pantryBase = { name: 'F', householdId: 'h', quantity: '1', location: 'Pantry' };
+    expect(contentSignature('pantryItem', pantryBase))
+      .not.toBe(contentSignature('pantryItem', { ...pantryBase, aisle: 'Baking' }));
+    expect(contentSignature('pantryItem', pantryBase))
+      .not.toBe(contentSignature('pantryItem', { ...pantryBase, barcode: '123' }));
+  });
 });
 
 describe('pushOutbox', () => {

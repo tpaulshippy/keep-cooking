@@ -361,6 +361,67 @@ paths:
       parameters: [{ $ref: '#/components/parameters/IdParam' }]
       responses:
         '204': { description: deleted }
+  /pantry/by-barcode:
+    get:
+      operationId: pantryByBarcode
+      parameters:
+        - name: barcode
+          in: query
+          required: true
+          schema: { type: string, maxLength: 120 }
+        - $ref: '#/components/parameters/HouseholdId'
+      responses:
+        '200':
+          description: pantry items with an exact barcode match
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PantryItem' }
+        '400':
+          description: barcode is required
+  /suggest:
+    get:
+      operationId: suggest
+      description: >-
+        Prefix-match autocomplete across pantry items, shopping-list items,
+        recipe ingredients, and recipe titles. Deduped by lowercase name;
+        exact matches first, then alphabetical. limit defaults to 8, max 20.
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 300, default: '' }
+        - $ref: '#/components/parameters/HouseholdId'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 20, default: 8 }
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestResponse' }
+  /products/lookup:
+    get:
+      operationId: productLookup
+      description: >-
+        Barcode lookup: enrolled-household pantry/list history first, then
+        Open Food Facts (5s timeout). 404 when unknown everywhere.
+      parameters:
+        - name: barcode
+          in: query
+          required: true
+          schema: { type: string, maxLength: 120 }
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductLookup' }
+        '400':
+          description: barcode is required
+        '404':
+          description: unknown barcode
   /plans:
     get:
       operationId: listPlans
@@ -1101,6 +1162,7 @@ components:
         name: { type: string }
         quantity: { type: string }
         aisle: { type: string }
+        barcode: { type: string }
         checked: { type: boolean, default: false }
         recipeId: { type: string, nullable: true }
     ListItemInput:
@@ -1111,6 +1173,7 @@ components:
         name: { type: string }
         quantity: { type: string }
         aisle: { type: string }
+        barcode: { type: string }
         checked: { type: boolean }
         recipeId: { type: string, nullable: true }
     PantryItem:
@@ -1121,6 +1184,7 @@ components:
             name: { type: string }
             quantity: { type: string }
             location: { type: string }
+            aisle: { type: string }
             expiresAt: { type: string, format: date, nullable: true }
             lowThreshold: { type: string }
             barcode: { type: string }
@@ -1132,10 +1196,34 @@ components:
         name: { type: string }
         quantity: { type: string }
         location: { type: string }
+        aisle: { type: string }
         expiresAt: { type: string, format: date, nullable: true }
         lowThreshold: { type: string }
         barcode: { type: string }
         householdId: { type: string }
+    SuggestResponse:
+      type: object
+      required: [suggestions]
+      properties:
+        suggestions:
+          type: array
+          items: { $ref: '#/components/schemas/Suggestion' }
+    Suggestion:
+      type: object
+      required: [name, source]
+      properties:
+        name: { type: string }
+        source: { type: string, enum: [pantry, list, ingredient, recipe] }
+        aisle: { type: string }
+        barcode: { type: string }
+    ProductLookup:
+      type: object
+      required: [barcode, name, source]
+      properties:
+        barcode: { type: string }
+        name: { type: string }
+        brand: { type: string }
+        source: { type: string, enum: [pantry, list, openfoodfacts] }
     Plan:
       allOf:
         - $ref: '#/components/schemas/SyncEnvelope'

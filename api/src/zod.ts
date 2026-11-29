@@ -79,6 +79,7 @@ export const listItemInputSchema = z.object({
   name: z.string().min(1).max(300),
   quantity: z.string().max(120).optional().default(''),
   aisle: z.string().max(120).optional().default(''),
+  barcode: z.string().max(120).optional().default(''),
   checked: z.boolean().optional().default(false),
   recipeId: z.string().max(120).nullable().optional(),
 });
@@ -93,6 +94,7 @@ export const pantryInputSchema = z.object({
   name: z.string().min(1).max(300),
   quantity: z.string().max(120).optional().default(''),
   location: z.string().max(120).optional().default(''),
+  aisle: z.string().max(120).optional().default(''),
   expiresAt: z.string().date().nullable().optional(),
   lowThreshold: z.string().max(120).optional().default(''),
   barcode: z.string().max(120).optional().default(''),

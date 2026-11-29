@@ -1,13 +1,25 @@
 package com.keepcooking.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +29,11 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,6 +45,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,6 +61,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.common.InputImage
 import com.keepcooking.app.AppContainer
 import com.keepcooking.app.data.ListItemEntity
 import com.keepcooking.app.data.PantryItemEntity
@@ -51,12 +73,19 @@ import com.keepcooking.app.data.ShoppingListEntity
 import com.keepcooking.app.network.SyncEnvelopeDto
 import com.keepcooking.app.shop.ExpiryStatus
 import com.keepcooking.app.shop.aisleGroupedNames
+import com.keepcooking.app.shop.canonicalAisleDisplayNames
 import com.keepcooking.app.shop.expiryStatus
+import com.keepcooking.app.shop.guessAisle
 import com.keepcooking.app.shop.isLowStock
 import com.keepcooking.app.shop.normalizedAisleKey
 import com.keepcooking.app.widgets.SnapshotWriter
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.UUID
+import java.util.concurrent.Executors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -72,14 +101,21 @@ private data class PantryItem(
     val expiresAtMillis: Long? = null,
     val lowThreshold: String = "",
     val barcode: String = "",
+    val aisle: String = "",
 )
 
 private enum class ShopTab { LISTS, PANTRY }
+private enum class PurchasedFilter { ALL, TO_BUY, BOUGHT }
+private enum class ListSort { AISLE, RECIPE }
+
+private data class SuggestEntry(val name: String, val aisle: String = "", val source: String = "")
+
+const val DEFAULT_PANTRY_LOCATION = "Pantry"
 
 /**
  * Shop tab — parity with iOS Features/Shop/ShopViews.swift.
  * Multi-list aisle-sorted views with check-off + pantry (expiry, low-stock,
- * barcode stub with manual-entry fallback).
+ * CameraX + MLKit barcode with manual-entry fallback).
  *
  * Lists/items/pantry persist through Room (ShoppingListDao / ListItemDao /
  * PantryDao); every mutation enqueues a sync envelope and refreshes the
@@ -117,9 +153,9 @@ private fun ListsContent() {
             listOf(
                 ShopList(
                     "l1", "Weekly shop", listOf(
-                        ShopItem("a", "Apples", "4", "produce"),
-                        ShopItem("b", "Milk", "1 gal", "dairy", checked = true),
-                        ShopItem("c", "Chicken", "2 lb", "meat"),
+                        ShopItem("a", "Apples", "4", "Produce"),
+                        ShopItem("b", "Milk", "1 gal", "Dairy", checked = true),
+                        ShopItem("c", "Chicken", "2 lb", "Meat"),
                         ShopItem("d", "Salt", "", ""),
                     ),
                 ),
@@ -161,8 +197,9 @@ private fun ListsContent() {
             val aisles = aisleGroupedNames(unchecked, aisleOf = { it.aisle }, nameOf = { it.name })
             aisles.forEach { aisle ->
                 val key = normalizedAisleKey(aisle)
+                val count = unchecked.count { normalizedAisleKey(it.aisle) == key }
                 val header = if (aisle.trim().isEmpty()) "Other" else aisle.trim().replaceFirstChar { it.uppercase() }
-                Text(header, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                Text("$header ($count)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                 unchecked.filter { normalizedAisleKey(it.aisle) == key }
                     .sortedBy { it.name.lowercase() }
                     .forEach { item -> ItemRow(item, onToggle = { toggle(list.id, item.id) }) }
@@ -190,7 +227,7 @@ private fun ListsContent() {
                         val text = drafts[list.id].orEmpty().trim()
                         if (text.isNotEmpty()) {
                             lists = lists.map {
-                                if (it.id == list.id) it.copy(items = it.items + ShopItem("n${System.currentTimeMillis()}", text)) else it
+                                if (it.id == list.id) it.copy(items = it.items + ShopItem("n${System.currentTimeMillis()}", text, aisle = guessAisle(text))) else it
                             }
                             drafts[list.id] = ""
                         }
@@ -203,6 +240,7 @@ private fun ListsContent() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ListsContentRoom(container: AppContainer) {
     val context = LocalContext.current
@@ -213,7 +251,16 @@ private fun ListsContentRoom(container: AppContainer) {
     var deviceId by remember { mutableStateOf("") }
     val drafts = remember { mutableStateMapOf<String, String>() }
     var collapsedChecked by remember { mutableStateOf(setOf<String>()) }
-    var newListName by remember { mutableStateOf("") }
+    var selectedListId by remember { mutableStateOf<String?>(null) }
+    var purchasedFilter by remember { mutableStateOf(PurchasedFilter.ALL) }
+    var sortMode by remember { mutableStateOf(ListSort.AISLE) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var createName by remember { mutableStateOf("") }
+    var renamingList by remember { mutableStateOf<ShoppingListEntity?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deletingList by remember { mutableStateOf<ShoppingListEntity?>(null) }
+    var listSwitcherExpanded by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     fun reportError(message: String) {
@@ -224,6 +271,9 @@ private fun ListsContentRoom(container: AppContainer) {
     suspend fun reload() {
         lists = db.shoppingLists().liveLists()
         itemsByList = lists.associate { it.id to db.listItems().forList(it.id) }
+        if (selectedListId == null || lists.none { it.id == selectedListId }) {
+            selectedListId = lists.firstOrNull()?.id
+        }
     }
 
     suspend fun refreshSnapshot() {
@@ -255,6 +305,7 @@ private fun ListsContentRoom(container: AppContainer) {
                                     put("quantity", item.quantity)
                                     put("aisle", item.aisle)
                                     put("checked", item.checked)
+                                    put("barcode", item.barcode)
                                     item.recipeId?.let { put("recipeId", it) }
                                 }
                             },
@@ -299,6 +350,7 @@ private fun ListsContentRoom(container: AppContainer) {
                     listOf(
                         ListItemEntity(
                             id = UUID.randomUUID().toString(), listId = list.id, name = text,
+                            aisle = guessAisle(text),
                             updatedAt = now, deviceId = did,
                         ),
                     ),
@@ -312,18 +364,18 @@ private fun ListsContentRoom(container: AppContainer) {
         }
     }
 
-    fun createList() {
-        val name = newListName.trim().ifEmpty { "Shopping" }
+    fun createList(name: String) {
+        val finalName = name.trim().ifEmpty { "Shopping" }
         scope.launch {
             runCatching {
                 val now = System.currentTimeMillis()
                 val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
                 val list = ShoppingListEntity(
                     id = UUID.randomUUID().toString(), householdId = "hh-demo",
-                    name = name, updatedAt = now, deviceId = did,
+                    name = finalName, updatedAt = now, deviceId = did,
                 )
                 db.shoppingLists().upsertAll(listOf(list))
-                newListName = ""
+                selectedListId = list.id
                 reload()
                 enqueueList(list.id)
                 refreshSnapshot()
@@ -331,24 +383,147 @@ private fun ListsContentRoom(container: AppContainer) {
         }
     }
 
+    fun renameList(list: ShoppingListEntity, name: String) {
+        val finalName = name.trim()
+        if (finalName.isEmpty()) return
+        scope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
+                db.shoppingLists().upsertAll(listOf(list.copy(name = finalName, updatedAt = now, deviceId = did)))
+                reload()
+                enqueueList(list.id)
+                refreshSnapshot()
+            }.onFailure { reportError("Couldn't rename list (${it.message}).") }
+        }
+    }
+
+    fun deleteList(list: ShoppingListEntity) {
+        scope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
+                db.shoppingLists().upsertAll(listOf(list.copy(deleted = true, updatedAt = now, deviceId = did)))
+                if (selectedListId == list.id) selectedListId = null
+                reload()
+                // Enqueue tombstone so deletes converge.
+                container.syncEngine.enqueue(
+                    SyncEnvelopeDto(
+                        id = list.id,
+                        updatedAt = Instant.ofEpochMilli(now).toString(),
+                        deviceId = did,
+                        deleted = true,
+                        entity = "list",
+                        payload = buildJsonObject {
+                            put("id", list.id)
+                            put("householdId", list.householdId)
+                            put("name", list.name)
+                            put("items", JsonArray(emptyList()))
+                        },
+                    ),
+                )
+                refreshSnapshot()
+            }.onFailure { reportError("Couldn't delete list (${it.message}).") }
+        }
+    }
+
+    suspend fun localSuggestions(prefix: String, listId: String?, limit: Int = 20): List<SuggestEntry> {
+        if (prefix.isBlank()) return emptyList()
+        val out = mutableListOf<SuggestEntry>()
+        runCatching { db.pantry().suggestNames(prefix, limit) }.getOrDefault(emptyList())
+            .forEach { out += SuggestEntry(it, source = "pantry") }
+        if (listId != null) {
+            runCatching {
+                db.listItems().forList(listId).filterNot { it.deleted }
+                    .filter { it.name.startsWith(prefix, ignoreCase = true) }
+                    .distinctBy { it.name.lowercase() }.take(limit)
+            }.getOrDefault(emptyList()).forEach { out += SuggestEntry(it.name, it.aisle, "list") }
+        }
+        runCatching { db.ingredients().suggestNames(prefix, limit) }.getOrDefault(emptyList())
+            .forEach { out += SuggestEntry(it, source = "ingredient") }
+        return out.distinctBy { it.name.lowercase() }.take(limit)
+    }
+
+    val selectedList = lists.firstOrNull { it.id == selectedListId } ?: lists.firstOrNull()
+
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (lists.isEmpty()) {
             Text("No lists yet. Add a week to a list from the Plan tab.")
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = newListName,
-                onValueChange = { newListName = it },
-                label = { Text("New list name") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            Button(onClick = { createList() }) { Text("Create") }
+
+        // Header switcher + create/rename/delete.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            ExposedDropdownMenuBox(expanded = listSwitcherExpanded, onExpandedChange = { listSwitcherExpanded = it }, modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = selectedList?.name ?: "No list",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("List") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = listSwitcherExpanded) },
+                    modifier = Modifier.menuAnchor().fillMaxWidth(),
+                )
+                DropdownMenu(expanded = listSwitcherExpanded, onDismissRequest = { listSwitcherExpanded = false }) {
+                    lists.forEach { l ->
+                        val count = itemsByList[l.id].orEmpty().count { !it.deleted && !it.checked }
+                        DropdownMenuItem(text = { Text("${l.name} ($count)") }, onClick = {
+                            selectedListId = l.id
+                            listSwitcherExpanded = false
+                        })
+                    }
+                }
+            }
+            OutlinedButton(onClick = { createName = ""; showCreateDialog = true }) { Text("+") }
         }
-        lists.forEach { list ->
-            val items = itemsByList[list.id].orEmpty().filterNot { it.deleted }
-            val total = items.size
-            val left = items.count { !it.checked }
+        selectedList?.let { sl ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { renameText = sl.name; renamingList = sl }) { Text("Rename") }
+                OutlinedButton(onClick = { deletingList = sl }) { Text("Delete") }
+            }
+        }
+
+        // Purchased filter + sort + search.
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            PurchasedFilter.entries.forEachIndexed { idx, f ->
+                SegmentedButton(
+                    selected = purchasedFilter == f,
+                    onClick = { purchasedFilter = f },
+                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(idx, PurchasedFilter.entries.size),
+                    label = { Text(when (f) { PurchasedFilter.ALL -> "All"; PurchasedFilter.TO_BUY -> "To Buy"; PurchasedFilter.BOUGHT -> "Bought" }) },
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                ListSort.entries.forEachIndexed { idx, s ->
+                    SegmentedButton(
+                        selected = sortMode == s,
+                        onClick = { sortMode = s },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(idx, ListSort.entries.size),
+                        label = { Text(if (s == ListSort.AISLE) "Aisle" else "Recipe") },
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text("Search") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        selectedList?.let { list ->
+            var items = itemsByList[list.id].orEmpty().filterNot { it.deleted }
+            if (searchQuery.isNotBlank()) {
+                items = items.filter { it.name.contains(searchQuery, ignoreCase = true) }
+            }
+            items = when (purchasedFilter) {
+                PurchasedFilter.ALL -> items
+                PurchasedFilter.TO_BUY -> items.filter { !it.checked }
+                PurchasedFilter.BOUGHT -> items.filter { it.checked }
+            }
+            val total = itemsByList[list.id].orEmpty().count { !it.deleted }
+            val left = itemsByList[list.id].orEmpty().count { !it.deleted && !it.checked }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,52 +539,104 @@ private fun ListsContentRoom(container: AppContainer) {
                     }
                 }
             }
-            val unchecked = items.filter { !it.checked }
-            val aisles = aisleGroupedNames(unchecked, aisleOf = { it.aisle }, nameOf = { it.name })
-            aisles.forEach { aisle ->
-                val key = normalizedAisleKey(aisle)
-                val header = if (aisle.trim().isEmpty()) "Other" else aisle.trim().replaceFirstChar { it.uppercase() }
-                Text(header, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                unchecked.filter { normalizedAisleKey(it.aisle) == key }
-                    .sortedBy { it.name.lowercase() }
-                    .forEach { item ->
+            if (sortMode == ListSort.AISLE) {
+                val visible = if (purchasedFilter == PurchasedFilter.BOUGHT) items else items.filter { !it.checked }
+                val aisles = aisleGroupedNames(visible, aisleOf = { it.aisle }, nameOf = { it.name })
+                aisles.forEach { aisle ->
+                    val key = normalizedAisleKey(aisle)
+                    val group = visible.filter { normalizedAisleKey(it.aisle) == key }.sortedBy { it.name.lowercase() }
+                    val header = if (aisle.trim().isEmpty()) "Other" else aisle.trim().replaceFirstChar { it.uppercase() }
+                    Text("$header (${group.size})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    group.forEach { item ->
                         ItemRow(
                             ShopItem(item.id, item.name, item.quantity, item.aisle, item.checked, item.recipeId),
                             onToggle = { toggle(list.id, item) },
                         )
                     }
-            }
-            val checked = items.filter { it.checked }.sortedBy { it.name.lowercase() }
-            if (checked.isNotEmpty()) {
-                val collapsed = collapsedChecked.contains(list.id)
-                TextButton(onClick = {
-                    collapsedChecked = if (collapsed) collapsedChecked - list.id else collapsedChecked + list.id
-                }) { Text(if (collapsed) "Show checked (${checked.size})" else "Hide checked (${checked.size})") }
-                if (!collapsed) checked.forEach { item ->
-                    ItemRow(
-                        ShopItem(item.id, item.name, item.quantity, item.aisle, item.checked, item.recipeId),
-                        onToggle = { toggle(list.id, item) },
-                    )
                 }
-            } else if (items.isEmpty()) {
-                Text("Nothing here yet — add the first item below.", color = MaterialTheme.colorScheme.secondary)
+                val checked = if (purchasedFilter == PurchasedFilter.BOUGHT) emptyList() else items.filter { it.checked }.sortedBy { it.name.lowercase() }
+                if (purchasedFilter == PurchasedFilter.ALL && checked.isNotEmpty()) {
+                    val collapsed = collapsedChecked.contains(list.id)
+                    TextButton(onClick = {
+                        collapsedChecked = if (collapsed) collapsedChecked - list.id else collapsedChecked + list.id
+                    }) { Text(if (collapsed) "Show checked (${checked.size})" else "Hide checked (${checked.size})") }
+                    if (!collapsed) checked.forEach { item ->
+                        ItemRow(
+                            ShopItem(item.id, item.name, item.quantity, item.aisle, item.checked, item.recipeId),
+                            onToggle = { toggle(list.id, item) },
+                        )
+                    }
+                } else if (purchasedFilter == PurchasedFilter.BOUGHT) {
+                    if (items.isEmpty()) Text("Nothing bought yet.", color = MaterialTheme.colorScheme.secondary)
+                } else if (items.isEmpty() && itemsByList[list.id].orEmpty().none { !it.deleted }) {
+                    Text("Nothing here yet — add the first item below.", color = MaterialTheme.colorScheme.secondary)
+                }
+            } else {
+                // Sort by recipe.
+                val byRecipe = items.groupBy { it.recipeId.orEmpty() }.toList()
+                    .sortedBy { (rid, _) -> rid.ifEmpty { "\uFFFF" } }
+                byRecipe.forEach { (rid, group) ->
+                    val header = rid.ifEmpty { "No recipe" }
+                    Text("$header (${group.size})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    group.sortedBy { it.name.lowercase() }.forEach { item ->
+                        ItemRow(
+                            ShopItem(item.id, item.name, item.quantity, item.aisle, item.checked, item.recipeId),
+                            onToggle = { toggle(list.id, item) },
+                        )
+                    }
+                }
+                if (items.isEmpty()) Text("No matches.", color = MaterialTheme.colorScheme.secondary)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = drafts[list.id].orEmpty(),
-                    onValueChange = { drafts[list.id] = it },
-                    label = { Text("Add item") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = { addItem(list) },
-                    enabled = drafts[list.id].orEmpty().isNotBlank(),
-                ) { Text("Add") }
-            }
+            SuggestAddRow(
+                key = list.id,
+                draft = drafts[list.id].orEmpty(),
+                onDraftChange = { drafts[list.id] = it },
+                label = "Add item",
+                container = container,
+                localProvider = { prefix -> localSuggestions(prefix, list.id) },
+                onAdd = { addItem(list) },
+            )
         }
         SnackbarHost(hostState = snackbarHostState)
         Spacer(Modifier.height(56.dp))
+    }
+
+    if (showCreateDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text("New list") },
+            text = {
+                OutlinedTextField(value = createName, onValueChange = { createName = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                Button(onClick = { showCreateDialog = false; createList(createName) }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") } },
+        )
+    }
+    renamingList?.let { rl ->
+        AlertDialog(
+            onDismissRequest = { renamingList = null },
+            title = { Text("Rename list") },
+            text = {
+                OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                Button(onClick = { renamingList = null; renameList(rl, renameText) }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renamingList = null }) { Text("Cancel") } },
+        )
+    }
+    deletingList?.let { dl ->
+        AlertDialog(
+            onDismissRequest = { deletingList = null },
+            title = { Text("Delete \"${dl.name}\"?") },
+            text = { Text("Items in this list are removed from sync.") },
+            confirmButton = {
+                Button(onClick = { deletingList = null; deleteList(dl) }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deletingList = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -429,15 +656,88 @@ private fun ItemRow(item: ShopItem, onToggle: () -> Unit) {
     }
 }
 
+/** Add row with debounced remote + local autocomplete. Select fills the name. */
+@Composable
+private fun SuggestAddRow(
+    key: String,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    label: String,
+    container: AppContainer,
+    localProvider: suspend (String) -> List<SuggestEntry>,
+    onAdd: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var suggestions by remember(key) { mutableStateOf(listOf<SuggestEntry>()) }
+    var expanded by remember(key) { mutableStateOf(false) }
+
+    LaunchedEffect(draft, key) {
+        if (draft.trim().length < 2) {
+            suggestions = emptyList()
+            expanded = false
+            return@LaunchedEffect
+        }
+        delay(300)
+        val q = draft.trim()
+        // Remote first (best-effort), then local fallback merge.
+        val remote = runCatching {
+            container.api.suggest(q, "hh-demo", 20).suggestions
+                .filter { it.name.isNotBlank() }
+                .map { SuggestEntry(it.name, it.aisle, it.source.ifBlank { "remote" }) }
+        }.getOrDefault(emptyList())
+        val local = runCatching { localProvider(q) }.getOrDefault(emptyList())
+        val merged = (remote + local).distinctBy { it.name.lowercase() }.take(20)
+        suggestions = merged
+        expanded = merged.isNotEmpty()
+    }
+
+    Box {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { onDraftChange(it); expanded = true },
+                label = { Text(label) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = { expanded = false; onAdd() }, enabled = draft.isNotBlank()) { Text("Add") }
+        }
+        DropdownMenu(expanded = expanded && suggestions.isNotEmpty(), onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 280.dp)) {
+            val (ingredients, rest) = suggestions.partition { it.source == "ingredient" }
+            if (rest.isNotEmpty()) {
+                rest.forEach { s ->
+                    DropdownMenuItem(
+                        text = { Text(if (s.aisle.isBlank()) s.name else "${s.name} · ${s.aisle}") },
+                        onClick = {
+                            onDraftChange(s.name)
+                            expanded = false
+                            scope.launch { /* keep aisle hint via guess on add */ }
+                        },
+                    )
+                }
+            }
+            if (ingredients.isNotEmpty()) {
+                DropdownMenuItem(text = { Text("Ingredients", style = MaterialTheme.typography.labelLarge) }, onClick = {})
+                ingredients.forEach { s ->
+                    DropdownMenuItem(
+                        text = { Text(s.name) },
+                        onClick = { onDraftChange(s.name); expanded = false },
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PantryContent() {
     var items by remember {
         mutableStateOf(
             listOf(
-                PantryItem("p1", "Flour", "2 lb", "Pantry", expiresAtMillis = System.currentTimeMillis() + 60L * 86400000, lowThreshold = "1"),
-                PantryItem("p2", "Milk", "1", "Fridge", expiresAtMillis = System.currentTimeMillis() + 2L * 86400000, lowThreshold = "2"),
-                PantryItem("p3", "Canned beans", "", "Pantry", expiresAtMillis = System.currentTimeMillis() - 86400000),
-                PantryItem("p4", "Rice", "5 lb", "Pantry"),
+                PantryItem("p1", "Flour", "2 lb", "Pantry", expiresAtMillis = System.currentTimeMillis() + 60L * 86400000, lowThreshold = "1", aisle = "Dry Goods"),
+                PantryItem("p2", "Milk", "1", "Fridge", expiresAtMillis = System.currentTimeMillis() + 2L * 86400000, lowThreshold = "2", aisle = "Dairy"),
+                PantryItem("p3", "Canned beans", "", "Pantry", expiresAtMillis = System.currentTimeMillis() - 86400000, aisle = "Canned"),
+                PantryItem("p4", "Rice", "5 lb", "Pantry", aisle = "Dry Goods"),
             ),
         )
     }
@@ -466,39 +766,19 @@ private fun PantryContent() {
     }
 
     if (showScanner) {
-        AlertDialog(
-            onDismissRequest = { showScanner = false; manualCode = "" },
-            title = { Text("Scan barcode") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Scanner preview (stub). Enter a code manually.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = manualCode,
-                        onValueChange = { manualCode = it },
-                        label = { Text("Enter barcode manually") },
-                        singleLine = true,
-                    )
-                }
+        BarcodeScannerDialog(
+            onDismiss = { showScanner = false; manualCode = "" },
+            onCode = { code ->
+                lastScan = code
+                items = items + PantryItem("b$code", "Scanned item $code", location = DEFAULT_PANTRY_LOCATION, barcode = code, aisle = "")
+                showScanner = false
+                manualCode = ""
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val code = manualCode.trim()
-                        if (code.isNotEmpty()) {
-                            lastScan = code
-                            items = items + PantryItem("b$code", "Scanned item $code", barcode = code)
-                            showScanner = false
-                            manualCode = ""
-                        }
-                    },
-                    enabled = manualCode.trim().isNotEmpty(),
-                ) { Text("Use this code") }
-            },
-            dismissButton = { TextButton(onClick = { showScanner = false; manualCode = "" }) { Text("Cancel") } },
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PantryContentRoom(container: AppContainer) {
     val scope = rememberCoroutineScope()
@@ -506,29 +786,31 @@ private fun PantryContentRoom(container: AppContainer) {
     var items by remember { mutableStateOf(listOf<PantryItemEntity>()) }
     var deviceId by remember { mutableStateOf("") }
     var showScanner by remember { mutableStateOf(false) }
-    var manualCode by remember { mutableStateOf("") }
     var lastScan by remember { mutableStateOf<String?>(null) }
     var pantryError by remember { mutableStateOf<String?>(null) }
+    var locationFilter by remember { mutableStateOf("All") }
+    var locationDropdownExpanded by remember { mutableStateOf(false) }
+    var editingItem by remember { mutableStateOf<PantryItemEntity?>(null) }
+    var pantryDraft by remember { mutableStateOf("") }
+    var pantrySuggestions by remember { mutableStateOf(listOf<SuggestEntry>()) }
+    var pantrySuggestExpanded by remember { mutableStateOf(false) }
+    var newLocation by remember { mutableStateOf(DEFAULT_PANTRY_LOCATION) }
+    var newLocationExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(db) {
         deviceId = runCatching { container.syncEngine.deviceId() }.getOrDefault("")
         items = db.pantry().liveItems()
     }
 
-    fun addScanned(code: String) {
+    suspend fun reload() {
+        items = db.pantry().liveItems()
+    }
+
+    fun enqueuePantry(row: PantryItemEntity) {
         scope.launch {
             runCatching {
-                val now = System.currentTimeMillis()
-                val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
-                val row = PantryItemEntity(
-                    id = UUID.randomUUID().toString(), householdId = "hh-demo",
-                    name = "Scanned item $code", barcode = code,
-                    updatedAt = now, deviceId = did,
-                )
-                db.pantry().upsertAll(listOf(row))
-                lastScan = code
-                pantryError = null
-                items = db.pantry().liveItems()
+                val now = row.updatedAt
+                val did = row.deviceId.ifEmpty { deviceId.ifEmpty { container.syncEngine.deviceId() } }
                 container.syncEngine.enqueue(
                     SyncEnvelopeDto(
                         id = row.id,
@@ -541,10 +823,59 @@ private fun PantryContentRoom(container: AppContainer) {
                             put("name", row.name)
                             put("quantity", row.quantity)
                             put("location", row.location)
+                            put("aisle", row.aisle)
+                            row.expiresAt?.let {
+                                put("expiresAt", LocalDate.ofEpochDay(it / 86400000).format(DateTimeFormatter.ISO_DATE))
+                            }
+                            put("lowThreshold", row.lowThreshold)
                             put("barcode", row.barcode)
                         },
                     ),
                 )
+            }
+        }
+    }
+
+    fun addScanned(code: String, prefillName: String? = null, prefillAisle: String? = null) {
+        scope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
+                // Pantry by-barcode first: reuse existing row's name/aisle.
+                val existing = runCatching { db.pantry().byBarcode(code) }.getOrNull()
+                var name = prefillName?.takeIf { it.isNotBlank() } ?: existing?.name
+                var aisle = prefillAisle?.takeIf { it.isNotBlank() } ?: existing?.aisle
+                if (name.isNullOrBlank()) {
+                    // Remote products/lookup (best-effort); only after it fails
+                    // do we fall back to "Scanned item <code>".
+                    val remote = runCatching { container.api.productLookup(code) }.getOrNull()
+                    name = remote?.name?.takeIf { it.isNotBlank() } ?: "Scanned item $code"
+                    if (aisle.isNullOrBlank()) {
+                        aisle = remote?.aisle?.takeIf { it.isNotBlank() } ?: guessAisle(name ?: code)
+                        if (name == "Scanned item $code") aisle = ""
+                    }
+                }
+                if (aisle.isNullOrBlank() && name != "Scanned item $code") {
+                    aisle = guessAisle(name ?: "")
+                }
+                if (existing != null && prefillName.isNullOrBlank()) {
+                    lastScan = code
+                    pantryError = null
+                    return@launch
+                }
+                val row = PantryItemEntity(
+                    id = UUID.randomUUID().toString(), householdId = "hh-demo",
+                    name = name ?: "Scanned item $code",
+                    location = DEFAULT_PANTRY_LOCATION,
+                    aisle = aisle ?: "",
+                    barcode = code,
+                    updatedAt = now, deviceId = did,
+                )
+                db.pantry().upsertAll(listOf(row))
+                lastScan = code
+                pantryError = null
+                reload()
+                enqueuePantry(row)
             }.onFailure {
                 val message = "Couldn't save scanned item ($it)."
                 Log.e("ShopScreen", message)
@@ -553,14 +884,70 @@ private fun PantryContentRoom(container: AppContainer) {
         }
     }
 
-    val rows = items.map {
-        PantryItem(it.id, it.name, it.quantity, it.location, it.expiresAt, it.lowThreshold, it.barcode)
+    fun addManual() {
+        val text = pantryDraft.trim()
+        if (text.isEmpty()) return
+        scope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
+                val row = PantryItemEntity(
+                    id = UUID.randomUUID().toString(), householdId = "hh-demo",
+                    name = text,
+                    location = newLocation.ifBlank { DEFAULT_PANTRY_LOCATION },
+                    aisle = guessAisle(text),
+                    updatedAt = now, deviceId = did,
+                )
+                db.pantry().upsertAll(listOf(row))
+                pantryDraft = ""
+                pantryError = null
+                reload()
+                enqueuePantry(row)
+            }.onFailure {
+                val message = "Couldn't add pantry item ($it)."
+                Log.e("ShopScreen", message)
+                pantryError = message
+            }
+        }
+    }
+
+    LaunchedEffect(pantryDraft) {
+        if (pantryDraft.trim().length < 2) {
+            pantrySuggestions = emptyList()
+            pantrySuggestExpanded = false
+            return@LaunchedEffect
+        }
+        delay(300)
+        val q = pantryDraft.trim()
+        val remote = runCatching {
+            container.api.suggest(q, "hh-demo", 20).suggestions
+                .filter { it.name.isNotBlank() }
+                .map { SuggestEntry(it.name, it.aisle, it.source.ifBlank { "remote" }) }
+        }.getOrDefault(emptyList())
+        val local = mutableListOf<SuggestEntry>()
+        runCatching { db.pantry().suggestNames(q) }.getOrDefault(emptyList())
+            .forEach { local += SuggestEntry(it, source = "pantry") }
+        runCatching { db.ingredients().suggestNames(q) }.getOrDefault(emptyList())
+            .forEach { local += SuggestEntry(it, source = "ingredient") }
+        val merged = (remote + local).distinctBy { it.name.lowercase() }.take(20)
+        pantrySuggestions = merged
+        pantrySuggestExpanded = merged.isNotEmpty()
+    }
+
+    val locations = remember(items) {
+        (listOf(DEFAULT_PANTRY_LOCATION) + items.map { it.location.ifBlank { DEFAULT_PANTRY_LOCATION } }).distinct().sorted()
+    }
+    val filtered = if (locationFilter == "All") items else items.filter {
+        (it.location.ifBlank { DEFAULT_PANTRY_LOCATION }) == locationFilter
+    }
+    val rows = filtered.map {
+        PantryItem(it.id, it.name, it.quantity, it.location.ifBlank { DEFAULT_PANTRY_LOCATION }, it.expiresAt, it.lowThreshold, it.barcode, it.aisle)
     }
     val flagged = rows.filter {
         val s = expiryStatus(it.expiresAtMillis)
         (s != ExpiryStatus.FRESH && s != ExpiryStatus.NO_DATE) || isLowStock(it.quantity, it.lowThreshold)
     }
-    val rest = rows.sortedWith(compareBy({ it.location.lowercase() }, { it.name.lowercase() }))
+    val aisles = aisleGroupedNames(rows, aisleOf = { it.aisle }, nameOf = { it.name })
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -569,56 +956,357 @@ private fun PantryContentRoom(container: AppContainer) {
         }
         lastScan?.let { Text("Scanned: $it", style = MaterialTheme.typography.labelMedium) }
         pantryError?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error) }
+
+        // Location dropdown ('Pantry' default) + location filter.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            ExposedDropdownMenuBox(expanded = locationDropdownExpanded, onExpandedChange = { locationDropdownExpanded = it }, modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = locationFilter,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Location") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = locationDropdownExpanded) },
+                    modifier = Modifier.menuAnchor().fillMaxWidth(),
+                )
+                DropdownMenu(expanded = locationDropdownExpanded, onDismissRequest = { locationDropdownExpanded = false }) {
+                    (listOf("All") + locations).forEach { loc ->
+                        DropdownMenuItem(text = { Text(loc) }, onClick = { locationFilter = loc; locationDropdownExpanded = false })
+                    }
+                }
+            }
+        }
+
+        // Add field with autocomplete.
+        Box {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = pantryDraft,
+                    onValueChange = { pantryDraft = it; pantrySuggestExpanded = true },
+                    label = { Text("Add pantry item") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = { pantrySuggestExpanded = false; addManual() }, enabled = pantryDraft.isNotBlank()) { Text("Add") }
+            }
+            DropdownMenu(expanded = pantrySuggestExpanded && pantrySuggestions.isNotEmpty(), onDismissRequest = { pantrySuggestExpanded = false }, modifier = Modifier.heightIn(max = 280.dp)) {
+                val (ingredients, rest) = pantrySuggestions.partition { it.source == "ingredient" }
+                rest.forEach { s ->
+                    DropdownMenuItem(text = { Text(s.name) }, onClick = { pantryDraft = s.name; pantrySuggestExpanded = false })
+                }
+                if (ingredients.isNotEmpty()) {
+                    DropdownMenuItem(text = { Text("Ingredients", style = MaterialTheme.typography.labelLarge) }, onClick = {})
+                    ingredients.forEach { s ->
+                        DropdownMenuItem(text = { Text(s.name) }, onClick = { pantryDraft = s.name; pantrySuggestExpanded = false })
+                    }
+                }
+            }
+        }
+        // New-item location picker (existing locations + custom).
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            ExposedDropdownMenuBox(expanded = newLocationExpanded, onExpandedChange = { newLocationExpanded = it }, modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = newLocation,
+                    onValueChange = { newLocation = it },
+                    label = { Text("Location (Pantry default)") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = newLocationExpanded) },
+                    modifier = Modifier.menuAnchor().fillMaxWidth(),
+                    singleLine = true,
+                )
+                DropdownMenu(expanded = newLocationExpanded, onDismissRequest = { newLocationExpanded = false }) {
+                    locations.forEach { loc ->
+                        DropdownMenuItem(text = { Text(loc) }, onClick = { newLocation = loc; newLocationExpanded = false })
+                    }
+                }
+            }
+        }
+
         Text("Needs attention", style = MaterialTheme.typography.titleSmall)
         if (flagged.isEmpty()) Text("Nothing expiring or low.", color = MaterialTheme.colorScheme.secondary)
-        flagged.forEach { PantryRow(it) }
+        flagged.forEach { PantryRow(it, onEdit = { id -> editingItem = items.firstOrNull { it.id == id } }) }
         Text("All", style = MaterialTheme.typography.titleSmall)
-        if (rest.isEmpty()) Text("Pantry is empty — scan an item to start.", color = MaterialTheme.colorScheme.secondary)
-        rest.forEach { PantryRow(it) }
+        if (rows.isEmpty()) Text("Pantry is empty — scan an item to start.", color = MaterialTheme.colorScheme.secondary)
+        aisles.forEach { aisle ->
+            val key = normalizedAisleKey(aisle)
+            val group = rows.filter { normalizedAisleKey(it.aisle) == key }.sortedBy { it.name.lowercase() }
+            val header = if (aisle.trim().isEmpty()) "Other" else aisle.trim().replaceFirstChar { it.uppercase() }
+            Text("$header (${group.size})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+            group.forEach { PantryRow(it, onEdit = { id -> editingItem = items.firstOrNull { it.id == id } }) }
+        }
         Spacer(Modifier.height(56.dp))
     }
 
     if (showScanner) {
-        AlertDialog(
-            onDismissRequest = { showScanner = false; manualCode = "" },
-            title = { Text("Scan barcode") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Scanner preview (stub). Enter a code manually.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = manualCode,
-                        onValueChange = { manualCode = it },
-                        label = { Text("Enter barcode manually") },
-                        singleLine = true,
-                    )
+        BarcodeScannerDialog(
+            onDismiss = { showScanner = false },
+            onCode = { code -> showScanner = false; addScanned(code) },
+        )
+    }
+
+    editingItem?.let { row ->
+        PantryEditDialog(
+            item = row,
+            locations = locations,
+            onDismiss = { editingItem = null },
+            onSave = { updated ->
+                scope.launch {
+                    runCatching {
+                        val now = System.currentTimeMillis()
+                        val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
+                        val merged = updated.copy(
+                            aisle = updated.aisle.ifBlank { guessAisle(updated.name) },
+                            location = updated.location.ifBlank { DEFAULT_PANTRY_LOCATION },
+                            updatedAt = now, deviceId = did,
+                        )
+                        db.pantry().upsertAll(listOf(merged))
+                        editingItem = null
+                        reload()
+                        enqueuePantry(merged)
+                    }.onFailure {
+                        pantryError = "Couldn't save pantry item ($it)."
+                    }
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val code = manualCode.trim()
-                        if (code.isNotEmpty()) {
-                            addScanned(code)
-                            showScanner = false
-                            manualCode = ""
-                        }
-                    },
-                    enabled = manualCode.trim().isNotEmpty(),
-                ) { Text("Use this code") }
+            onDelete = { target ->
+                scope.launch {
+                    runCatching {
+                        val now = System.currentTimeMillis()
+                        val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
+                        val tomb = target.copy(deleted = true, updatedAt = now, deviceId = did)
+                        db.pantry().upsertAll(listOf(tomb))
+                        editingItem = null
+                        reload()
+                        container.syncEngine.enqueue(
+                            SyncEnvelopeDto(
+                                id = tomb.id,
+                                updatedAt = Instant.ofEpochMilli(now).toString(),
+                                deviceId = did,
+                                deleted = true,
+                                entity = "pantryItem",
+                                payload = buildJsonObject {
+                                    put("id", tomb.id)
+                                    put("householdId", tomb.householdId)
+                                    put("name", tomb.name)
+                                },
+                            ),
+                        )
+                    }
+                }
             },
-            dismissButton = { TextButton(onClick = { showScanner = false; manualCode = "" }) { Text("Cancel") } },
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PantryRow(item: PantryItem) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun PantryEditDialog(
+    item: PantryItemEntity,
+    locations: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (PantryItemEntity) -> Unit,
+    onDelete: (PantryItemEntity) -> Unit,
+) {
+    var name by remember(item.id) { mutableStateOf(item.name) }
+    var quantity by remember(item.id) { mutableStateOf(item.quantity) }
+    var inStock by remember(item.id) { mutableStateOf(item.quantity.isNotBlank()) }
+    var aisle by remember(item.id) { mutableStateOf(item.aisle) }
+    var aisleExpanded by remember { mutableStateOf(false) }
+    var location by remember(item.id) { mutableStateOf(item.location.ifBlank { DEFAULT_PANTRY_LOCATION }) }
+    var locationExpanded by remember { mutableStateOf(false) }
+    var expiresText by remember(item.id) {
+        mutableStateOf(
+            item.expiresAt?.let {
+                Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.ISO_DATE)
+            } ?: "",
+        )
+    }
+    var lowThreshold by remember(item.id) { mutableStateOf(item.lowThreshold) }
+
+    fun qtyNum(): Double? = quantity.trim().takeWhile { it.isDigit() || it == '.' }.toDoubleOrNull()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit pantry item") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val n = (qtyNum() ?: 1.0) - 1.0
+                        quantity = if (n <= 0) "" else if (n % 1.0 == 0.0) n.toInt().toString() else n.toString()
+                    }) { Text("−") }
+                    OutlinedTextField(value = quantity, onValueChange = { quantity = it }, label = { Text("Quantity") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = {
+                        val n = (qtyNum() ?: 0.0) + 1.0
+                        quantity = if (n % 1.0 == 0.0) n.toInt().toString() else n.toString()
+                    }) { Text("+") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("In stock", modifier = Modifier.weight(1f))
+                    Switch(checked = inStock, onCheckedChange = {
+                        inStock = it
+                        if (!it) quantity = "" else if (quantity.isBlank()) quantity = "1"
+                    })
+                }
+                ExposedDropdownMenuBox(expanded = aisleExpanded, onExpandedChange = { aisleExpanded = it }) {
+                    OutlinedTextField(
+                        value = aisle, onValueChange = { aisle = it }, label = { Text("Aisle") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = aisleExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(), singleLine = true,
+                    )
+                    DropdownMenu(expanded = aisleExpanded, onDismissRequest = { aisleExpanded = false }) {
+                        canonicalAisleDisplayNames.forEach { a ->
+                            DropdownMenuItem(text = { Text(a) }, onClick = { aisle = a; aisleExpanded = false })
+                        }
+                    }
+                }
+                ExposedDropdownMenuBox(expanded = locationExpanded, onExpandedChange = { locationExpanded = it }) {
+                    OutlinedTextField(
+                        value = location, onValueChange = { location = it }, label = { Text("Location") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = locationExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(), singleLine = true,
+                    )
+                    DropdownMenu(expanded = locationExpanded, onDismissRequest = { locationExpanded = false }) {
+                        (locations + listOf(DEFAULT_PANTRY_LOCATION)).distinct().forEach { loc ->
+                            DropdownMenuItem(text = { Text(loc) }, onClick = { location = loc; locationExpanded = false })
+                        }
+                    }
+                }
+                OutlinedTextField(value = expiresText, onValueChange = { expiresText = it }, label = { Text("Expires (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = lowThreshold, onValueChange = { lowThreshold = it }, label = { Text("Low threshold") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (item.barcode.isNotBlank()) Text("Barcode: ${item.barcode}", style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val expires = expiresText.trim().takeIf { it.isNotBlank() }?.let {
+                        runCatching { LocalDate.parse(it, DateTimeFormatter.ISO_DATE).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+                    }
+                    onSave(item.copy(name = name.trim(), quantity = quantity.trim(), aisle = aisle.trim(), location = location.trim(), expiresAt = expires, lowThreshold = lowThreshold.trim()))
+                },
+                enabled = name.trim().isNotEmpty(),
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onDelete(item) }) { Text("Delete") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+/** CameraX + MLKit barcode scanner with manual entry fallback. */
+@Composable
+private fun BarcodeScannerDialog(onDismiss: () -> Unit, onCode: (String) -> Unit) {
+    var manualCode by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Scan barcode") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BarcodeCameraView(onScanned = onCode)
+                OutlinedTextField(
+                    value = manualCode,
+                    onValueChange = { manualCode = it },
+                    label = { Text("Enter barcode manually") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val code = manualCode.trim()
+                    if (code.isNotEmpty()) onCode(code)
+                },
+                enabled = manualCode.trim().isNotEmpty(),
+            ) { Text("Use this code") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun BarcodeCameraView(onScanned: (String) -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var fired by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasPermission = granted
+    }
+    LaunchedEffect(Unit) {
+        if (!hasPermission) launcher.launch(Manifest.permission.CAMERA)
+    }
+    if (!hasPermission) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Camera permission needed for live scan — or enter the code manually.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Grant camera") }
+        }
+        return
+    }
+    val executor = remember { Executors.newSingleThreadExecutor() }
+    AndroidView(
+        factory = { ctx ->
+            val previewView = PreviewView(ctx)
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+            cameraProviderFuture.addListener({
+                val provider = cameraProviderFuture.get()
+                val preview = Preview.Builder().build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                }
+                val scanner = BarcodeScanning.getClient()
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(executor) { imageProxy ->
+                    val mediaImage = imageProxy.image
+                    if (mediaImage != null && !fired) {
+                        val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                        scanner.process(image)
+                            .addOnSuccessListener { barcodes ->
+                                val code = barcodes.firstOrNull()?.rawValue?.trim().orEmpty()
+                                if (code.isNotEmpty() && !fired) {
+                                    fired = true
+                                    onScanned(code)
+                                }
+                            }
+                            .addOnCompleteListener { imageProxy.close() }
+                            .addOnFailureListener { imageProxy.close() }
+                    } else {
+                        imageProxy.close()
+                    }
+                }
+                runCatching {
+                    provider.unbindAll()
+                    provider.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                }.onFailure { Log.e("ShopScreen", "Camera bind failed: $it") }
+            }, ContextCompat.getMainExecutor(ctx))
+            previewView
+        },
+        modifier = Modifier.fillMaxWidth().height(220.dp),
+    )
+}
+
+@Composable
+private fun PantryRow(item: PantryItem, onEdit: ((String) -> Unit)? = null) {
+    Card(
+        modifier = Modifier.fillMaxWidth().let { m ->
+            if (onEdit != null) m.clickable { onEdit(item.id) } else m
+        },
+    ) {
         Column(Modifier.padding(12.dp)) {
             Text(item.name, style = MaterialTheme.typography.bodyLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (item.location.isNotEmpty()) Text(item.location, style = MaterialTheme.typography.labelSmall)
                 if (item.quantity.isNotEmpty()) Text(item.quantity, style = MaterialTheme.typography.labelSmall)
+                if (item.aisle.isNotEmpty()) Text(item.aisle, style = MaterialTheme.typography.labelSmall)
                 if (isLowStock(item.quantity, item.lowThreshold)) {
                     Text("Low", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                 }

@@ -220,6 +220,27 @@
       "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }
     },
     {
+      "name": "suggest",
+      "description": "Autocomplete names across pantry items, shopping-list items, recipe ingredients, and recipe titles (prefix-match, deduped, exact-first then alphabetical). Scoped to the enrolled household.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": { "type": "string", "maxLength": 300 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 8 }
+        }
+      }
+    },
+    {
+      "name": "pantry_by_barcode",
+      "description": "List pantry items in the enrolled household with an exact barcode match.",
+      "inputSchema": { "type": "object", "required": ["barcode"], "properties": { "barcode": { "type": "string", "maxLength": 120 } } }
+    },
+    {
+      "name": "product_lookup",
+      "description": "Look up a barcode: enrolled-household pantry/list history first, then Open Food Facts. 404 when unknown.",
+      "inputSchema": { "type": "object", "required": ["barcode"], "properties": { "barcode": { "type": "string", "maxLength": 120 } } }
+    },
+    {
       "name": "plan_list",
       "description": "List meal plans in the enrolled household.",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }

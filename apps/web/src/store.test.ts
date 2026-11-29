@@ -207,6 +207,20 @@ describe('serverKnown provenance', () => {
   });
 });
 
+describe('pantry defaults', () => {
+  beforeEach(() => localStorage.clear());
+
+  it("defaults new pantry items to the 'Pantry' location", () => {
+    const store = new Store();
+    store.clearAll();
+    const created = store.upsert('pantryItem', '', { name: 'Flour' });
+    expect((created.payload as { location: string }).location).toBe('Pantry');
+    // An explicit location (even blank-on-edit) is never overwritten.
+    const kept = store.upsert('pantryItem', '', { name: 'Salt', location: 'Spice rack' });
+    expect((kept.payload as { location: string }).location).toBe('Spice rack');
+  });
+});
+
 describe('legacy demo migration', () => {
   beforeEach(() => localStorage.clear());
 

@@ -6,6 +6,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import com.keepcooking.app.data.AppDatabase
 import com.keepcooking.app.data.MIGRATION_2_3
+import com.keepcooking.app.data.MIGRATION_3_4
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -62,15 +63,21 @@ class Migration23Test {
         reference.close()
         assertTrue("reference schema covers recipes", v3Ddl.any { it.first == "recipes" })
 
-        // v2 schema = v3 schema minus the nutritionText column.
+        // v2 schema = v4 schema minus nutritionText + v4 shop columns.
+        // (v2 predates barcode/aisle; strip them too so the 2->3->4 chain
+        // exercises both ADD COLUMN migrations.)
         val v2Ddl = v3Ddl.map { (name, sql) ->
-            if (name != "recipes") return@map sql
-            val stripped = stripNutritionTextColumn(sql)
-            assertTrue(
-                "stripped v2 recipes DDL drops nutritionText: $sql",
-                !stripped.contains("nutritionText"),
-            )
-            stripped
+            var out = sql
+            if (name == "recipes") {
+                out = stripNutritionTextColumn(out)
+                assertTrue(
+                    "stripped v2 recipes DDL drops nutritionText: $sql",
+                    !out.contains("nutritionText"),
+                )
+            }
+            if (name == "list_items") out = stripColumn(out, "barcode")
+            if (name == "pantry_items") out = stripColumn(out, "aisle")
+            out
         }
 
         val factory = FrameworkSQLiteOpenHelperFactory()
@@ -97,14 +104,17 @@ class Migration23Test {
                 "'src', 'https://src', '[]', NULL, NULL, NULL, 1700000000000, 'd1', 0)",
         )
 
-        // The migration under test: ADD COLUMN with DEFAULT ''.
+        // The migrations under test: 2->3 ADD COLUMN + 3->4 shop columns.
         MIGRATION_2_3.migrate(db)
+        MIGRATION_3_4.migrate(db)
 
         // Row survives with the backfill default.
         db.query("SELECT nutritionText FROM recipes WHERE id = 'r1'", emptyArray()).use { c ->
             assertTrue("migrated row is present", c.moveToFirst())
             assertEquals("", c.getString(0))
         }
+        db.query("SELECT barcode FROM list_items LIMIT 1", emptyArray()).use { /* schema check only */ }
+        db.query("SELECT aisle FROM pantry_items LIMIT 1", emptyArray()).use { /* schema check only */ }
 
         // Stamp Room metadata + version so the follow-up Room open validates
         // the migrated schema instead of re-running the migration.
@@ -113,7 +123,7 @@ class Migration23Test {
             "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES (42, ?)",
             arrayOf(identityHash),
         )
-        db.version = 3
+        db.version = 4
         helper.close()
 
         // Must not throw "Room cannot verify the data integrity" (or any
@@ -123,7 +133,7 @@ class Migration23Test {
             context,
             AppDatabase::class.java,
             dbName,
-        ).addMigrations(MIGRATION_2_3).allowMainThreadQueries().build()
+        ).addMigrations(MIGRATION_2_3, MIGRATION_3_4).allowMainThreadQueries().build()
         val row = migrated.recipes().byId("r1")
         assertNotNull("migrated row readable via Room", row)
         assertEquals("", row!!.nutritionText)
@@ -136,8 +146,7 @@ class Migration23Test {
      * Drops the nutritionText column definition Room generates for v3
      * ("`nutritionText` TEXT NOT NULL DEFAULT ''", backtick- or
      * double-quote-quoted) from a CREATE TABLE statement.
-     */
-    private fun stripNutritionTextColumn(sql: String): String {
+     */    private fun stripNutritionTextColumn(sql: String): String {
         val variants = listOf(
             ", `nutritionText` TEXT NOT NULL DEFAULT ''",
             ", \"nutritionText\" TEXT NOT NULL DEFAULT ''",
@@ -155,5 +164,18 @@ class Migration23Test {
             Regex(",\\s*[`\"']nutritionText[`\"']\\s+TEXT[^,]*DEFAULT\\s*''"),
             "",
         )
+    }
+
+    /** Drops a `, "col" TEXT NOT NULL DEFAULT ''` column definition. */
+    private fun stripColumn(sql: String, col: String): String {
+        var out = sql
+        for (q in listOf("`", "\"")) {
+            out = out.replace(", $q$col$q TEXT NOT NULL DEFAULT ''", "")
+            out = out.replace(", $q$col$q TEXT NOT NULL DEFAULT ('')", "")
+        }
+        if (out.contains(col)) {
+            out = out.replace(Regex(",\\s*[`\"']$col[`\"']\\s+TEXT[^,)]*"), "")
+        }
+        return out
     }
 }

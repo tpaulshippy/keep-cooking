@@ -139,6 +139,48 @@ final class CookTests: XCTestCase {
         XCTAssertTrue(kd.0 < ku.0)
     }
 
+    func testSnacksMapping() {
+        // Expanded keyword table: snacks covers chocolate/chips/cookies/
+        // candy/crackers/bars. Items avoid earlier-table keywords (potato →
+        // produce, salt → spices, granola → dry goods).
+        XCTAssertEqual(guessAisle(for: "Chocolate bar"), "snacks")
+        XCTAssertEqual(guessAisle(for: "corn chips"), "snacks")
+        XCTAssertEqual(guessAisle(for: "cookies"), "snacks")
+        XCTAssertEqual(guessAisle(for: "gummy candy"), "snacks")
+        XCTAssertEqual(guessAisle(for: "wheat crackers"), "snacks")
+        XCTAssertEqual(guessAisle(for: "protein bars"), "snacks")
+    }
+
+    func testBeveragesHouseholdDeliMapping() {
+        XCTAssertEqual(guessAisle(for: "Sparkling water"), "beverages")
+        XCTAssertEqual(guessAisle(for: "dishwasher detergent"), "household")
+        XCTAssertEqual(guessAisle(for: "paper towels"), "household")
+        XCTAssertEqual(guessAisle(for: "deli hummus"), "deli")
+        XCTAssertEqual(guessAisle(for: "rotisserie chicken"), "deli")
+        // Unknown → Other.
+        XCTAssertEqual(guessAisle(for: "mystery widget xyz"), "Other")
+    }
+
+    func testAisleGroupHeaderFormat() {
+        XCTAssertEqual(aisleGroupHeader(aisle: "snacks", count: 1), "SNACKS 1")
+        XCTAssertEqual(aisleGroupHeader(aisle: "", count: 3), "OTHER 3")
+    }
+
+    func testCanonicalAislesCount() {
+        XCTAssertEqual(canonicalAisles.count, 15)
+        XCTAssertTrue(canonicalAisles.contains("snacks"))
+        XCTAssertTrue(canonicalAisles.contains("beverages"))
+        XCTAssertTrue(canonicalAisles.contains("household"))
+        XCTAssertTrue(canonicalAisles.contains("deli"))
+    }
+
+    func testLocalSuggestPrefersPrefix() {
+        let out = localSuggest(query: "choc", candidates: ["Chocolate bar", "Hot chocolate", "Milk"])
+        XCTAssertTrue(out.first == "Chocolate bar")
+        XCTAssertTrue(out.contains("Hot chocolate"))
+        XCTAssertFalse(out.contains("Milk"))
+    }
+
     func testAisleGroupedNamesNormalizesCaseAndWhitespace() {
         // Values differing only by case/whitespace must collapse to one section.
         struct Item { let aisle: String; let name: String }

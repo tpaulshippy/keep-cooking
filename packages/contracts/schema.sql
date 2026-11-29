@@ -56,11 +56,13 @@ CREATE TABLE IF NOT EXISTS list_items (
   id TEXT PRIMARY KEY,
   list_id TEXT NOT NULL REFERENCES shopping_lists(id) ON DELETE CASCADE,
   name TEXT NOT NULL, quantity TEXT DEFAULT '', aisle TEXT DEFAULT '',
+  barcode TEXT DEFAULT '',
   checked INTEGER DEFAULT 0, recipe_id TEXT REFERENCES recipes(id)
 );
 CREATE TABLE IF NOT EXISTS pantry_items (
   id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
   name TEXT NOT NULL, quantity TEXT DEFAULT '', location TEXT DEFAULT '',
+  aisle TEXT DEFAULT '',
   expires_at TEXT, low_threshold TEXT DEFAULT '', barcode TEXT DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   device_id TEXT NOT NULL DEFAULT '', deleted INTEGER NOT NULL DEFAULT 0

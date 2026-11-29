@@ -22,6 +22,7 @@ import {
   syncEnvelopeSchema,
   entitySchema,
 } from './zod';
+import { z } from 'zod';
 import { E2E_HASH_RE, HASH_LOG_PREFIX_LEN, validateE2EPushBatch, type EncryptedEnvelope } from './e2e';
 import { agentEnrollSchema, agentShortHash, agentVerifierFor, AGENT_TOKEN_HEADER } from './agent';
 import { handleMcp } from './mcp';
@@ -385,6 +386,99 @@ export function createApp(
     const user = getUser(c);
     await getStore().deletePantry(id, user.deviceId);
     return c.body(null, 204);
+  });
+
+  // ---------- suggest + barcode lookup (shop/pantry autocomplete) ----------
+  // GET /api/suggest?q=&householdId=&limit= — prefix-match across pantry,
+  // list items, ingredients, and recipe titles (see Store.suggestNames).
+  // Reads are open; agent callers are scoped to the enrolled household.
+  api.get('/suggest', async (c) => {
+    const parsed = z
+      .object({
+        q: z.string().max(300).optional().default(''),
+        householdId: z.string().max(120).optional(),
+        limit: z.coerce.number().int().min(1).max(20).optional().default(8),
+      })
+      .safeParse({ q: c.req.query('q'), householdId: c.req.query('householdId'), limit: c.req.query('limit') });
+    if (!parsed.success) return c.json({ error: 'validation failed', details: parsed.error.flatten() }, 400);
+    const a = getAgent(c);
+    const householdId = a ? a.householdId : parsed.data.householdId;
+    if (a && parsed.data.householdId && parsed.data.householdId !== a.householdId) {
+      return c.json({ error: 'not found' }, 404);
+    }
+    const suggestions = await getStore().suggestNames(parsed.data.q, householdId, parsed.data.limit);
+    return c.json({ suggestions });
+  });
+
+  // GET /api/pantry/by-barcode?barcode=&householdId= — pantry items with an
+  // exact barcode match. Reads are open; agent callers see only their own
+  // household's rows.
+  api.get('/pantry/by-barcode', async (c) => {
+    const parsed = z
+      .object({
+        barcode: z.string().min(1).max(120),
+        householdId: z.string().max(120).optional(),
+      })
+      .safeParse({ barcode: c.req.query('barcode'), householdId: c.req.query('householdId') });
+    if (!parsed.success) return c.json({ error: 'validation failed', details: parsed.error.flatten() }, 400);
+    const a = getAgent(c);
+    const householdId = a ? a.householdId : parsed.data.householdId;
+    if (a && parsed.data.householdId && parsed.data.householdId !== a.householdId) {
+      return c.json({ error: 'not found' }, 404);
+    }
+    const all = await getStore().listPantry();
+    const items = all.filter(
+      (p) => p.barcode === parsed.data.barcode && (!householdId || p.householdId === householdId),
+    );
+    return c.json(items);
+  });
+
+  // GET /api/products/lookup?barcode= — local pantry/list history first,
+  // then Open Food Facts (5s timeout). 404 when nothing matches.
+  api.get('/products/lookup', async (c) => {
+    const parsed = z
+      .object({ barcode: z.string().min(1).max(120) })
+      .safeParse({ barcode: c.req.query('barcode') });
+    if (!parsed.success) return c.json({ error: 'validation failed', details: parsed.error.flatten() }, 400);
+    const barcode = parsed.data.barcode;
+    const a = getAgent(c);
+    const inScope = (hh: string) => !a || hh === a.householdId;
+    for (const p of await getStore().listPantry()) {
+      if (p.deleted || p.barcode !== barcode || !inScope(p.householdId)) continue;
+      return c.json({ barcode, name: p.name, brand: '', source: 'pantry' });
+    }
+    for (const l of await getStore().listLists()) {
+      if (l.deleted || !inScope(l.householdId)) continue;
+      const hit = l.items.find((it) => it.barcode === barcode);
+      if (hit) return c.json({ barcode, name: hit.name, brand: '', source: 'list' });
+    }
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 5000);
+      let res: Response;
+      try {
+        res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`, {
+          signal: ctrl.signal,
+          headers: { 'user-agent': 'keep-cooking/0.1.0' },
+        });
+      } finally {
+        clearTimeout(t);
+      }
+      if (res.ok) {
+        const data = (await res.json()) as {
+          status?: number;
+          product?: { product_name?: string; brands?: string };
+        };
+        const name = typeof data.product?.product_name === 'string' ? data.product.product_name.trim() : '';
+        if (data.status === 1 && name) {
+          const brand = typeof data.product?.brands === 'string' ? data.product.brands : '';
+          return c.json({ barcode, name, brand, source: 'openfoodfacts' });
+        }
+      }
+    } catch {
+      // Network/timeout failure falls through to 404 below.
+    }
+    return c.json({ error: 'not found' }, 404);
   });
 
   // ---------- plans feed (before :id) ----------

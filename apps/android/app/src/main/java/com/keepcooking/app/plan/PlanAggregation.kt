@@ -3,6 +3,7 @@ package com.keepcooking.app.plan
 import com.keepcooking.app.cook.scaleFactor
 import com.keepcooking.app.cook.scaledDisplay
 import com.keepcooking.app.cook.scaledQuantity
+import com.keepcooking.app.shop.guessAisle
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
@@ -41,6 +42,7 @@ data class AggregatedItem(
     val unit: String,
     val totalQuantity: Double?, // null when all inputs unmeasured
     val recipeIds: List<String> = emptyList(),
+    val aisle: String = "",
 ) {
     /** "1½ cups flour" / "Salt" when unmeasured. */
     val display: String
@@ -79,6 +81,7 @@ fun aggregateWeekToList(inputs: List<PlanGroceryInput>): List<AggregatedItem> {
                         unit = input.unit,
                         totalQuantity = null,
                         recipeIds = input.recipeId?.let { listOf(it) } ?: emptyList(),
+                        aisle = guessAisle(input.name),
                     ),
                 )
             } else if (input.recipeId != null && input.recipeId !in existingUnmeasured.recipeIds) {
@@ -103,6 +106,7 @@ fun aggregateWeekToList(inputs: List<PlanGroceryInput>): List<AggregatedItem> {
                 unit = input.unit,
                 totalQuantity = q,
                 recipeIds = input.recipeId?.let { listOf(it) } ?: emptyList(),
+                aisle = guessAisle(input.name),
             )
         }
     }

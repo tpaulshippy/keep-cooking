@@ -1,4 +1,10 @@
 # Changelog
+## Unreleased — shop/pantry missing columns + suggest/barcode lookup
+- api/src/aisles.ts: canonicalAisles (16 Title-Case aisles unifying web AISLE_RULES + mobile 15-aisle lists) + guessAisle() (chocolate/chips/cookies/candy → Snacks, unknown → Other)
+- schema.sql + drizzle 0007_shop_pantry.sql: pantry_items gains aisle TEXT DEFAULT '', list_items gains barcode TEXT DEFAULT ''
+- api/src/store.ts (MemoryStore, inherited by D1Store): lists auto-fill blank aisle via guessAisle + missing barcode → ''; pantry blanks location → 'Pantry' + blank aisle via guessAisle; new suggestNames() prefix-match across pantry/list/ingredient/recipe titles (dedupe lowercase, exact-first then alpha, limit default 8 max 20); sync envelopes round-trip both new fields
+- openapi.yaml/json: ListItem(+Input) gains barcode, PantryItem(+Input) gains aisle; + GET /suggest, GET /pantry/by-barcode, GET /products/lookup (local history first, then Open Food Facts 5s timeout)
+- mcp-tools.json + api/src/mcp.ts: suggest, pantry_by_barcode, product_lookup tools (enrolled-household scoped)
 ## Unreleased — editor metadata columns in D1 schema
 - schema.sql + drizzle 0001/0006: recipes gains difficulty, cookbooks, total_minutes, notes, nutrition_text (matches the Recipe/RecipeInput contract fields; 0006 backfills pre-existing DBs)
 ## Unreleased — generic paste-text + photo-transcript clip sources

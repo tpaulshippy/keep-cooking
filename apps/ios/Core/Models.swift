@@ -342,6 +342,11 @@ public final class ListItem {
     public var aisle: String
     public var checked: Bool
     public var recipeId: String?
+    /// Scanned EAN/UPC for match-or-create barcode flows. Existing stores
+    /// read back as '' (property default + nil-coalesced envelope reads).
+    public var barcode: String = ""
+    /// Free-text note shown on the Edit Grocery Item screen.
+    public var notes: String = ""
     public var updatedAt: Date
     public var deviceId: String
     @Attribute(originalName: "deleted") public var tombstoned: Bool
@@ -356,6 +361,8 @@ public final class ListItem {
         aisle: String = "",
         checked: Bool = false,
         recipeId: String? = nil,
+        barcode: String = "",
+        notes: String = "",
         updatedAt: Date = Date(),
         deviceId: String,
         tombstoned: Bool = false
@@ -367,6 +374,8 @@ public final class ListItem {
         self.aisle = aisle
         self.checked = checked
         self.recipeId = recipeId
+        self.barcode = barcode
+        self.notes = notes
         self.updatedAt = updatedAt
         self.deviceId = deviceId
         self.tombstoned = tombstoned
@@ -389,10 +398,19 @@ public final class PantryItem {
     public var householdId: String
     public var name: String
     public var quantity: String
-    public var location: String
+    public var location: String = "Pantry"
     public var expiresAt: Date?
     public var lowThreshold: String
     public var barcode: String
+    /// Canonical aisle for grouping ('' = unfiled, displays as Other).
+    /// Existing stores read back as '' via the property default.
+    public var aisle: String = ""
+    /// Free-text note shown on the Edit Pantry Item screen.
+    public var notes: String = ""
+    /// When the item was bought (subtitle in the pantry list).
+    public var boughtAt: Date?
+    /// In Stock toggle on the Edit Pantry Item screen.
+    public var inStock: Bool = true
     public var updatedAt: Date
     public var deviceId: String
     @Attribute(originalName: "deleted") public var tombstoned: Bool
@@ -402,10 +420,14 @@ public final class PantryItem {
         householdId: String,
         name: String,
         quantity: String = "",
-        location: String = "",
+        location: String = "Pantry",
         expiresAt: Date? = nil,
         lowThreshold: String = "",
         barcode: String = "",
+        aisle: String = "",
+        notes: String = "",
+        boughtAt: Date? = nil,
+        inStock: Bool = true,
         updatedAt: Date = Date(),
         deviceId: String,
         tombstoned: Bool = false
@@ -414,10 +436,14 @@ public final class PantryItem {
         self.householdId = householdId
         self.name = name
         self.quantity = quantity
-        self.location = location
+        self.location = location.isEmpty ? "Pantry" : location
         self.expiresAt = expiresAt
         self.lowThreshold = lowThreshold
         self.barcode = barcode
+        self.aisle = aisle
+        self.notes = notes
+        self.boughtAt = boughtAt
+        self.inStock = inStock
         self.updatedAt = updatedAt
         self.deviceId = deviceId
         self.tombstoned = tombstoned

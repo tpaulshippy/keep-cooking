@@ -16,33 +16,9 @@
 import SwiftUI
 import SwiftData
 
-// MARK: - Aisle guess (local heuristic for demo aggregation)
-
-/// Keyword → canonical aisle (see ShopHelpers.canonicalAisles). Unknown → "".
-func guessAisle(for name: String) -> String {
-    let n = name.lowercased()
-    let table: [(aisle: String, keys: [String])] = [
-        ("produce", ["onion", "garlic", "tomato", "lettuce", "spinach", "carrot", "potato",
-                     "avocado", "lemon", "lime", "herb", "basil", "cilantro", "parsley",
-                     "mushroom", "pepper", "cucumber", "broccoli", "apple", "banana", "berry", "berries"]),
-        ("bakery", ["bread", "baguette", "bun", "roll", "tortilla", "pita"]),
-        ("dairy", ["milk", "cheese", "butter", "cream", "yogurt", "egg", "parmesan", "mozzarella"]),
-        ("meat", ["chicken", "beef", "pork", "bacon", "sausage", "turkey"]),
-        ("seafood", ["salmon", "tuna", "shrimp", "cod", "fish"]),
-        ("frozen", ["frozen", "ice cream"]),
-        ("canned", ["canned", "can ", "beans", "tomato paste", "broth", "stock"]),
-        ("pasta", ["pasta", "spaghetti", "ramen", "noodle", "lasagna"]),
-        ("baking", ["flour", "sugar", "baking", "yeast", "vanilla", "chocolate", "cocoa"]),
-        ("spices", ["salt", "pepper", "cumin", "paprika", "oregano", "gochujang", "pesto",
-                    "spice", "cinnamon", "curry", "masala"]),
-        ("beverages", ["coffee", "tea", "juice", "wine"]),
-        ("dry goods", ["rice", "oat", "cereal", "quinoa", "lentil"]),
-    ]
-    for (aisle, keys) in table where keys.contains(where: { n.contains($0) }) {
-        return aisle
-    }
-    return ""
-}
+// MARK: - Aisle guess
+// Canonical keyword table lives in ShopHelpers.guessAisle (snacks/beverages/
+// household/deli + canonicalAisles). DemoFlows call sites use it directly.
 
 /// Resolves a stored photo value to a loadable remote URL.
 ///
@@ -1647,36 +1623,155 @@ struct ListsTabView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: [SortDescriptor(\ShoppingList.updatedAt, order: .reverse)])
     private var lists: [ShoppingList]
+    @Query private var allRecipes: [Recipe]
+    @State private var selectedListId: String?
+    @State private var showListsSheet = false
+    @State private var editTarget: EditTarget?
+    @State private var confirmMessage: String?
+
+    private struct EditTarget: Identifiable {
+        var id: String
+        var listId: String
+        var item: ShopItemSnapshot
+    }
+
+    private var liveLists: [ShoppingList] { lists.filter { !$0.tombstoned } }
+
+    private var selectedList: ShoppingList? {
+        if let id = selectedListId { return liveLists.first(where: { $0.id == id }) }
+        return liveLists.first
+    }
 
     var body: some View {
         NavigationStack {
             Group {
-                if lists.filter({ !$0.tombstoned }).isEmpty {
+                if liveLists.isEmpty {
                     ContentUnavailableView("No lists yet", systemImage: "cart",
                         description: Text("Add a week to a list from the Plan tab."))
                 } else {
-                    ShopListsView(lists: snapshots, onToggle: toggle, onAddItem: addItem)
-                        .accessibilityIdentifier("lists-view")
+                    VStack(spacing: 0) {
+                        if let msg = confirmMessage {
+                            HStack {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                Text(msg).font(.subheadline)
+                            }
+                            .padding(.vertical, 4)
+                            .accessibilityIdentifier("lists-confirm")
+                        }
+                        ShopListsView(lists: focusedSnapshots, onToggle: toggle,
+                            onAddItem: addItem, onEditItem: openEdit,
+                            onBarcode: { listId, code in
+                                Task { await insertBarcode(code, listId: listId) }
+                            },
+                            localSuggestNames: suggestCandidates,
+                            recipeNames: recipeNameMap)
+                            .accessibilityIdentifier("lists-view")
+                    }
                 }
             }
+            .navigationTitle(selectedList?.name ?? "Shopping")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // Header dropdown: title menu with checkmark (current list).
+                ToolbarItem(placement: .principal) {
+                    Menu {
+                        ForEach(liveLists, id: \.id) { list in
+                            Button {
+                                selectedListId = list.id
+                            } label: {
+                                HStack {
+                                    Text(list.name)
+                                    if list.id == (selectedList?.id ?? "") {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                        Divider()
+                        Button("Grocery Lists…") { showListsSheet = true }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(selectedList?.name ?? "My Grocery List")
+                                .font(.headline)
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("lists-title-menu")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Lists") { showListsSheet = true }
+                        .accessibilityIdentifier("grocery-lists-button")
+                }
+            }
+            .sheet(isPresented: $showListsSheet) {
+                GroceryListsSheet(lists: snapshots, selectedId: selectedList?.id,
+                    onSelect: { selectedListId = $0 },
+                    onAdd: createList,
+                    onDelete: deleteList,
+                    onRename: renameList,
+                    onDuplicate: duplicateList)
+            }
+            .sheet(item: $editTarget) { target in
+                EditGroceryItemView(item: target.item, currentListId: target.listId,
+                    lists: liveLists.map { (id: $0.id, name: $0.name) },
+                    onSave: { name, notes, qty, aisle, newListId in
+                        saveEdit(itemId: target.id, fromListId: target.listId,
+                                 name: name, notes: notes, quantity: qty,
+                                 aisle: aisle, toListId: newListId)
+                    })
+            }
         }
-        // Stack-level so BOTH branches (empty + populated) hide the root
-        // bar — same pattern as the library root. Pushed views unaffected.
-        .toolbar(.hidden, for: .navigationBar)
+        // NOTE: no `.toolbar(.hidden, for: .navigationBar)` here — the inner
+        // NavigationStack bar carries the header title Menu (list dropdown
+        // with checkmark) + Lists button, which must stay visible.
     }
 
     private var snapshots: [ShoppingListSnapshot] {
-        lists.filter { !$0.tombstoned }.map { list in
+        liveLists.map { list in
             ShoppingListSnapshot(id: list.id, name: list.name, items: list.items.map { item in
                 ShopItemSnapshot(id: item.id, name: item.name, quantity: item.quantity,
-                    aisle: item.aisle, checked: item.checked, recipeId: item.recipeId)
+                    aisle: item.aisle, checked: item.checked, recipeId: item.recipeId,
+                    barcode: item.barcode, notes: item.notes)
             })
         }
     }
 
+    /// Only the selected list renders (header dropdown picks the focus).
+    private var focusedSnapshots: [ShoppingListSnapshot] {
+        guard let sel = selectedList else { return snapshots }
+        return snapshots.filter { $0.id == sel.id }
+    }
+
+    private var suggestCandidates: [String] {
+        var out: [String] = []
+        var seen = Set<String>()
+        func push(_ s: String) {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, !seen.contains(t.lowercased()) else { return }
+            seen.insert(t.lowercased())
+            out.append(t)
+        }
+        for list in liveLists { for item in list.items { push(item.name) } }
+        for r in allRecipes.filter({ !$0.tombstoned }) {
+            push(r.title)
+            for ing in r.ingredients { push(ing.name) }
+        }
+        return out
+    }
+
+    private var recipeNameMap: [String: String] {
+        Dictionary(uniqueKeysWithValues: allRecipes.map { ($0.id, $0.title) })
+    }
+
+    // MARK: - Mutations
+
     private func toggle(listId: String, itemId: String) {
         guard let item = (try? context.fetch(FetchDescriptor<ListItem>()))?.first(where: { $0.id == itemId }) else { return }
         item.checked.toggle()
+        item.updatedAt = Date()
+        if let list = liveLists.first(where: { $0.id == listId }) { list.updatedAt = Date() }
         try? context.save()
     }
 
@@ -1685,14 +1780,113 @@ struct ListsTabView: View {
     private func addItem(listId: String, name: String) {
         let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        guard let list = (try? context.fetch(FetchDescriptor<ShoppingList>()))?.first(where: {
-            $0.id == listId && !$0.tombstoned
-        }) else { return }
+        guard let list = liveLists.first(where: { $0.id == listId }) else { return }
         let item = ListItem(listId: listId, name: text, aisle: guessAisle(for: text),
             deviceId: currentDeviceId())
         item.shoppingList = list
         context.insert(item)
+        list.updatedAt = Date()
         try? context.save()
+    }
+
+    private func openEdit(listId: String, item: ShopItemSnapshot) {
+        editTarget = EditTarget(id: item.id, listId: listId, item: item)
+    }
+
+    private func saveEdit(itemId: String, fromListId: String, name: String,
+                          notes: String, quantity: String, aisle: String, toListId: String) {
+        guard let item = (try? context.fetch(FetchDescriptor<ListItem>()))?.first(where: { $0.id == itemId }) else { return }
+        item.name = name.isEmpty ? item.name : name
+        item.notes = notes
+        item.quantity = quantity
+        item.aisle = aisle.isEmpty ? guessAisle(for: item.name) : aisle
+        item.updatedAt = Date()
+        if toListId != fromListId,
+           let dest = liveLists.first(where: { $0.id == toListId }) {
+            item.listId = toListId
+            item.shoppingList = dest
+            dest.updatedAt = Date()
+        }
+        if let src = liveLists.first(where: { $0.id == fromListId }) { src.updatedAt = Date() }
+        try? context.save()
+    }
+
+    // MARK: - Lists CRUD (create/rename/delete/duplicate)
+
+    private func createList(named raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let list = ShoppingList(householdId: "hh-demo", name: text, deviceId: currentDeviceId())
+        context.insert(list)
+        try? context.save()
+        selectedListId = list.id
+        confirmMessage = "Created \(text)"
+    }
+
+    private func renameList(id: String, to raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        guard let list = liveLists.first(where: { $0.id == id }) else { return }
+        list.name = text
+        list.updatedAt = Date()
+        try? context.save()
+    }
+
+    private func deleteList(id: String) {
+        guard let list = liveLists.first(where: { $0.id == id }) else { return }
+        list.tombstoned = true
+        list.updatedAt = Date()
+        try? context.save()
+        if selectedListId == id { selectedListId = nil }
+        confirmMessage = "Deleted \(list.name)"
+    }
+
+    private func duplicateList(id: String) {
+        guard let src = liveLists.first(where: { $0.id == id }) else { return }
+        let copy = ShoppingList(householdId: src.householdId, name: src.name + " copy",
+            deviceId: currentDeviceId())
+        context.insert(copy)
+        for it in src.items {
+            let dup = ListItem(listId: copy.id, name: it.name, quantity: it.quantity,
+                aisle: it.aisle, checked: false, recipeId: it.recipeId,
+                barcode: it.barcode, notes: it.notes, deviceId: currentDeviceId())
+            dup.shoppingList = copy
+            context.insert(dup)
+        }
+        try? context.save()
+        confirmMessage = "Duplicated \(src.name)"
+    }
+
+    // MARK: - Barcode match-or-create (real name, not code)
+
+    private func insertBarcode(_ code: String, listId: String) async {
+        let text = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        // Prefer the pantry match (household's own name), then product lookup.
+        var name = text
+        var aisle = ""
+        if let hit = await ShopNetwork.pantryByBarcode(barcode: text) {
+            name = hit.name; aisle = hit.aisle
+        } else if let hit = await ShopNetwork.lookupProduct(barcode: text) {
+            name = hit.name; aisle = hit.aisle
+        }
+        if aisle.isEmpty { aisle = guessAisle(for: name) }
+        await MainActor.run {
+            guard let list = liveLists.first(where: { $0.id == listId }) else { return }
+            if let existing = (try? context.fetch(FetchDescriptor<ListItem>()))?.first(where: {
+                $0.barcode == text && $0.listId == listId
+            }) {
+                existing.updatedAt = Date()
+            } else {
+                let item = ListItem(listId: listId, name: name, aisle: aisle,
+                    barcode: text, deviceId: currentDeviceId())
+                item.shoppingList = list
+                context.insert(item)
+            }
+            // Items ride the parent list envelope: bump it so sync picks this up.
+            list.updatedAt = Date()
+            try? context.save()
+        }
     }
 }
 
@@ -1750,56 +1944,153 @@ struct MoreTabView: View {
 struct PantryTabView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: [SortDescriptor(\PantryItem.name)]) private var items: [PantryItem]
-    @State private var name = ""
-    @State private var location = ""
-    @State private var quantity = ""
+    @Query private var shopLists: [ShoppingList]
+    @State private var selectedLocation = "Pantry"
+    @State private var editTarget: PantrySnapshot?
+
+    private var live: [PantryItem] { items.filter { !$0.tombstoned } }
+
+    /// Named locations: any string, default 'Pantry'. The header dropdown
+    /// lists existing locations (+ Pantry default); the list filters/groups
+    /// by the selection.
+    private var locations: [String] {
+        var set = Set(live.map { $0.location.isEmpty ? "Pantry" : $0.location })
+        set.insert("Pantry")
+        set.insert(selectedLocation)
+        return Array(set).sorted()
+    }
+
+    private var filtered: [PantryItem] {
+        live.filter { ($0.location.isEmpty ? "Pantry" : $0.location) == selectedLocation }
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                TextField("Add pantry item", text: $name)
-                    .textInputAutocapitalization(.words)
-                    .submitLabel(.done)
-                    .onSubmit(addItem)
-                Button("Add", action: addItem)
-                    .buttonStyle(.bordered)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        NavigationStack {
+            PantryView(items: snapshots, onBarcode: { code in
+                Task { await insertBarcode(code) }
+            }, onEdit: { editTarget = $0 }, onAdd: addItem,
+                localSuggestNames: suggestCandidates)
+            .navigationTitle(selectedLocation)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Menu {
+                        ForEach(locations, id: \.self) { loc in
+                            Button {
+                                selectedLocation = loc
+                            } label: {
+                                HStack {
+                                    Text(loc)
+                                    if loc == selectedLocation {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(selectedLocation)
+                                .font(.headline)
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("pantry-location-menu")
+                }
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
-            Divider()
-            PantryView(items: snapshots, onBarcode: insertBarcode)
+            .sheet(item: $editTarget) { target in
+                EditPantryItemView(item: target,
+                    existingLocations: Array(Set(live.map {
+                        $0.location.isEmpty ? "Pantry" : $0.location
+                    })).sorted(),
+                    onSave: { name, notes, qty, inStock, bought, expires, aisle, loc in
+                        saveEdit(id: target.id, name: name, notes: notes,
+                                 quantity: qty, inStock: inStock, boughtAt: bought,
+                                 expiresAt: expires, aisle: aisle, location: loc)
+                    })
+            }
         }
     }
 
     private var snapshots: [PantrySnapshot] {
-        items.filter { !$0.tombstoned }.map {
+        filtered.map {
             PantrySnapshot(id: $0.id, name: $0.name, quantity: $0.quantity,
-                location: $0.location, expiresAt: $0.expiresAt,
-                lowThreshold: $0.lowThreshold, barcode: $0.barcode)
+                location: $0.location.isEmpty ? "Pantry" : $0.location,
+                expiresAt: $0.expiresAt, lowThreshold: $0.lowThreshold,
+                barcode: $0.barcode, aisle: $0.aisle, notes: $0.notes,
+                boughtAt: $0.boughtAt, inStock: $0.inStock)
         }
     }
 
-    private func addItem() {
-        let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var suggestCandidates: [String] {
+        var out: [String] = []
+        var seen = Set<String>()
+        func push(_ s: String) {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, !seen.contains(t.lowercased()) else { return }
+            seen.insert(t.lowercased())
+            out.append(t)
+        }
+        for p in live { push(p.name) }
+        for list in shopLists.filter({ !$0.tombstoned }) {
+            for it in list.items { push(it.name) }
+        }
+        return out
+    }
+
+    private func addItem(_ raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         context.insert(PantryItem(householdId: "hh-demo", name: text,
-            quantity: quantity, location: location,
-            deviceId: currentDeviceId()))
+            location: selectedLocation, aisle: guessAisle(for: text),
+            boughtAt: Date(), deviceId: currentDeviceId()))
         try? context.save()
-        name = ""; location = ""; quantity = ""
     }
 
-    private func insertBarcode(_ code: String) {
+    private func saveEdit(id: String, name: String, notes: String, quantity: String,
+                          inStock: Bool, boughtAt: Date?, expiresAt: Date?,
+                          aisle: String, location: String) {
+        guard let item = live.first(where: { $0.id == id }) else { return }
+        if !name.isEmpty { item.name = name }
+        item.notes = notes
+        item.quantity = quantity
+        item.inStock = inStock
+        item.boughtAt = boughtAt
+        item.expiresAt = expiresAt
+        item.aisle = aisle.isEmpty ? guessAisle(for: item.name) : aisle
+        item.location = location.isEmpty ? "Pantry" : location
+        item.updatedAt = Date()
+        try? context.save()
+        if (location.isEmpty ? "Pantry" : location) != selectedLocation {
+            selectedLocation = location.isEmpty ? "Pantry" : location
+        }
+    }
+
+    /// Barcode match-or-create: existing barcode bumps updatedAt; otherwise
+    /// prefill the real product name + aisle (pantry match, then product
+    /// lookup) — never the raw code as the name when a lookup hits.
+    private func insertBarcode(_ code: String) async {
         let text = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        if let existing = items.first(where: { $0.barcode == text && !$0.tombstoned }) {
-            existing.updatedAt = Date()
-        } else {
-            context.insert(PantryItem(householdId: "hh-demo", name: text,
-                barcode: text, deviceId: currentDeviceId()))
+        var name = text
+        var aisle = ""
+        if let hit = await ShopNetwork.pantryByBarcode(barcode: text) {
+            name = hit.name; aisle = hit.aisle
+        } else if let hit = await ShopNetwork.lookupProduct(barcode: text) {
+            name = hit.name; aisle = hit.aisle
         }
-        try? context.save()
+        if aisle.isEmpty { aisle = guessAisle(for: name) }
+        await MainActor.run {
+            if let existing = live.first(where: { $0.barcode == text }) {
+                existing.updatedAt = Date()
+            } else {
+                context.insert(PantryItem(householdId: "hh-demo", name: name,
+                    location: selectedLocation, barcode: text, aisle: aisle,
+                    boughtAt: Date(), deviceId: currentDeviceId()))
+            }
+            try? context.save()
+        }
     }
 }
 

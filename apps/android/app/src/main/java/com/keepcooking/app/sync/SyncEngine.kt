@@ -435,6 +435,7 @@ class SyncEngine(
                     aisle = o.str("aisle") ?: "",
                     checked = o["checked"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
                     recipeId = o.str("recipeId"),
+                    barcode = o.str("barcode") ?: "",
                     updatedAt = remoteTs,
                     deviceId = env.deviceId,
                 )
@@ -458,6 +459,7 @@ class SyncEngine(
                     expiresAt = expires,
                     lowThreshold = p.str("lowThreshold") ?: "",
                     barcode = p.str("barcode") ?: "",
+                    aisle = p.str("aisle") ?: "",
                     updatedAt = remoteTs,
                     deviceId = env.deviceId,
                     deleted = env.deleted,

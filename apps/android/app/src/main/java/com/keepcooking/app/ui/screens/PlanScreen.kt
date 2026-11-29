@@ -460,6 +460,7 @@ fun PlanScreen(container: AppContainer? = null) {
                         } else {
                             line.unit
                         },
+                        aisle = line.aisle.ifBlank { com.keepcooking.app.shop.guessAisle(line.name) },
                         checked = false,
                         recipeId = line.recipeIds.firstOrNull(),
                         updatedAt = now,
@@ -489,6 +490,7 @@ fun PlanScreen(container: AppContainer? = null) {
                                             put("quantity", item.quantity)
                                             put("aisle", item.aisle)
                                             put("checked", item.checked)
+                                            put("barcode", item.barcode)
                                             item.recipeId?.let { put("recipeId", it) }
                                         }
                                     },

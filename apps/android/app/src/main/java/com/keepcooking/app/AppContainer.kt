@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import com.keepcooking.app.data.AppDatabase
 import com.keepcooking.app.data.MIGRATION_2_3
+import com.keepcooking.app.data.MIGRATION_3_4
 import com.keepcooking.app.data.SeedLoader
 import com.keepcooking.app.export.RecipeExporter
 import com.keepcooking.app.network.ApiService
@@ -30,7 +31,7 @@ class AppContainer(private val context: Context) {
 
     val db: AppDatabase by lazy {
         Room.databaseBuilder(context, AppDatabase::class.java, "keepcooking.db")
-            .addMigrations(MIGRATION_2_3)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
             .fallbackToDestructiveMigration()
             .build()
     }

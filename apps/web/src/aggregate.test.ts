@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   aggregateWeekToList, guessAisle, scaleIngredientsForServings,
   collectPlanIngredients, splitLeadingQuantity, rescaleDisplay,
+  aisleRank, CANONICAL_AISLES,
 } from './aggregate';
 
 describe('guessAisle', () => {
   it('classifies staples', () => {
     expect(guessAisle('Whole milk')).toBe('Dairy');
     expect(guessAisle('Chicken breast')).toBe('Meat');
-    expect(guessAisle('Spaghetti')).toBe('Dry Goods');
+    expect(guessAisle('Spaghetti')).toBe('Pasta');
     expect(guessAisle('Mystery powder')).toBe('Other');
   });
 
@@ -21,6 +22,41 @@ describe('guessAisle', () => {
     expect(guessAisle('eggs')).toBe('Dairy');
     expect(guessAisle('2 large eggs')).toBe('Dairy');
     expect(guessAisle('eggplant')).toBe('Produce');
+  });
+});
+
+describe('snacks + canonical aisles', () => {
+  it('maps snack keywords to Snacks', () => {
+    for (const name of ['chocolate bark', 'chocolate bars', 'potato chips', 'cookies', 'candy', 'crackers', 'popcorn']) {
+      expect(guessAisle(name)).toBe('Snacks');
+    }
+  });
+
+  it('covers Beverages, Household, Deli and Seafood', () => {
+    expect(guessAisle('orange juice')).toBe('Beverages');
+    expect(guessAisle('dish soap')).toBe('Household');
+    expect(guessAisle('hummus')).toBe('Deli');
+    expect(guessAisle('salmon fillet')).toBe('Seafood');
+    expect(guessAisle('cake mix')).toBe('Baking');
+  });
+
+  it('ranks canonical aisles in order with Other last', () => {
+    expect(CANONICAL_AISLES).toContain('Snacks');
+    const snack = aisleRank('Snacks');
+    expect(snack).toBeLessThan(aisleRank('Other'));
+    expect(aisleRank('Produce')).toBeLessThan(aisleRank('Dairy'));
+    expect(aisleRank('Dairy')).toBeLessThan(snack);
+    expect(aisleRank('mystery zone')).toBe(CANONICAL_AISLES.length);
+  });
+
+  it('aggregates snack suggestions into the Snacks aisle', () => {
+    const out = aggregateWeekToList([
+      { name: 'chocolate bark' },
+      { name: 'Milk', quantity: 1, unit: 'gal' },
+    ]);
+    expect(out.find((i) => i.name === 'chocolate bark')?.aisle).toBe('Snacks');
+    expect(out[0].aisle).toBe('Dairy');
+    expect(out[out.length - 1].aisle).toBe('Snacks');
   });
 });
 

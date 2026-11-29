@@ -280,6 +280,60 @@ const handlers: Record<string, Handler> = {
     }
     return { stored };
   },
+  // ---------- shop/pantry suggest + product lookup ----------
+  suggest: async (store, agent, p) => {
+    const q = typeof p['q'] === 'string' ? p['q'] : '';
+    if (q.length > 300) throw httpError(400, 'q must be at most 300 chars');
+    const limit = p['limit'] === undefined ? 8 : p['limit'];
+    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 20) {
+      throw httpError(400, 'limit must be an integer in [1, 20]');
+    }
+    return { suggestions: await store.suggestNames(q, agent.householdId, limit) };
+  },
+  pantry_by_barcode: async (store, agent, p) => {
+    const barcode = strParam(p, 'barcode');
+    if (barcode.length > 120) throw httpError(400, 'barcode must be at most 120 chars');
+    return (await store.listPantry()).filter((x) => x.householdId === agent.householdId && x.barcode === barcode);
+  },
+  product_lookup: async (store, agent, p) => {
+    const barcode = strParam(p, 'barcode');
+    if (barcode.length > 120) throw httpError(400, 'barcode must be at most 120 chars');
+    for (const item of await store.listPantry()) {
+      if (item.householdId !== agent.householdId || item.deleted || item.barcode !== barcode) continue;
+      return { barcode, name: item.name, brand: '', source: 'pantry' };
+    }
+    for (const l of await store.listLists()) {
+      if (l.householdId !== agent.householdId || l.deleted) continue;
+      const hit = l.items.find((it) => it.barcode === barcode);
+      if (hit) return { barcode, name: hit.name, brand: '', source: 'list' };
+    }
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 5000);
+      let res: Response;
+      try {
+        res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`, {
+          signal: ctrl.signal,
+          headers: { 'user-agent': 'keep-cooking/0.1.0' },
+        });
+      } finally {
+        clearTimeout(t);
+      }
+      if (res.ok) {
+        const data = (await res.json()) as {
+          status?: number;
+          product?: { product_name?: string; brands?: string };
+        };
+        const name = typeof data.product?.product_name === 'string' ? data.product.product_name.trim() : '';
+        if (data.status === 1 && name) {
+          return { barcode, name, brand: typeof data.product?.brands === 'string' ? data.product.brands : '', source: 'openfoodfacts' };
+        }
+      }
+    } catch {
+      // fall through to 404 below
+    }
+    throw httpError(404, 'not found');
+  },
   // ---------- photos ----------
   photos_sign: async (store, agent, p, opts) => {
     const key = strParam(p, 'key');

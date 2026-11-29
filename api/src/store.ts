@@ -1,6 +1,7 @@
 import type { Role } from './auth';
 import type { EncryptedEnvelope } from './e2e';
 import type { AgentEnrollment } from './agent';
+import { guessAisle } from './aisles';
 
 // Row + assembled API types. Recipe/List/etc. mirror the openapi.yaml
 // SyncEnvelope allOf (id/updatedAt/deviceId/deleted/entity + fields).
@@ -55,6 +56,7 @@ export interface ListItem {
   name: string;
   quantity: string;
   aisle: string;
+  barcode: string;
   checked: boolean;
   recipeId: string | null;
 }
@@ -75,6 +77,7 @@ export interface PantryItem {
   name: string;
   quantity: string;
   location: string;
+  aisle: string;
   expiresAt: string | null;
   lowThreshold: string;
   barcode: string;
@@ -107,6 +110,12 @@ export interface Menu {
   deleted: boolean;
 }
 
+export interface Suggestion {
+  name: string;
+  source: 'pantry' | 'list' | 'ingredient' | 'recipe';
+  aisle?: string;
+  barcode?: string;
+}
 export interface Membership {
   householdId: string;
   userId: string;
@@ -231,6 +240,8 @@ export interface Store {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   updatePantry(id: string, input: any, meta: { deviceId: string }): Promise<PantryItem | null>;
   deletePantry(id: string, deviceId: string): Promise<boolean>;
+  // suggest (shop/pantry autocomplete across pantry + lists + ingredients + recipe titles)
+  suggestNames(q: string, householdId?: string, limit?: number): Promise<Suggestion[]>;
   // plans
   listPlans(): Promise<Plan[]>;
   getPlan(id: string): Promise<Plan | null>;
@@ -463,14 +474,19 @@ export class MemoryStore implements Store {
       entity: 'list',
       householdId: input.householdId ?? 'hh-demo',
       name: input.name,
-      items: (input.items ?? []).map((it: any) => ({
-        id: typeof it.id === 'string' && it.id ? it.id : newId(),
-        name: it.name,
-        quantity: it.quantity ?? '',
-        aisle: it.aisle ?? '',
-        checked: it.checked ?? false,
-        recipeId: it.recipeId ?? null,
-      })),
+      items: (input.items ?? []).map((it: any) => {
+        const name = typeof it.name === 'string' ? it.name : '';
+        const rawAisle = typeof it.aisle === 'string' ? it.aisle : '';
+        return {
+          id: typeof it.id === 'string' && it.id ? it.id : newId(),
+          name,
+          quantity: it.quantity ?? '',
+          aisle: rawAisle.trim() ? rawAisle : guessAisle(name),
+          barcode: typeof it.barcode === 'string' ? it.barcode : '',
+          checked: it.checked ?? false,
+          recipeId: it.recipeId ?? null,
+        };
+      }),
       updatedAt: meta.updatedAt ?? nowIso(),
       deviceId: meta.deviceId,
       deleted: false,
@@ -503,13 +519,17 @@ export class MemoryStore implements Store {
   }
   async createPantry(input: any, meta: { deviceId: string; id?: string; updatedAt?: string }): Promise<PantryItem> {
     const id = meta.id ?? newId();
+    const name = typeof input.name === 'string' ? input.name : '';
+    const rawLocation = typeof input.location === 'string' ? input.location : '';
+    const rawAisle = typeof input.aisle === 'string' ? input.aisle : '';
     const p: PantryItem = {
       id,
       entity: 'pantryItem',
       householdId: input.householdId ?? 'hh-demo',
-      name: input.name,
+      name,
       quantity: input.quantity ?? '',
-      location: input.location ?? '',
+      location: rawLocation.trim() ? rawLocation : 'Pantry',
+      aisle: rawAisle.trim() ? rawAisle : guessAisle(name),
       expiresAt: input.expiresAt ?? null,
       lowThreshold: input.lowThreshold ?? '',
       barcode: input.barcode ?? '',
@@ -788,6 +808,40 @@ export class MemoryStore implements Store {
     return { deviceId: d.deviceId, revokedAt };
   }
 
+  async suggestNames(q: string, householdId?: string, limit?: number): Promise<Suggestion[]> {
+    const needle = (q ?? '').trim().toLowerCase();
+    if (!needle) return [];
+    const n = Math.min(Math.max(Number(limit) || 8, 1), 20);
+    const inScope = (hh: string) => !householdId || hh === householdId;
+    const byKey = new Map<string, Suggestion>();
+    const consider = (name: unknown, s: Suggestion) => {
+      if (typeof name !== 'string') return;
+      const trimmed = name.trim();
+      if (!trimmed || !trimmed.toLowerCase().startsWith(needle)) return;
+      const key = trimmed.toLowerCase();
+      if (!byKey.has(key)) byKey.set(key, { ...s, name: trimmed });
+    };
+    for (const p of this.pantry.values()) {
+      if (p.deleted || !inScope(p.householdId)) continue;
+      consider(p.name, { name: p.name, source: 'pantry', aisle: p.aisle || guessAisle(p.name), barcode: p.barcode || undefined });
+    }
+    for (const l of this.lists.values()) {
+      if (l.deleted || !inScope(l.householdId)) continue;
+      for (const it of l.items) {
+        consider(it.name, { name: it.name, source: 'list', aisle: it.aisle || guessAisle(it.name), barcode: it.barcode || undefined });
+      }
+    }
+    for (const r of this.recipes.values()) {
+      if (r.deleted || !inScope(r.householdId)) continue;
+      for (const g of r.ingredients) consider(g.name, { name: g.name, source: 'ingredient' });
+      consider(r.title, { name: r.title, source: 'recipe' });
+    }
+    const all = [...byKey.values()];
+    const exact = all.filter((s) => s.name.toLowerCase() === needle).sort((a, b) => a.name.localeCompare(b.name));
+    const rest = all.filter((s) => s.name.toLowerCase() !== needle).sort((a, b) => a.name.localeCompare(b.name));
+    return [...exact, ...rest].slice(0, n);
+  }
+
   async pullSince(since: string): Promise<SyncEnvelopeWire[]> {
     const out: SyncEnvelopeWire[] = [];
     for (const r of this.recipes.values()) {
@@ -877,14 +931,19 @@ export class MemoryStore implements Store {
         entity: 'list',
         householdId: p.householdId ?? 'hh-demo',
         name: p.name ?? 'List',
-        items: (p.items ?? []).map((it: any) => ({
-          id: it.id ?? newId(),
-          name: it.name ?? '',
-          quantity: it.quantity ?? '',
-          aisle: it.aisle ?? '',
-          checked: it.checked ?? false,
-          recipeId: it.recipeId ?? null,
-        })),
+        items: (p.items ?? []).map((it: any) => {
+          const nm = typeof it.name === 'string' ? it.name : '';
+          const rawAisle = typeof it.aisle === 'string' ? it.aisle : '';
+          return {
+            id: it.id ?? newId(),
+            name: nm,
+            quantity: it.quantity ?? '',
+            aisle: rawAisle.trim() ? rawAisle : guessAisle(nm),
+            barcode: typeof it.barcode === 'string' ? it.barcode : '',
+            checked: it.checked ?? false,
+            recipeId: it.recipeId ?? null,
+          };
+        }),
         updatedAt: env.updatedAt,
         deviceId: env.deviceId,
         deleted: env.deleted,
@@ -892,10 +951,16 @@ export class MemoryStore implements Store {
       return;
     }
     if (env.entity === 'pantryItem') {
+      const nm = typeof p.name === 'string' ? p.name : '';
+      const rawLoc = typeof p.location === 'string' ? p.location : '';
+      const rawAisle = typeof p.aisle === 'string' ? p.aisle : '';
       this.pantry.set(env.id, {
         id: env.id, entity: 'pantryItem', householdId: p.householdId ?? 'hh-demo',
-        name: p.name ?? '', quantity: p.quantity ?? '', location: p.location ?? '',
-        expiresAt: p.expiresAt ?? null, lowThreshold: p.lowThreshold ?? '', barcode: p.barcode ?? '',
+        name: nm, quantity: p.quantity ?? '',
+        location: rawLoc.trim() ? rawLoc : 'Pantry',
+        aisle: rawAisle.trim() ? rawAisle : guessAisle(nm),
+        expiresAt: p.expiresAt ?? null, lowThreshold: p.lowThreshold ?? '',
+        barcode: typeof p.barcode === 'string' ? p.barcode : '',
         updatedAt: env.updatedAt, deviceId: env.deviceId, deleted: env.deleted,
       });
       return;

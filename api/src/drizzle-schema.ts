@@ -74,6 +74,7 @@ export const listItems = sqliteTable('list_items', {
   name: text('name').notNull(),
   quantity: text('quantity').default(''),
   aisle: text('aisle').default(''),
+  barcode: text('barcode').default(''),
   checked: integer('checked').default(0),
   recipeId: text('recipe_id'),
 });
@@ -84,6 +85,7 @@ export const pantryItems = sqliteTable('pantry_items', {
   name: text('name').notNull(),
   quantity: text('quantity').default(''),
   location: text('location').default(''),
+  aisle: text('aisle').default(''),
   expiresAt: text('expires_at'),
   lowThreshold: text('low_threshold').default(''),
   barcode: text('barcode').default(''),

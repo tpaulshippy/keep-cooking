@@ -5,13 +5,41 @@ import { scaleQuantity, formatQuantity } from './scale';
 export interface AggIngredient { name: string; quantity?: number | null; unit?: string; display?: string; recipeId?: string; }
 export interface AggItem { name: string; quantity: string; aisle: string; recipeId?: string | null; }
 
+/** Canonical grocery order (parity with iOS ShopHelpers.canonicalAisles).
+ *  Unknown aisles sort after known ones; '' (unfiled) and 'Other' go last. */
+export const CANONICAL_AISLES = [
+  'Produce', 'Bakery', 'Deli', 'Meat', 'Seafood',
+  'Dairy', 'Frozen', 'Canned Goods', 'Dry Goods', 'Pasta',
+  'Baking', 'Spices', 'Snacks', 'Beverages', 'Household',
+] as const;
+export type CanonicalAisle = (typeof CANONICAL_AISLES)[number] | 'Other';
+
+/** Rank for aisle grouping: known aisles in canonical order, 'Other'/'' last. */
+export function aisleRank(aisle: string | undefined | null): number {
+  const a = (aisle ?? '').trim().toLowerCase();
+  if (!a) return Number.MAX_SAFE_INTEGER - 1;
+  if (a === 'other') return Number.MAX_SAFE_INTEGER;
+  const idx = CANONICAL_AISLES.findIndex((c) => c.toLowerCase() === a);
+  if (idx !== -1) return idx;
+  return CANONICAL_AISLES.length;
+}
+
 const AISLE_RULES: [RegExp, string][] = [
-  [/frozen|ice cream|peas\b/i, 'Frozen'],
-  [/milk|cheese|yogurt|butter|cream|\beggs?\b/i, 'Dairy'],
-  [/apple|banana|onion|garlic|tomato|lettuce|spinach|potato|carrot|lemon|herb|parsley|cilantro|basil|eggplant/i, 'Produce'],
-  [/chicken|beef|pork|fish|salmon|turkey|bacon|sausage/i, 'Meat'],
-  [/bread|tortilla|bun|roll|bagel/i, 'Bakery'],
-  [/flour|sugar|rice|pasta|spaghetti|noodle|oil|vinegar|spice|salt|pepper|bean|lentil|oat|cereal|honey/i, 'Dry Goods'],
+  [/frozen|ice cream|peas\b|pizza\b/i, 'Frozen'],
+  [/milk|cheese|yogurt|yoghurt|butter|cream|\beggs?\b|parmesan|mozzarella/i, 'Dairy'],
+  [/chocolate|chip\b|chips\b|cookie|biscuit|candy|sweets|cracker|pretzel|popcorn|granola bar|snack/i, 'Snacks'],
+  [/apple|banana|berries?|avocado|onion|garlic|tomato|lettuce|spinach|potato|carrot|lemon|lime|herb|parsley|cilantro|basil|eggplant|mushroom|cucumber|broccoli|pepper\b/i, 'Produce'],
+  [/chicken|beef|pork|bacon|sausage|turkey/i, 'Meat'],
+  [/fish|salmon|tuna|shrimp|cod|seafood/i, 'Seafood'],
+  [/deli|hummus|charcuterie/i, 'Deli'],
+  [/bread|baguette|tortilla|bun|roll|bagel|pita/i, 'Bakery'],
+  [/canned|\bcan\b|beans|broth|stock|tomato paste/i, 'Canned Goods'],
+  [/pasta|spaghetti|ramen|noodle|lasagna/i, 'Pasta'],
+  [/flour|sugar\b|baking|yeast|vanilla|cocoa|cake mix|brownie|muffin mix/i, 'Baking'],
+  [/spice|cumin|paprika|oregano|cinnamon|curry|masala|sage|thyme|rosemary/i, 'Spices'],
+  [/coffee|tea|juice|soda|water|wine|beer|beverage|cola|lemonade/i, 'Beverages'],
+  [/soap|detergent|tissue|paper towel|cleaner|shampoo|household|trash bag|foil|napkin/i, 'Household'],
+  [/flour|sugar|rice|pasta|spaghetti|noodle|oil|vinegar|spice|salt|pepper|bean|lentil|oat|cereal|honey|quinoa/i, 'Dry Goods'],
 ];
 
 export function guessAisle(name: string): string {

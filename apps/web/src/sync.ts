@@ -85,7 +85,7 @@ export function contentSignature(entity: EntityKind, input: Record<string, unkno
       return JSON.stringify({
         h: household,
         n: input.name ?? '',
-        i: items.map((it) => [it.name ?? '', it.quantity ?? '', it.aisle ?? '', it.checked ?? false, it.recipeId ?? null]),
+        i: items.map((it) => [it.name ?? '', it.quantity ?? '', it.aisle ?? '', it.checked ?? false, it.recipeId ?? null, it.barcode ?? '', it.notes ?? '']),
       });
     }
     case 'pantryItem':
@@ -94,9 +94,13 @@ export function contentSignature(entity: EntityKind, input: Record<string, unkno
         n: input.name ?? '',
         q: input.quantity ?? '',
         l: input.location ?? '',
+        a: input.aisle ?? '',
         exp: input.expiresAt ?? null,
         low: input.lowThreshold ?? '',
         bc: input.barcode ?? '',
+        stock: input.inStock ?? null,
+        bought: input.boughtAt ?? null,
+        notes: input.notes ?? '',
       });
     case 'plan':
       return JSON.stringify({

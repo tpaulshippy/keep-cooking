@@ -154,6 +154,8 @@ data class ListItemEntity(
     val aisle: String = "",
     val checked: Boolean = false,
     val recipeId: String? = null,
+    @ColumnInfo(defaultValue = "''")
+    val barcode: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
     val deleted: Boolean = false,
@@ -175,6 +177,8 @@ data class PantryItemEntity(
     val expiresAt: Long? = null, // epoch millis; server TEXT 'YYYY-MM-DD' UTC
     val lowThreshold: String = "",
     val barcode: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val aisle: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
     val deleted: Boolean = false,

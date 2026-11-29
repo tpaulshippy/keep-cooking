@@ -37,6 +37,9 @@ interface IngredientDao {
     /** Targeted delete for full-set shell reconciliation (keeps per-child LWW survivors). */
     @Query("DELETE FROM ingredients WHERE recipeId = :recipeId AND id = :id")
     suspend fun deleteById(recipeId: String, id: String)
+
+    @Query("SELECT DISTINCT name FROM ingredients WHERE deleted = 0 AND name LIKE :prefix || '%' COLLATE NOCASE ORDER BY name ASC LIMIT :limit")
+    suspend fun suggestNames(prefix: String, limit: Int = 20): List<String>
 }
 
 @Dao
@@ -78,6 +81,12 @@ interface ListItemDao {
 
     @Query("DELETE FROM list_items WHERE listId = :listId")
     suspend fun deleteForList(listId: String)
+
+    @Query("SELECT DISTINCT name FROM list_items WHERE deleted = 0 AND name LIKE :prefix || '%' COLLATE NOCASE ORDER BY name ASC LIMIT :limit")
+    suspend fun suggestNames(prefix: String, limit: Int = 20): List<String>
+
+    @Query("SELECT * FROM list_items WHERE barcode = :barcode AND deleted = 0 LIMIT 1")
+    suspend fun byBarcode(barcode: String): ListItemEntity?
 }
 
 @Dao
@@ -91,6 +100,15 @@ interface PantryDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(rows: List<PantryItemEntity>)
+
+    @Query("SELECT DISTINCT name FROM pantry_items WHERE deleted = 0 AND name LIKE :prefix || '%' COLLATE NOCASE ORDER BY name ASC LIMIT :limit")
+    suspend fun suggestNames(prefix: String, limit: Int = 20): List<String>
+
+    @Query("SELECT * FROM pantry_items WHERE barcode = :barcode AND deleted = 0 LIMIT 1")
+    suspend fun byBarcode(barcode: String): PantryItemEntity?
+
+    @Query("SELECT DISTINCT location FROM pantry_items WHERE deleted = 0 AND location != '' ORDER BY location ASC")
+    suspend fun distinctLocations(): List<String>
 }
 
 @Dao
