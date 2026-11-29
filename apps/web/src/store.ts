@@ -18,6 +18,9 @@ export interface SyncEnvelope<T = unknown> {
 
 export type CollectionKey = 'recipes' | 'plans' | 'menus' | 'lists' | 'pantry';
 
+/** Default pantry location for new items (shown first in the picker). */
+export const DEFAULT_PANTRY_LOCATION = 'Pantry';
+
 const LS_PREFIX = 'kc.';
 const OUTBOX_KEY = `${LS_PREFIX}outbox`;
 
@@ -204,12 +207,21 @@ export class Store {
 
   /** Local upsert: stamps updatedAt/deviceId, replaces the local record, enqueues outbox. */
   upsert(entity: EntityKind, id: string, payload: unknown): SyncEnvelope {
+    let body = payload;
+    // New pantry items default to the 'Pantry' location (never overwrite an
+    // explicit location, including an intentional blank on edit).
+    if (entity === 'pantryItem' && body !== null && typeof body === 'object' && !Array.isArray(body)) {
+      const rec = body as Record<string, unknown>;
+      if (rec.location === undefined) {
+        body = { ...rec, location: DEFAULT_PANTRY_LOCATION };
+      }
+    }
     const env: SyncEnvelope = {
       id: id || crypto.randomUUID(),
       updatedAt: new Date().toISOString(),
       deviceId: deviceId(),
       entity,
-      payload,
+      payload: body,
     };
     this.replaceLocal(env);
     this.state.outbox = [...this.state.outbox, env];

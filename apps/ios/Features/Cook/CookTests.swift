@@ -139,8 +139,87 @@ final class CookTests: XCTestCase {
         XCTAssertTrue(kd.0 < ku.0)
     }
 
+    func testSnacksMapping() {
+        // Snacks evaluates before produce/baking so "potato chips" and
+        // "chocolate chip cookies" land in snacks, not produce/baking.
+        XCTAssertEqual(guessAisle(for: "Chocolate bar"), "snacks")
+        XCTAssertEqual(guessAisle(for: "corn chips"), "snacks")
+        XCTAssertEqual(guessAisle(for: "cookies"), "snacks")
+        XCTAssertEqual(guessAisle(for: "gummy candy"), "snacks")
+        XCTAssertEqual(guessAisle(for: "wheat crackers"), "snacks")
+        XCTAssertEqual(guessAisle(for: "protein bars"), "snacks")
+        XCTAssertEqual(guessAisle(for: "potato chips"), "snacks")
+        XCTAssertEqual(guessAisle(for: "chocolate chip cookies"), "snacks")
+    }
+
+    func testBeveragesHouseholdDeliMapping() {
+        XCTAssertEqual(guessAisle(for: "Sparkling water"), "beverages")
+        XCTAssertEqual(guessAisle(for: "dishwasher detergent"), "household")
+        XCTAssertEqual(guessAisle(for: "paper towels"), "household")
+        XCTAssertEqual(guessAisle(for: "deli hummus"), "deli")
+        // Meat evaluates before deli, so the chicken hit wins here.
+        XCTAssertEqual(guessAisle(for: "rotisserie chicken"), "meat")
+        // Unknown → Other.
+        XCTAssertEqual(guessAisle(for: "mystery widget xyz"), "Other")
+    }
+
+    func testAisleEvaluationOrder() {
+        // Canonical order checks: each item must land in its table despite
+        // a later table holding a tempting substring.
+        XCTAssertEqual(guessAisle(for: "frosting"), "baking")
+        XCTAssertEqual(guessAisle(for: "cake mix"), "baking")
+        XCTAssertEqual(guessAisle(for: "orange juice"), "beverages")
+        XCTAssertEqual(guessAisle(for: "tomato paste"), "canned goods")
+        XCTAssertEqual(guessAisle(for: "canned beans"), "canned goods")
+        XCTAssertEqual(guessAisle(for: "spaghetti"), "pasta")
+        XCTAssertEqual(guessAisle(for: "chocolate milk"), "dairy")
+        XCTAssertEqual(guessAisle(for: "black pepper"), "spices")
+        XCTAssertEqual(guessAisle(for: "bell pepper"), "produce")
+        XCTAssertEqual(guessAisle(for: "pizza dough"), "bakery")
+        XCTAssertEqual(guessAisle(for: "frozen pizza"), "frozen")
+    }
+
+    func testAisleWordBoundaries() {
+        // Single-word keys match whole words only.
+        XCTAssertEqual(guessAisle(for: "eggplant"), "produce") // not dairy (egg)
+        XCTAssertEqual(guessAisle(for: "aluminum foil"), "household") // not spices (oil)
+        XCTAssertEqual(guessAisle(for: "graham crackers"), "snacks") // not meat (ham)
+        XCTAssertEqual(guessAisle(for: "donut"), "bakery") // not snacks (nut)
+        XCTAssertEqual(guessAisle(for: "steak"), "meat") // not beverages (tea)
+    }
+
+    func testAisleGroupHeaderFormat() {
+        XCTAssertEqual(aisleGroupHeader(aisle: "snacks", count: 1), "SNACKS 1")
+        XCTAssertEqual(aisleGroupHeader(aisle: "", count: 3), "OTHER 3")
+    }
+
+    func testCanonicalAislesCount() {
+        XCTAssertEqual(canonicalAisles.count, 15)
+        XCTAssertTrue(canonicalAisles.contains("snacks"))
+        XCTAssertTrue(canonicalAisles.contains("beverages"))
+        XCTAssertTrue(canonicalAisles.contains("household"))
+        XCTAssertTrue(canonicalAisles.contains("deli"))
+        XCTAssertTrue(canonicalAisles.contains("baking"))
+        XCTAssertTrue(canonicalAisles.contains("pasta"))
+        XCTAssertTrue(canonicalAisles.contains("spices"))
+        XCTAssertTrue(canonicalAisles.contains("canned goods"))
+        XCTAssertTrue(canonicalAisles.contains("seafood"))
+    }
+
+    func testLocalSuggestPrefersPrefix() {
+        let out = localSuggest(query: "choc", candidates: ["Chocolate bar", "Hot chocolate", "Milk"])
+        XCTAssertTrue(out.first == "Chocolate bar")
+        XCTAssertTrue(out.contains("Hot chocolate"))
+        XCTAssertFalse(out.contains("Milk"))
+    }
+
+    func testLocalSuggestLimitGuard() {
+        XCTAssertEqual(localSuggest(query: "choc", candidates: ["Chocolate"], limit: 0), [])
+    }
+
     func testAisleGroupedNamesNormalizesCaseAndWhitespace() {
-        // Values differing only by case/whitespace must collapse to one section.
+        // Values differing only by case/whitespace collapse to one section,
+        // and blank + "other" share a single bucket.
         struct Item { let aisle: String; let name: String }
         let items = [
             Item(aisle: "Produce", name: "Apples"),
@@ -149,18 +228,20 @@ final class CookTests: XCTestCase {
             Item(aisle: "dairy", name: "Milk"),
             Item(aisle: "", name: "Mystery"),
             Item(aisle: "  ", name: "Other mystery"),
+            Item(aisle: "Other", name: "Explicit other"),
         ]
         let groups = aisleGroupedNames(items: items, aisleOf: { $0.aisle }, nameOf: { $0.name })
-        XCTAssertEqual(groups.count, 3) // produce + dairy + unfiled, not 6
+        XCTAssertEqual(groups.count, 3) // produce + dairy + other/unfiled, not 7
         XCTAssertEqual(
             Set(groups.map { normalizedAisleKey($0) }),
-            Set(["produce", "dairy", ""]))
+            Set(["produce", "dairy", "other"]))
     }
 
     func testNormalizedAisleKey() {
         XCTAssertEqual(normalizedAisleKey(" Produce "), "produce")
         XCTAssertEqual(normalizedAisleKey("DAIRY"), "dairy")
-        XCTAssertEqual(normalizedAisleKey(""), "")
+        XCTAssertEqual(normalizedAisleKey(""), "other")
+        XCTAssertEqual(normalizedAisleKey("Other"), "other")
     }
 
     func testExpiryStatus() {

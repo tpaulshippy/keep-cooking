@@ -6,7 +6,9 @@ import com.keepcooking.app.plan.planFeedSubscribeUrl
 import com.keepcooking.app.shop.ExpiryStatus
 import com.keepcooking.app.shop.aisleGroupedNames
 import com.keepcooking.app.shop.aisleSortKey
+import com.keepcooking.app.shop.canonicalAisles
 import com.keepcooking.app.shop.expiryStatus
+import com.keepcooking.app.shop.guessAisle
 import com.keepcooking.app.shop.isLowStock
 import com.keepcooking.app.shop.normalizedAisleKey
 import com.keepcooking.app.shop.recipeLinesToList
@@ -144,5 +146,86 @@ class PlanAggregationTest {
         assertTrue(!isLowStock("3", "2"))
         assertTrue(!isLowStock("anything", "")) // no threshold
         assertTrue(isLowStock("", "2")) // nothing left
+    }
+
+    @Test
+    fun guessAisleSnacksMapping() {
+        assertEquals("Snacks", guessAisle("chocolate chips"))
+        assertEquals("Snacks", guessAisle("cookies"))
+        assertEquals("Snacks", guessAisle("candy"))
+        assertEquals("Snacks", guessAisle("potato chips"))
+        assertEquals("Dairy", guessAisle("Whole milk"))
+        assertEquals("Meat", guessAisle("Chicken breast"))
+        assertEquals("Pasta", guessAisle("Spaghetti"))
+        assertEquals("Frozen", guessAisle("ice cream"))
+        assertEquals("Other", guessAisle("Mystery powder"))
+    }
+
+    @Test
+    fun guessAisleCanonicalMapping() {
+        // Cubic verify matrix: canonical names, canonical order.
+        assertEquals("Baking", guessAisle("frosting"))
+        assertEquals("Baking", guessAisle("cake mix"))
+        assertEquals("Beverages", guessAisle("orange juice"))
+        assertEquals("Canned Goods", guessAisle("tomato paste"))
+        assertEquals("Canned Goods", guessAisle("canned beans"))
+        assertEquals("Pasta", guessAisle("spaghetti"))
+        assertEquals("Snacks", guessAisle("potato chips"))
+        assertEquals("Snacks", guessAisle("chocolate chip cookies"))
+        assertEquals("Dairy", guessAisle("chocolate milk"))
+        assertEquals("Spices", guessAisle("black pepper"))
+        assertEquals("Bakery", guessAisle("pizza dough"))
+        assertEquals("Frozen", guessAisle("frozen pizza"))
+        // Canned beats dry goods; baking beats bakery; dairy beats snacks.
+        assertEquals("Canned Goods", guessAisle("canned corn"))
+        assertEquals("Baking", guessAisle("muffin mix"))
+        assertEquals("Bakery", guessAisle("croissant"))
+        assertEquals("Seafood", guessAisle("salmon fillet"))
+    }
+
+    @Test
+    fun guessAisleWordBoundaries() {
+        // Single-word keywords match whole tokens: eggplant ≠ egg, foil ≠ oil,
+        // graham ≠ ham. Bare pepper is Spices; fresh peppers are Produce.
+        assertEquals("Produce", guessAisle("bell pepper"))
+        assertEquals("Produce", guessAisle("jalapeño"))
+        assertEquals("Spices", guessAisle("black pepper"))
+        assertEquals("Household", guessAisle("aluminum foil"))
+        assertEquals("Dry Goods", guessAisle("olive oil"))
+        assertEquals("Snacks", guessAisle("graham crackers"))
+        assertEquals("Spices", guessAisle("sea salt"))
+        assertEquals("Frozen", guessAisle("fresh peas"))
+        assertEquals("Frozen", guessAisle("frozen peas"))
+    }
+
+    @Test
+    fun guessAisleEggDisambiguation() {
+        assertEquals("Dairy", guessAisle("egg"))
+        assertEquals("Dairy", guessAisle("eggs"))
+        assertEquals("Dairy", guessAisle("2 large eggs"))
+        assertEquals("Produce", guessAisle("eggplant"))
+    }
+
+    @Test
+    fun aisleSortSnacksOrder() {
+        // Snacks sorts after spices, before beverages (canonical order kept).
+        val kSpices = aisleSortKey("spices", "x")
+        val kSnacks = aisleSortKey("snacks", "x")
+        val kBev = aisleSortKey("beverages", "x")
+        assertTrue(kSpices.first < kSnacks.first)
+        assertTrue(kSnacks.first < kBev.first)
+        assertTrue(canonicalAisles.contains("snacks"))
+    }
+
+    @Test
+    fun aggregationFillsAisle() {
+        val inputs = listOf(
+            PlanGroceryInput("chocolate chips", 1.0, "bag", baseServings = 4.0),
+            PlanGroceryInput("Whole milk", 1.0, "gal", baseServings = 4.0),
+        )
+        val out = aggregateWeekToList(inputs)
+        assertEquals(2, out.size)
+        assertEquals("Snacks", out.first { it.name == "chocolate chips" }.aisle)
+        assertEquals("Dairy", out.first { it.name == "Whole milk" }.aisle)
     }
 }

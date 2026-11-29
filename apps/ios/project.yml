@@ -124,6 +124,7 @@ targets:
       # source of truth and are merged back on every `xcodegen generate`.
       # Strings must match Config/Info-App.plist exactly.
       properties:
+        NSCameraUsageDescription: "Scan a cookbook page or barcode to add recipes and grocery items."
         NSMicrophoneUsageDescription: "Listen for hands-free cook commands while the recipe is on screen."
         NSSpeechRecognitionUsageDescription: "Recognize cook commands like Next step on-device."
         # Deep link for the Share extension's "Open in Keep Cooking" button:

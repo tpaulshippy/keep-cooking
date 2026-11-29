@@ -1,4 +1,18 @@
 # Changelog
+## Unreleased — shop/pantry review fixes (PR #59)
+- api/src/aisles.ts: canonical 16-aisle taxonomy (Produce/Dairy/Meat/Seafood/Bakery/Deli/Frozen/Dry Goods/Canned Goods/Pasta/Baking/Spices/Snacks/Beverages/Household/Other); evaluation order Frozen→Dairy→Snacks→Seafood→Meat→Beverages→Produce→Baking→Bakery→Deli→Canned Goods→Pasta→Spices→Dry Goods→Household (Baking before Bakery; Dairy before Snacks); Canned Goods exact name; frosting/cake mix→Baking; chocolate milk→Dairy
+- api/drizzle/0008_shop_notes.sql + schema.sql + drizzle-schema.ts: list_items.notes, pantry_items.notes/in_stock/bought_at (0008 backfills existing DBs)
+- api/src/store.ts + d1store.ts + zod.ts: ListItem.notes + PantryItem.notes/inStock/boughtAt end-to-end (create defaults, update pre-merge preserves omitted child fields, envelope round-trip, D1 persist/hydrate with in_stock 1/0↔bool, blank-aisle memory normalize)
+- api/src/store.ts suggestNames: duplicate lowercase names merge missing aisle/barcode (first source wins)
+- api/src/mcp.ts + index.ts product lookup: abort timer stays armed through res.json()
+- scripts/deploy-backend.sh: sorted "$API_DIR"/drizzle/0*.sql glob (seed.sql skipped) so future migrations can't be missed; duplicate-column remains the only tolerated failure (atomic D1 batch, see /tmp/api_0774.txt)
+- packages/contracts/openapi.yaml/json + mcp-tools.json: ListItem(+Input).notes, PantryItem(+Input).notes/inStock/boughtAt; list/pantry MCP schemas enumerate the new fields
+## Unreleased — shop/pantry missing columns + suggest/barcode lookup
+- api/src/aisles.ts: canonicalAisles (16 Title-Case aisles unifying web AISLE_RULES + mobile 15-aisle lists) + guessAisle() (chocolate/chips/cookies/candy → Snacks, unknown → Other)
+- schema.sql + drizzle 0007_shop_pantry.sql: pantry_items gains aisle TEXT DEFAULT '', list_items gains barcode TEXT DEFAULT ''
+- api/src/store.ts (MemoryStore, inherited by D1Store): lists auto-fill blank aisle via guessAisle + missing barcode → ''; pantry blanks location → 'Pantry' + blank aisle via guessAisle; new suggestNames() prefix-match across pantry/list/ingredient/recipe titles (dedupe lowercase, exact-first then alpha, limit default 8 max 20); sync envelopes round-trip both new fields
+- openapi.yaml/json: ListItem(+Input) gains barcode, PantryItem(+Input) gains aisle; + GET /suggest, GET /pantry/by-barcode, GET /products/lookup (local history first, then Open Food Facts 5s timeout)
+- mcp-tools.json + api/src/mcp.ts: suggest, pantry_by_barcode, product_lookup tools (enrolled-household scoped)
 ## Unreleased — editor metadata columns in D1 schema
 - schema.sql + drizzle 0001/0006: recipes gains difficulty, cookbooks, total_minutes, notes, nutrition_text (matches the Recipe/RecipeInput contract fields; 0006 backfills pre-existing DBs)
 ## Unreleased — generic paste-text + photo-transcript clip sources

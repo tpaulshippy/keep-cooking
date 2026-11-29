@@ -116,6 +116,34 @@ interface ApiService {
     suspend fun signPhoto(
         @Query("key") key: String,
     ): PhotoSignResponse
+
+    // --- Suggest (GET /suggest?q= — autocomplete for shop/pantry add fields) ---
+
+    /**
+     * Autocomplete suggestions. The live server may not implement this route
+     * yet — callers MUST wrap in runCatching and fall back to local Room
+     * prefix queries (pantry + list + ingredients). Response shape:
+     * `{ suggestions: [{ name, aisle?, source? }] }` with `source` one of
+     * `pantry|list|ingredient`.
+     */
+    @GET("suggest")
+    suspend fun suggest(
+        @Query("q") q: String,
+        @Query("householdId") householdId: String? = null,
+        @Query("limit") limit: Int? = null,
+    ): SuggestResponseDto
+
+    // --- Products (GET /products/lookup?barcode= — barcode name/aisle prefill) ---
+
+    /**
+     * Product lookup by barcode. Optional route — callers wrap in runCatching:
+     * on failure (404/5xx/absent) fall back to local pantry by-barcode, then
+     * to `Scanned item <code>` as a last resort.
+     */
+    @GET("products/lookup")
+    suspend fun productLookup(
+        @Query("barcode") barcode: String,
+    ): ProductLookupDto
 }
 
 /** GET /photos/sign response: `{ url, expiresAt, key }` (see api/src/photos.ts signKey). */
@@ -124,6 +152,29 @@ data class PhotoSignResponse(
     val url: String = "",
     val expiresAt: String = "",
     val key: String = "",
+)
+
+/** GET /suggest response: `{ suggestions: [{ name, aisle?, source? }] }`. */
+@kotlinx.serialization.Serializable
+data class SuggestItemDto(
+    val name: String = "",
+    val aisle: String = "",
+    val source: String = "",
+    val barcode: String = "",
+)
+
+@kotlinx.serialization.Serializable
+data class SuggestResponseDto(
+    val suggestions: List<SuggestItemDto> = emptyList(),
+)
+
+/** GET /products/lookup response: `{ name?, aisle?, brand? }`. */
+@kotlinx.serialization.Serializable
+data class ProductLookupDto(
+    val name: String = "",
+    val aisle: String = "",
+    val brand: String = "",
+    val barcode: String = "",
 )
 
 @kotlinx.serialization.Serializable

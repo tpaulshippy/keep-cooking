@@ -598,6 +598,8 @@ extension SyncCoordinator {
                     "aisle": .string(it.aisle),
                     "checked": .bool(it.checked),
                     "recipeId": it.recipeId.map { JSONValue.string($0) } ?? .null,
+                    "barcode": .string(it.barcode),
+                    "notes": .string(it.notes),
                 ])
             }),
         ]
@@ -610,10 +612,14 @@ extension SyncCoordinator {
             "householdId": .string(p.householdId),
             "name": .string(p.name),
             "quantity": .string(p.quantity),
-            "location": .string(p.location),
+            "location": .string(p.location.isEmpty ? "Pantry" : p.location),
             "expiresAt": p.expiresAt.map { JSONValue.string(syncDayFormatter.string(from: $0)) } ?? .null,
             "lowThreshold": .string(p.lowThreshold),
             "barcode": .string(p.barcode),
+            "aisle": .string(p.aisle),
+            "notes": .string(p.notes),
+            "inStock": .bool(p.inStock),
+            "boughtAt": p.boughtAt.map { JSONValue.string(syncDayFormatter.string(from: $0)) } ?? .null,
         ]
         return SyncEnvelope(id: p.id, updatedAt: p.updatedAt, deviceId: p.deviceId,
                             deleted: p.tombstoned, entity: .pantryItem, payload: payload)
@@ -774,16 +780,29 @@ extension SyncCoordinator {
         if let l = (try? ctx.fetch(FetchDescriptor<ShoppingList>()))?.first(where: { $0.id == env.id }) {
             if let v = p["name"]?.stringValue, !v.isEmpty { l.name = v }
             if let items = p["items"]?.arrayValue {
+                // Legacy-merge rebuild: index existing children by id so an
+                // incoming child dict that lacks a newer key (barcode/notes/
+                // aisle) preserves the stored value instead of defaulting.
+                // The server always sends full keys; this covers in-flight
+                // legacy envelopes only.
+                let priorById = Dictionary(uniqueKeysWithValues: l.items.map { ($0.id, $0) })
                 for old in l.items { ctx.delete(old) }
                 l.items.removeAll()
                 for j in items {
                     guard let o = j.objectValue else { continue }
-                    let it = ListItem(id: o["id"]?.stringValue ?? UUID().uuidString,
-                        listId: l.id, name: o["name"]?.stringValue ?? "",
-                        quantity: o["quantity"]?.stringValue ?? "",
-                        aisle: o["aisle"]?.stringValue ?? "",
-                        checked: o["checked"]?.boolValue ?? false,
-                        recipeId: o["recipeId"]?.stringValue,
+                    let id = o["id"]?.stringValue ?? UUID().uuidString
+                    let prior = priorById[id]
+                    let has: (String) -> Bool = { o.keys.contains($0) }
+                    let recipeId: String? = has("recipeId") ? o["recipeId"]?.stringValue : prior?.recipeId
+                    let it = ListItem(id: id,
+                        listId: l.id,
+                        name: has("name") ? (o["name"]?.stringValue ?? "") : (prior?.name ?? ""),
+                        quantity: has("quantity") ? (o["quantity"]?.stringValue ?? "") : (prior?.quantity ?? ""),
+                        aisle: has("aisle") ? (o["aisle"]?.stringValue ?? "") : (prior?.aisle ?? ""),
+                        checked: has("checked") ? (o["checked"]?.boolValue ?? false) : (prior?.checked ?? false),
+                        recipeId: recipeId,
+                        barcode: has("barcode") ? (o["barcode"]?.stringValue ?? "") : (prior?.barcode ?? ""),
+                        notes: has("notes") ? (o["notes"]?.stringValue ?? "") : (prior?.notes ?? ""),
                         updatedAt: env.updatedAt, deviceId: env.deviceId)
                     it.shoppingList = l
                     ctx.insert(it)
@@ -806,6 +825,8 @@ extension SyncCoordinator {
                     aisle: o["aisle"]?.stringValue ?? "",
                     checked: o["checked"]?.boolValue ?? false,
                     recipeId: o["recipeId"]?.stringValue,
+                    barcode: o["barcode"]?.stringValue ?? "",
+                    notes: o["notes"]?.stringValue ?? "",
                     updatedAt: env.updatedAt, deviceId: env.deviceId)
                 it.shoppingList = l
                 ctx.insert(it)
@@ -816,13 +837,18 @@ extension SyncCoordinator {
     func applyPantry(_ env: SyncEnvelope, ctx: ModelContext) {
         let p = env.payload
         let day: Date? = p["expiresAt"]?.stringValue.flatMap { syncDayFormatter.date(from: $0) }
+        let bought: Date? = p["boughtAt"]?.stringValue.flatMap { syncDayFormatter.date(from: $0) }
         if let item = (try? ctx.fetch(FetchDescriptor<PantryItem>()))?.first(where: { $0.id == env.id }) {
             if let v = p["name"]?.stringValue, !v.isEmpty { item.name = v }
             if let v = p["quantity"]?.stringValue { item.quantity = v }
-            if let v = p["location"]?.stringValue { item.location = v }
+            if let v = p["location"]?.stringValue { item.location = v.isEmpty ? "Pantry" : v }
             if p["expiresAt"] != nil { item.expiresAt = day }
             if let v = p["lowThreshold"]?.stringValue { item.lowThreshold = v }
             if let v = p["barcode"]?.stringValue { item.barcode = v }
+            if let v = p["aisle"]?.stringValue { item.aisle = v }
+            if let v = p["notes"]?.stringValue { item.notes = v }
+            if p["boughtAt"] != nil { item.boughtAt = bought }
+            if let v = p["inStock"]?.boolValue { item.inStock = v }
             item.updatedAt = env.updatedAt
             item.deviceId = env.deviceId
             item.tombstoned = env.deleted
@@ -831,10 +857,17 @@ extension SyncCoordinator {
                 householdId: p["householdId"]?.stringValue ?? "hh-demo",
                 name: p["name"]?.stringValue ?? "",
                 quantity: p["quantity"]?.stringValue ?? "",
-                location: p["location"]?.stringValue ?? "",
+                location: {
+                    let v = p["location"]?.stringValue ?? ""
+                    return v.isEmpty ? "Pantry" : v
+                }(),
                 expiresAt: day,
                 lowThreshold: p["lowThreshold"]?.stringValue ?? "",
                 barcode: p["barcode"]?.stringValue ?? "",
+                aisle: p["aisle"]?.stringValue ?? "",
+                notes: p["notes"]?.stringValue ?? "",
+                boughtAt: bought,
+                inStock: p["inStock"]?.boolValue ?? true,
                 updatedAt: env.updatedAt, deviceId: env.deviceId, tombstoned: env.deleted))
         }
     }

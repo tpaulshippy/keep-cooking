@@ -19,8 +19,11 @@ export interface Ingredient { id?: string; name: string; quantity?: number | nul
 export interface Step { id?: string; position?: number; text: string; timers?: { seconds: number; label: string }[]; }
 export interface RecipeInput { title: string; servings?: number; description?: string; ingredients?: Ingredient[]; steps?: { text: string; position?: number }[]; [k: string]: unknown; }
 export interface ShoppingList { id: string; updatedAt: string; name: string; items?: ListItem[]; [k: string]: unknown; }
-export interface ListItem { id?: string; name: string; quantity?: string; aisle?: string; checked?: boolean; recipeId?: string | null; }
-export interface PantryItem { id: string; updatedAt: string; name: string; quantity?: string; location?: string; [k: string]: unknown; }
+export interface ListItem { id?: string; name: string; quantity?: string; aisle?: string; checked?: boolean; recipeId?: string | null; barcode?: string; notes?: string; }
+export interface PantryItem { id: string; updatedAt: string; name: string; quantity?: string; location?: string; aisle?: string; barcode?: string; expiresAt?: string | null; lowThreshold?: string; inStock?: boolean; boughtAt?: string | null; notes?: string; [k: string]: unknown; }
+export interface SuggestItem { name: string; aisle?: string; barcode?: string; }
+export interface SuggestResponse { suggestions: SuggestItem[]; }
+export interface ProductInfo { barcode: string; name: string; aisle?: string; brand?: string; }
 export interface Plan { id: string; updatedAt: string; date: string; meal: string; recipeId?: string | null; note?: string; servings?: number; [k: string]: unknown; }
 export interface Menu { id: string; updatedAt: string; name: string; entries?: { dayOffset?: number; meal?: string; recipeId?: string; servings?: number }[]; [k: string]: unknown; }
 export interface ClipReport { strategy: string; confidence?: number; warnings?: string[]; recipe: RecipeInput; }
@@ -326,7 +329,112 @@ export function bulkExportUrl(
 /** URL builders for every export route (per-recipe + bulk). */
 export const exportUrls = { recipe: recipeExportUrl, bulk: bulkExportUrl };
 
+/** Single web household id (matches the server default + store writes). */
+export const WEB_HOUSEHOLD = 'hh-demo';
+
+/** Suggestion lookup: GET /suggest?q=&householdId=. Open read. The server
+ *  response may be a bare array, {ingredients:[...]}, {suggestions:[...]} or
+ *  {items:[...]} — all normalize to SuggestItem[]. Failures resolve to []. */
+export async function suggest(query: string, householdId?: string, base = resolveApiBase()): Promise<SuggestItem[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const url = buildUrl(base, '/suggest');
+  url.searchParams.set('q', q);
+  if (householdId) url.searchParams.set('householdId', householdId);
+  let res: Response;
+  try {
+    res = await fetch(url.toString());
+  } catch {
+    return [];
+  }
+  if (!res.ok) return [];
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return [];
+  }
+  const raw: unknown[] = Array.isArray(data)
+    ? data
+    : ((data as Record<string, unknown>)?.ingredients as unknown[])
+      ?? ((data as Record<string, unknown>)?.suggestions as unknown[])
+      ?? ((data as Record<string, unknown>)?.items as unknown[])
+      ?? [];
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((r) => {
+      if (typeof r === 'string') return { name: r };
+      const o = r as Record<string, unknown>;
+      const name = typeof o.name === 'string' ? o.name : typeof o.title === 'string' ? o.title : '';
+      if (!name) return null;
+      return {
+        name,
+        ...(typeof o.aisle === 'string' ? { aisle: o.aisle } : {}),
+        ...(typeof o.barcode === 'string' ? { barcode: o.barcode } : {}),
+      } as SuggestItem;
+    })
+    .filter((s): s is SuggestItem => s !== null);
+}
+
+/** Barcode product lookup: GET /products/lookup?barcode= (open read). Null on miss. */
+export async function lookupProduct(barcode: string, householdId?: string, base = resolveApiBase()): Promise<ProductInfo | null> {
+  const code = barcode.trim();
+  if (!code) return null;
+  const url = buildUrl(base, '/products/lookup');
+  url.searchParams.set('barcode', code);
+  if (householdId) url.searchParams.set('householdId', householdId);
+  let res: Response;
+  try {
+    res = await fetch(url.toString());
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  try {
+    const data = (await res.json()) as Record<string, unknown>;
+    const name = typeof data.name === 'string' ? data.name : typeof data.title === 'string' ? data.title : '';
+    if (!name) return null;
+    return {
+      barcode: code,
+      name,
+      ...(typeof data.aisle === 'string' ? { aisle: data.aisle } : {}),
+      ...(typeof data.brand === 'string' ? { brand: data.brand } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Pantry lookup by barcode: GET /pantry/by-barcode?barcode=. Null when not stocked. */
+export async function getPantryByBarcode(barcode: string, householdId?: string, base = resolveApiBase()): Promise<PantryItem | null> {
+  const code = barcode.trim();
+  if (!code) return null;
+  const url = buildUrl(base, '/pantry/by-barcode');
+  url.searchParams.set('barcode', code);
+  if (householdId) url.searchParams.set('householdId', householdId);
+  let res: Response;
+  try {
+    res = await fetch(url.toString());
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  try {
+    const data = (await res.json()) as unknown;
+    const list = Array.isArray(data) ? data : [(data as Record<string, unknown>) ?? {}];
+    const first = list[0] as Record<string, unknown> | undefined;
+    if (!first || typeof first.id !== 'string') return null;
+    return first as unknown as PantryItem;
+  } catch {
+    return null;
+  }
+}
+
 export const api = {
+  suggest: (query: string, householdId?: string, base?: string) =>
+    suggest(query, householdId, base ?? resolveApiBase()),
+  lookupProduct: (barcode: string, householdId?: string, base?: string) => lookupProduct(barcode, householdId, base ?? resolveApiBase()),
+  getPantryByBarcode: (barcode: string, householdId?: string, base?: string) => getPantryByBarcode(barcode, householdId, base ?? resolveApiBase()),
   base: resolveApiBase,
   health: (base?: string) => req<{ ok: boolean; version?: string }>('GET', '/health', undefined, false, base ?? resolveApiBase()),
   importReport: (input: ImportRequest, base?: string) =>
@@ -364,9 +472,9 @@ export const api = {
     req<ShoppingList>('PUT', `/lists/${id}`, input, true, base ?? resolveApiBase()),
   deleteList: (id: string, base?: string) => req<void>('DELETE', `/lists/${id}`, undefined, true, base ?? resolveApiBase()),
   listPantry: (base?: string) => req<PantryItem[]>('GET', '/pantry', undefined, false, base ?? resolveApiBase()),
-  createPantryItem: (input: { name: string; quantity?: string; location?: string; [k: string]: unknown }, base?: string) =>
+  createPantryItem: (input: { name: string; quantity?: string; location?: string; aisle?: string; barcode?: string; [k: string]: unknown }, base?: string) =>
     req<PantryItem>('POST', '/pantry', input, true, base ?? resolveApiBase()),
-  updatePantryItem: (id: string, input: { name: string; quantity?: string; location?: string; [k: string]: unknown }, base?: string) =>
+  updatePantryItem: (id: string, input: { name: string; quantity?: string; location?: string; aisle?: string; barcode?: string; [k: string]: unknown }, base?: string) =>
     req<PantryItem>('PUT', `/pantry/${id}`, input, true, base ?? resolveApiBase()),
   deletePantryItem: (id: string, base?: string) => req<void>('DELETE', `/pantry/${id}`, undefined, true, base ?? resolveApiBase()),
   listPlans: (base?: string) => req<Plan[]>('GET', '/plans', undefined, false, base ?? resolveApiBase()),

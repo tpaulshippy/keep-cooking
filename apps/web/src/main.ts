@@ -1,7 +1,7 @@
 import './styles.css';
-import { api, resolveApiBase, setApiBaseOverride, getApiBaseOverride, enrollDevice, validateCustomServer } from './api';
-import type { RecipeInput, ImportFormat } from './api';
-import { Store, visible, type SyncEnvelope } from './store';
+import { api, resolveApiBase, setApiBaseOverride, getApiBaseOverride, enrollDevice, validateCustomServer, suggest, lookupProduct, getPantryByBarcode, WEB_HOUSEHOLD } from './api';
+import type { RecipeInput, ImportFormat, SuggestItem } from './api';
+import { Store, visible, DEFAULT_PANTRY_LOCATION, type SyncEnvelope } from './store';
 import {
   acceptInvite,
   ensureE2EIdentity,
@@ -16,8 +16,8 @@ import {
 import { pushOutbox, syncE2E, type PushTransport } from './sync';
 import { parsePath, href, navigate, initRouter } from './router';
 import { scaleQuantity, formatQuantity } from './scale';
-import { aggregateWeekToList, collectPlanIngredients, scaleIngredientsForServings } from './aggregate';
-import { sortedRows, toggleItemChecked, shopRowHtml } from './lists';
+import { aggregateWeekToList, collectPlanIngredients, scaleIngredientsForServings, guessAisle, CANONICAL_AISLES, aisleRank } from './aggregate';
+import { toggleItemChecked } from './lists';
 import { safeHttpUrl, ingredientLabel, recipePhotoKey, formatMinutes, clampMinutes, clampServings, ingredientsToText, textToIngredients, stepsToText, textToSteps, nutritionRows, editorPhotos } from './display';
 import { firstNonEmptyLine, parsePastedText, previewToRecipeInput, recipeToPreviewFields } from './ingest';
 
@@ -36,9 +36,6 @@ let editingPlanId: string | null = null;
 
 /** Pantry item being edited (null = the pantry form creates a new item). */
 let editingPantryId: string | null = null;
-
-/** Shopping-list item (original index) with its quantity/aisle editor open. */
-let editingItemIdx: number | null = null;
 
 /** Nutrition panel open state; viewRecipeDetail re-renders on every ingredient
  *  or step edit, so the user's collapse choice lives here (default expanded). */
@@ -841,187 +838,450 @@ function viewPlan(): void {
       return payload ? { servings: payload.servings, ingredients: payload.ingredients } : undefined;
     };
     const weekPlans = plans.map((pl) => ({ ...(pl.payload as { date: string; servings?: number; recipeId?: string | null }) }));
-    const items = aggregateWeekToList(collectPlanIngredients(weekPlans, days, lookup));
+    const items = aggregateWeekToList(collectPlanIngredients(weekPlans, days, lookup))
+      .map((it) => ({ ...it, id: crypto.randomUUID(), checked: false }));
     store.upsert('list', '', { name: `Week of ${days[0]}`, items });
     navigate('/lists');
   });
 }
 
 // ---- Shop / Pantry ----
-interface PantryForm { name?: string; quantity?: string; location?: string; expiresAt?: string | null; lowThreshold?: string; barcode?: string; }
-interface ShopRow { id?: string; name: string; quantity?: string; aisle?: string; checked?: boolean; recipeId?: string | null; }
+interface PantryForm { name?: string; quantity?: string; location?: string; aisle?: string; expiresAt?: string | null; lowThreshold?: string; barcode?: string; inStock?: boolean; boughtAt?: string | null; notes?: string; }
+interface ShopRow { id?: string; name: string; quantity?: string; aisle?: string; checked?: boolean; recipeId?: string | null; barcode?: string; notes?: string; }
+
+/** Purchased filter for the shopping list (segmented control). */
+let purchasedFilter: 'all' | 'bought' | 'tobuy' = 'all';
+/** Grouping for the shopping list rows. */
+let listSortBy: 'aisle' | 'recipe' = 'aisle';
+/** Shared substring filter for the current list + pantry. */
+let shopSearch = '';
+/** Pantry location filter ('all' = every location). */
+let pantryLocationFilter = 'all';
+/** In-flight suggestion rows for the add-item dropdown. */
+let suggestRows: SuggestItem[] = [];
+let suggestTimer: number | undefined;
+let suggestSeq = 0;
+/** ShopRow identity being edited (`id` or `idx:<n>`), plus its owning list. */
+let editingItemKey: string | null = null;
+let editingItemListId: string | null = null;
+
+function itemKey(it: ShopRow, idx: number): string {
+  return it.id || `idx:${idx}`;
+}
+
+/** Canonical display name for an aisle (blank → 'Other'). */
+function aisleLabel(aisle: string | undefined | null): string {
+  const a = (aisle ?? '').trim();
+  return a || 'Other';
+}
+
+/** Barcode entry: BarcodeDetector photo scan when available, else prompt().
+ *  Returns the raw barcode string, or null when cancelled. */
+async function readBarcode(): Promise<string | null> {
+  const w = window as unknown as {
+    BarcodeDetector?: new () => { detect(src: ImageBitmapSource): Promise<{ rawValue?: string }[]> };
+  };
+  if (w.BarcodeDetector && typeof createImageBitmap === 'function') {
+    try {
+      const picked = await new Promise<File | null>((resolve) => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.setAttribute('capture', 'environment');
+        input.onchange = () => resolve(input.files?.[0] ?? null);
+        input.click();
+      });
+      if (!picked) return null;
+      const bmp = await createImageBitmap(picked);
+      try {
+        const detector = new w.BarcodeDetector();
+        const found = await detector.detect(bmp);
+        const raw = (found[0]?.rawValue ?? '').trim();
+        if (raw) return raw;
+      } finally {
+        if (typeof bmp.close === 'function') bmp.close();
+      }
+    } catch {
+      // Fall through to manual entry.
+    }
+  }
+  const manual = prompt('Enter barcode:');
+  const code = (manual ?? '').trim();
+  return code || null;
+}
+
+/** Render the add-item suggestion dropdown (grouped under 'Ingredients'). */
+function paintSuggest(): void {
+  const box = document.getElementById('suggest-list');
+  if (!box) return;
+  if (!suggestRows.length) {
+    box.innerHTML = '';
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = `<div class="suggest-group" role="group" aria-label="Ingredients"><div class="suggest-head">Ingredients</div>${suggestRows
+    .map(
+      (s, n) =>
+        `<button type="button" role="option" data-suggest="${n}" aria-selected="false">${esc(s.name)}${s.aisle ? ` <span class="muted">${esc(s.aisle)}</span>` : ''}</button>`,
+    )
+    .join('')}</div>`;
+  box.querySelectorAll<HTMLButtonElement>('[data-suggest]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const picked = suggestRows[Number(b.dataset.suggest)];
+      if (!picked) return;
+      const input = document.getElementById('additem-name') as HTMLInputElement | null;
+      if (input) {
+        input.value = picked.name;
+        // Server-returned aisle wins: never overwrite it with a guess.
+        if (picked.aisle) input.dataset.aisle = picked.aisle;
+        else delete input.dataset.aisle;
+        if (picked.barcode) input.dataset.barcode = picked.barcode;
+        else delete input.dataset.barcode;
+      }
+      suggestRows = [];
+      paintSuggest();
+      document.getElementById('additem')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    });
+  });
+}
 
 function viewLists(): void {
   const lists = visible(store.state.lists);
   if (selectedListId && !lists.some((l) => l.id === selectedListId)) selectedListId = null;
   const current = lists.find((l) => l.id === selectedListId) ?? lists[lists.length - 1];
   if (current) selectedListId = current.id;
-  if (editingItemIdx != null && !(current?.payload as { items?: unknown[] } | undefined)?.items?.[editingItemIdx]) editingItemIdx = null;
   const cp = current?.payload as { name?: string; items?: ShopRow[] } | undefined;
-  const rows = sortedRows(cp?.items ?? []);
+  const items = cp?.items ?? [];
   const recipes = visible(store.state.recipes);
-  const pantryItems = visible(store.state.pantry);
-  const editingPantry = editingPantryId ? pantryItems.find((pi) => pi.id === editingPantryId) : undefined;
+  const pantryEnvs = visible(store.state.pantry);
+  const editingPantry = editingPantryId ? pantryEnvs.find((pi) => pi.id === editingPantryId) : undefined;
   if (editingPantryId && !editingPantry) editingPantryId = null;
   const pp = (editingPantry?.payload ?? {}) as PantryForm;
-  shell(`<h1>Shopping lists</h1>
-  <form id="newlist"><label>Name <input name="name" required value="Weekly shop" /></label><button type="submit">New list</button></form>
-  <ul>${lists.map((l) => `<li><button type="button" data-list="${l.id}"${l.id === current?.id ? ' aria-current="true"' : ''}>${esc((l.payload as { name?: string }).name ?? l.id)}</button></li>`).join('') || '<li>No lists yet.</li>'}</ul>
-  ${current ? `<form id="renamelist"><label>Rename list <input name="name" required value="${esc(cp?.name ?? '')}" /></label>
-  <button type="submit">Rename</button> <button type="button" id="dellist">Delete list</button></form>` : ''}
-  <h2>Aisle-sorted pantry</h2>
-  <form id="addpantry"><h3>${editingPantry ? 'Edit pantry item' : 'Add pantry item'}</h3>
-  <label>Item <input name="name" required value="${esc(pp.name ?? '')}" /></label>
-  <label>Qty <input name="quantity" value="${esc(pp.quantity ?? '')}" /></label>
-  <label>Location <input name="location" value="${esc(pp.location ?? '')}" /></label>
-  <label>Expires <input name="expiresAt" type="date" value="${esc(pp.expiresAt ?? '')}" /></label>
-  <label>Low threshold <input name="lowThreshold" value="${esc(pp.lowThreshold ?? '')}" /></label>
-  <label>Barcode <input name="barcode" value="${esc(pp.barcode ?? '')}" /></label>
-  <button type="submit">${editingPantry ? 'Save (offline OK)' : 'Add to pantry'}</button>${editingPantry ? ' <button type="button" id="cancelpantry">Cancel</button>' : ''}</form>
-  <ul>${pantryItems.map((pi) => {
-    const q = pi.payload as PantryForm;
-    return `<li>${esc(q.name)} <span class="muted">${esc(q.quantity ?? '')}${q.location ? ' · ' + esc(q.location) : ''}${q.expiresAt ? ' · exp ' + esc(q.expiresAt) : ''}</span>
-    <button type="button" data-pantry-edit="${pi.id}">Edit</button> <button type="button" data-pantry-del="${pi.id}">Delete</button></li>`;
-  }).join('') || '<li>Pantry empty.</li>'}</ul>
-  <h2>${esc(cp?.name ?? 'No list yet')}</h2>
-  ${current ? `<form id="additem"><h3>Add item</h3>
-  <label>Name <input name="name" required /></label>
-  <label>Quantity <input name="quantity" /></label>
-  <label>Aisle <input name="aisle" /></label>
-  <label>Recipe link <select name="recipeId"><option value="">— none —</option>${recipes.map((r) => `<option value="${r.id}">${esc((r.payload as { title?: string }).title ?? r.id)}</option>`).join('')}</select></label>
-  <button type="submit">Add item (offline OK)</button></form>` : ''}
-  <ul>${rows.map(({ it, i }) => {
-    if (editingItemIdx === i) {
-      return `<li><form data-itemsave="${i}"><label><input type="checkbox" data-item="${i}"${it.checked ? ' checked' : ''} /> <span class="item-name">${esc(it.name)}</span></label>
-      <label>Name <input id="item-n-${i}" value="${esc(it.name)}" required /></label>
-      <label>Qty <input id="item-q-${i}" value="${esc(it.quantity ?? '')}" /></label>
-      <label>Aisle <input id="item-a-${i}" value="${esc(it.aisle ?? '')}" /></label>
-      <label>Recipe link <select id="item-r-${i}"><option value="">— none —</option>${recipes.map((r) => `<option value="${r.id}"${it.recipeId === r.id ? ' selected' : ''}>${esc((r.payload as { title?: string }).title ?? r.id)}</option>`).join('')}</select></label>
-      <button type="submit">Save</button> <button type="button" data-itemcancel>Cancel</button></form></li>`;
+
+  // Validate the edited grocery item still exists.
+  let editingItem: { it: ShopRow; idx: number; listId: string } | null = null;
+  if (editingItemKey && editingItemListId) {
+    const owner = store.state.lists.find((l) => l.id === editingItemListId);
+    const op = owner?.payload as { name?: string; items?: ShopRow[] } | undefined;
+    const idx = (op?.items ?? []).findIndex((it, n) => itemKey(it, n) === editingItemKey);
+    if (idx !== -1 && owner) editingItem = { it: (op?.items as ShopRow[])[idx], idx, listId: owner.id };
+    else {
+      editingItemKey = null;
+      editingItemListId = null;
     }
-    // Checkbox row keeps the shared shopRowHtml markup (whole-label
-    // line-through styling); per-row Edit/Delete ride alongside it.
-    return `${shopRowHtml(it, i, esc).replace(/<\/li>$/, '')} <button type="button" data-itemedit="${i}">Edit</button> <button type="button" data-itemdel="${i}">Delete</button></li>`;
-  }).join('') || '<li>No items.</li>'}</ul>`);
-  (document.getElementById('newlist') as HTMLFormElement).addEventListener('submit', (e) => {
-    e.preventDefault();
-    const name = String(new FormData(e.target as HTMLFormElement).get('name'));
-    const env = store.upsert('list', '', { name, items: [] });
-    selectedListId = env.id;
-    editingItemIdx = null;
-    render();
-  });
-  document.querySelectorAll<HTMLButtonElement>('[data-list]').forEach((b) => {
-    b.addEventListener('click', () => {
-      selectedListId = b.dataset.list!;
-      editingItemIdx = null;
-      render();
+  }
+
+  // ---- Filters ----
+  const q = shopSearch.trim().toLowerCase();
+  const matchQ = (name: string | undefined, notes: string | undefined): boolean => {
+    if (!q) return true;
+    return (
+      (name ?? '').toLowerCase().includes(q) || (notes ?? '').toLowerCase().includes(q)
+    );
+  };
+  const filtered = items
+    .map((it, i) => ({ it, i }))
+    .filter(({ it }) => {
+      if (purchasedFilter === 'bought' && !it.checked) return false;
+      if (purchasedFilter === 'tobuy' && it.checked) return false;
+      return matchQ(it.name, it.notes);
     });
-  });
-  (document.getElementById('renamelist') as HTMLFormElement | null)?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (!current) return;
-    patchPayload('list', current.id, { name: String(new FormData(e.target as HTMLFormElement).get('name')) });
-    render();
-  });
-  document.getElementById('dellist')?.addEventListener('click', () => {
-    if (!current) return;
-    store.remove('list', current.id);
-    selectedListId = null;
-    editingItemIdx = null;
-    render();
-  });
-  (document.getElementById('addpantry') as HTMLFormElement).addEventListener('submit', (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target as HTMLFormElement);
-    const name = String(fd.get('name') || '').trim();
-    if (!name) return;
-    const fields = {
-      name,
-      quantity: String(fd.get('quantity') || ''),
-      location: String(fd.get('location') || ''),
-      // Blank date sends null (never ""): the contract rejects "".
-      expiresAt: String(fd.get('expiresAt') || '') || null,
-      lowThreshold: String(fd.get('lowThreshold') || ''),
-      barcode: String(fd.get('barcode') || ''),
-    };
-    if (editingPantry) {
-      patchPayload('pantryItem', editingPantry.id, fields);
-      editingPantryId = null;
-    } else {
-      store.upsert('pantryItem', '', fields);
+
+  interface Section { title: string; rows: { it: ShopRow; i: number }[] }
+  let sections: Section[] = [];
+  if (listSortBy === 'recipe') {
+    const byKey = new Map<string, Section>();
+    for (const r of filtered) {
+      const key = r.it.recipeId ?? '';
+      const title = key ? recipeTitle(key) : 'No Recipe';
+      let s = byKey.get(key);
+      if (!s) {
+        s = { title, rows: [] };
+        byKey.set(key, s);
+      }
+      s.rows.push(r);
     }
+    sections = [...byKey.values()].sort((a, b) => a.title.localeCompare(b.title));
+    for (const s of sections) s.rows.sort((a, b) => a.it.name.localeCompare(b.it.name));
+  } else {
+    const byKey = new Map<string, Section>();
+    for (const r of filtered) {
+      const label = aisleLabel(r.it.aisle);
+      const norm = label.toLowerCase();
+      let s = byKey.get(norm);
+      if (!s) {
+        s = { title: label, rows: [] };
+        byKey.set(norm, s);
+      }
+      s.rows.push(r);
+    }
+    sections = [...byKey.values()].sort(
+      (a, b) => aisleRank(a.title) - aisleRank(b.title) || a.title.localeCompare(b.title),
+    );
+    for (const s of sections) s.rows.sort((a, b) => a.it.name.localeCompare(b.it.name));
+  }
+
+  // ---- Pantry locations (filter + picker) ----
+  const knownLocations = [...new Set(pantryEnvs.map((e) => ((e.payload as PantryForm).location ?? '').trim()).filter(Boolean))];
+  if (!knownLocations.includes(DEFAULT_PANTRY_LOCATION)) knownLocations.unshift(DEFAULT_PANTRY_LOCATION);
+  if (pantryLocationFilter !== 'all' && !knownLocations.includes(pantryLocationFilter)) {
+    pantryLocationFilter = 'all';
+  }
+  const pantryShown = pantryEnvs
+    .filter((e) => {
+      const p = e.payload as PantryForm;
+      if (pantryLocationFilter !== 'all' && (p.location ?? '').trim() !== pantryLocationFilter) return false;
+      return matchQ(p.name, p.notes);
+    })
+    .sort((a, b) =>
+      String((a.payload as PantryForm).name ?? '').localeCompare(String((b.payload as PantryForm).name ?? '')),
+    );
+
+  const aisleOpts = (cur?: string | null): string => {
+    const seen = new Set<string>();
+    const opts: string[] = [];
+    const blank = (cur ?? '').trim() === '';
+    for (const a of [...CANONICAL_AISLES, 'Other']) {
+      seen.add(a.toLowerCase());
+      const selected = blank ? a === 'Other' : (cur ?? '') === a;
+      opts.push(`<option${selected ? ' selected' : ''}>${esc(a)}</option>`);
+    }
+    const c = (cur ?? '').trim();
+    if (c && !seen.has(c.toLowerCase())) opts.push(`<option selected>${esc(c)}</option>`);
+    return opts.join('');
+  };
+  const locationOpts = (cur?: string | null): string => {
+    const seen = new Set<string>();
+    const opts: string[] = [];
+    for (const loc of knownLocations) {
+      seen.add(loc.toLowerCase());
+      opts.push(`<option${(cur ?? '') === loc ? ' selected' : ''}>${esc(loc)}</option>`);
+    }
+    const c = (cur ?? '').trim();
+    if (c && !seen.has(c.toLowerCase())) opts.push(`<option selected>${esc(c)}</option>`);
+    return opts.join('');
+  };
+  const listOpts = (cur?: string | null): string =>
+    lists
+      .map((l) => {
+        const name = (l.payload as { name?: string }).name ?? l.id;
+        return `<option value="${l.id}"${cur === l.id ? ' selected' : ''}>${esc(name)}</option>`;
+      })
+      .join('');
+
+  const segOn = (v: string): string => (purchasedFilter === v ? ' seg-on' : '');
+
+  shell(`<h1>Shopping lists</h1>
+  <div class="shop-head">
+    <label>List <select id="listswitch" aria-label="Active grocery list">${lists
+      .map((l) => {
+        const name = (l.payload as { name?: string }).name ?? l.id;
+        return `<option value="${l.id}"${l.id === current?.id ? ' selected' : ''}>${esc(name)}</option>`;
+      })
+      .join('') || '<option value="">— no lists —</option>'}</select></label>
+    <label>Location <select id="locfilter" aria-label="Pantry location filter"><option value="all"${pantryLocationFilter === 'all' ? ' selected' : ''}>All locations</option>${knownLocations
+      .map((loc) => `<option${pantryLocationFilter === loc ? ' selected' : ''}>${esc(loc)}</option>`)
+      .join('')}</select></label>
+    <button type="button" id="scan" aria-label="Scan barcode">📷 Scan</button>
+  </div>
+  <p id="scanstatus" class="muted" role="status" aria-live="polite"></p>
+  ${current ? `<form id="additem" autocomplete="off"><h2>Add to ${esc(cp?.name ?? 'list')}</h2>
+  <label>Item <input id="additem-name" name="name" required placeholder="e.g. chocolate" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggest-list" /></label>
+  <div id="suggest-list" role="listbox" aria-label="Suggestions" hidden></div>
+  <button type="submit">Add item (offline OK)</button></form>` : '<p>No lists yet — create one below.</p>'}
+  <div class="seg" role="group" aria-label="Purchased filter">
+    <button type="button" data-pf="all" class="${segOn('all').trim()}" aria-pressed="${purchasedFilter === 'all'}">All</button>
+    <button type="button" data-pf="tobuy" class="${segOn('tobuy').trim()}" aria-pressed="${purchasedFilter === 'tobuy'}">To Buy</button>
+    <button type="button" data-pf="bought" class="${segOn('bought').trim()}" aria-pressed="${purchasedFilter === 'bought'}">Bought</button>
+  </div>
+  <label>Sort By <select id="sortby" aria-label="Sort shopping list by"><option value="aisle"${listSortBy === 'aisle' ? ' selected' : ''}>Aisle</option><option value="recipe"${listSortBy === 'recipe' ? ' selected' : ''}>Recipe</option></select></label>
+  <label>Search <input id="shopsearch" type="search" placeholder="Search list and pantry" value="${esc(shopSearch)}" /></label>
+  ${editingItem ? `<form id="edititem"><h3>Edit item</h3>
+  <label>Ingredient <input id="ei-name" value="${esc(editingItem.it.name)}" required /></label>
+  <label>Notes <input id="ei-notes" value="${esc(editingItem.it.notes ?? '')}" placeholder="Optional note" /></label>
+  <div class="sheet-row" aria-label="Quantity"><span class="sheet-label">Quantity</span>
+    <div class="stepper"><button type="button" id="ei-dec" aria-label="Decrease quantity">−</button>
+    <input id="ei-qty" value="${esc(editingItem.it.quantity ?? '')}" /><button type="button" id="ei-inc" aria-label="Increase quantity">+</button></div></div>
+  <div class="sheet-row" aria-label="Aisle"><label class="sheet-label" for="ei-aisle">Aisle</label><select id="ei-aisle">${aisleOpts(editingItem.it.aisle)}</select></div>
+  <div class="sheet-row" aria-label="Grocery list"><label class="sheet-label" for="ei-list">Grocery List</label><select id="ei-list">${listOpts(editingItem.listId)}</select></div>
+  <button type="submit">Save</button> <button type="button" id="eicancel">Cancel</button></form>` : ''}
+  <div id="listsections">${sections
+    .map(
+      (s) =>
+        `<section aria-label="${esc(s.title)}"><h3>${esc(s.title.toUpperCase())} ${s.rows.length}</h3><ul>${s.rows
+          .map(({ it, i }) => {
+            const recipe = it.recipeId ? ` · ${esc(recipeTitle(it.recipeId))}` : '';
+            return `<li><label><input type="checkbox" data-item="${i}"${it.checked ? ' checked' : ''} /> <span class="item-name">${esc(it.name)}</span> <span class="muted">${esc(it.quantity ?? '')}${it.aisle ? ' · ' + esc(it.aisle) : ''}${recipe}</span></label> <button type="button" data-itemedit="${i}">Edit</button> <button type="button" data-itemdel="${i}">Delete</button></li>`;
+          })
+          .join('')}</ul></section>`,
+    )
+    .join('') || '<p>No items.</p>'}</div>
+  <details id="listsheet"><summary>Grocery Lists</summary>
+  <ul>${lists
+    .map((l) => {
+      const name = (l.payload as { name?: string }).name ?? l.id;
+      return `<li>${l.id === current?.id ? '✓ ' : ''}<button type="button" data-list="${l.id}">${esc(name)}</button> <button type="button" data-listdel="${l.id}" aria-label="Delete ${esc(name)}">Delete</button></li>`;
+    })
+    .join('') || '<li>No lists yet.</li>'}</ul>
+  <button type="button" id="newlistbtn">+ New list</button></details>
+  <h2>Pantry</h2>
+  <form id="addpantry"><h3>${editingPantryId ? 'Edit pantry item' : 'Add pantry item'}</h3>
+  ${editingPantryId ? '' : `<label>Item <input name="name" id="pantry-name" required placeholder="e.g. flour" /></label>
+  <label>Qty <input name="quantity" placeholder="" /></label>
+  <label>Location <select name="location">${locationOpts(DEFAULT_PANTRY_LOCATION)}</select></label>
+  <label>Custom location <input name="locationCustom" placeholder="Optional" /></label>
+  <label>Barcode <input name="barcode" placeholder="Optional" /></label>
+  <label>Expires <input name="expiresAt" type="date" /></label>
+  <label>Low threshold <input name="lowThreshold" placeholder="Optional" /></label>
+  <button type="submit">Add to pantry (offline OK)</button>`}
+  </form>
+  ${editingPantry ? `<form id="editpantry"><h3>Edit pantry item</h3>
+  <label>Ingredient <input id="ep-name" value="${esc(pp.name ?? '')}" required /></label>
+  <label>Notes <input id="ep-notes" value="${esc(pp.notes ?? '')}" placeholder="Optional note" /></label>
+  <div class="sheet-row" aria-label="Quantity"><span class="sheet-label">Quantity</span>
+    <div class="stepper"><button type="button" id="ep-dec" aria-label="Decrease quantity">−</button>
+    <input id="ep-qty" value="${esc(pp.quantity ?? '')}" /><button type="button" id="ep-inc" aria-label="Increase quantity">+</button></div></div>
+  <div class="sheet-row" aria-label="In stock"><label class="sheet-label" for="ep-stock">In Stock</label><input id="ep-stock" type="checkbox"${pp.inStock === false ? '' : ' checked'} /></div>
+  <div class="sheet-row" aria-label="Bought date"><label class="sheet-label" for="ep-bought">Bought</label><input id="ep-bought" type="date" value="${esc(pp.boughtAt ?? '')}" /></div>
+  <div class="sheet-row" aria-label="Expires"><label class="sheet-label" for="ep-expires">Expires</label><input id="ep-expires" type="date" value="${esc(pp.expiresAt ?? '')}" /></div>
+  <div class="sheet-row" aria-label="Aisle"><label class="sheet-label" for="ep-aisle">Aisle</label><select id="ep-aisle">${aisleOpts(pp.aisle)}</select></div>
+  <div class="sheet-row" aria-label="Location"><label class="sheet-label" for="ep-location">Location</label><select id="ep-location">${locationOpts(pp.location ?? DEFAULT_PANTRY_LOCATION)}</select></div>
+  <label>Custom location <input id="ep-location-custom" placeholder="Optional" /></label>
+  <label>Low threshold <input id="ep-low" value="${esc(pp.lowThreshold ?? '')}" /></label>
+  <label>Barcode <input id="ep-barcode" value="${esc(pp.barcode ?? '')}" /></label>
+  <button type="submit">Save (offline OK)</button> <button type="button" id="cancelpantry">Cancel</button></form>` : ''}
+  <ul>${pantryShown
+    .map((pi) => {
+      const p = pi.payload as PantryForm;
+      return `<li>${esc(p.name)} <span class="muted">${esc(p.quantity ?? '')}${p.location ? ' · ' + esc(p.location) : ''}${p.aisle ? ' · ' + esc(p.aisle) : ''}${p.expiresAt ? ' · exp ' + esc(p.expiresAt) : ''}${p.inStock === false ? ' · out of stock' : ''}</span>
+    <button type="button" data-pantry-edit="${pi.id}">Edit</button> <button type="button" data-pantry-del="${pi.id}">Delete</button></li>`;
+    })
+    .join('') || '<li>Pantry empty.</li>'}</ul>`);
+
+  // ---- Header: list/location switchers + barcode scan ----
+  document.getElementById('listswitch')?.addEventListener('change', (e) => {
+    selectedListId = (e.target as HTMLSelectElement).value || null;
+    editingItemKey = null;
+    editingItemListId = null;
     render();
   });
-  document.getElementById('cancelpantry')?.addEventListener('click', () => {
-    editingPantryId = null;
+  document.getElementById('locfilter')?.addEventListener('change', (e) => {
+    pantryLocationFilter = (e.target as HTMLSelectElement).value || 'all';
     render();
   });
-  document.querySelectorAll<HTMLButtonElement>('[data-pantry-edit]').forEach((b) => b.addEventListener('click', () => {
-    editingPantryId = b.dataset.pantryEdit!;
-    render();
-    document.getElementById('addpantry')!.scrollIntoView();
-  }));
-  document.querySelectorAll<HTMLButtonElement>('[data-pantry-del]').forEach((b) => b.addEventListener('click', () => {
-    if (editingPantryId === b.dataset.pantryDel) editingPantryId = null;
-    store.remove('pantryItem', b.dataset.pantryDel!);
-    render();
-  }));
+  document.getElementById('scan')?.addEventListener('click', async () => {
+    const code = await readBarcode();
+    if (!code) return;
+    const status = document.getElementById('scanstatus');
+    if (status) status.textContent = `Looking up ${code}…`;
+    const [stocked, product] = await Promise.all([getPantryByBarcode(code, WEB_HOUSEHOLD), lookupProduct(code, WEB_HOUSEHOLD)]);
+    const name = stocked?.name ?? product?.name ?? '';
+    const aisle = stocked?.aisle ?? product?.aisle ?? '';
+    if (status) {
+      status.textContent = name
+        ? `Barcode ${code}: ${name}`
+        : `No product found for ${code} — add it manually.`;
+    }
+    // Prefill the add-item box (pantry hit wins); Enter adds it.
+    const input = document.getElementById('additem-name') as HTMLInputElement | null;
+    if (input) {
+      input.value = name || code;
+      if (aisle) input.dataset.aisle = aisle;
+      else delete input.dataset.aisle;
+      input.dataset.barcode = code;
+      input.focus();
+    } else {
+      const pname = document.getElementById('pantry-name') as HTMLInputElement | null;
+      pname?.focus();
+      if (pname) pname.value = name || code;
+      const pbarcode = document.querySelector('#addpantry [name="barcode"]') as HTMLInputElement | null;
+      if (pbarcode) pbarcode.value = code;
+    }
+  });
+
+  // ---- Add-item with debounced suggestions ----
+  const addName = document.getElementById('additem-name') as HTMLInputElement | null;
+  addName?.addEventListener('input', () => {
+    // A hand edit discards the previously picked suggestion metadata.
+    delete addName.dataset.aisle;
+    delete addName.dataset.barcode;
+    const seq = ++suggestSeq;
+    window.clearTimeout(suggestTimer);
+    suggestTimer = window.setTimeout(async () => {
+      const query = addName.value;
+      if (query.trim().length < 2) {
+        suggestRows = [];
+        paintSuggest();
+        const box = document.getElementById('suggest-list');
+        if (box) box.hidden = true;
+        addName.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      try {
+        suggestRows = await suggest(query, WEB_HOUSEHOLD);
+      } catch {
+        suggestRows = [];
+      }
+      if (seq !== suggestSeq) return; // stale: a newer keystroke is in flight
+      paintSuggest();
+      addName.setAttribute('aria-expanded', String(suggestRows.length > 0));
+    }, 150);
+  });
   (document.getElementById('additem') as HTMLFormElement | null)?.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!current) return;
     const fd = new FormData(e.target as HTMLFormElement);
     const name = String(fd.get('name') || '').trim();
     if (!name) return;
-    const recipeId = String(fd.get('recipeId') || '') || null;
+    // Server-returned aisle (picked suggestion) is never overwritten; fresh
+    // text falls back to the optimistic local guess.
+    const pickedAisle = (addName?.dataset.aisle ?? '').trim();
+    const barcode = (addName?.dataset.barcode ?? '').trim();
     const latest = store.state.lists.find((l) => l.id === current.id);
     const payload = (latest?.payload ?? cp) as { name?: string; items?: ShopRow[] };
-    const nextItems = [...(payload.items ?? []), {
-      id: crypto.randomUUID(),
-      name,
-      quantity: String(fd.get('quantity') || ''),
-      aisle: String(fd.get('aisle') || ''),
-      checked: false,
-      ...(recipeId ? { recipeId } : {}),
-    }];
+    const nextItems = [
+      ...(payload.items ?? []),
+      {
+        id: crypto.randomUUID(),
+        name,
+        quantity: '',
+        aisle: pickedAisle || guessAisle(name),
+        checked: false,
+        ...(barcode ? { barcode } : {}),
+      },
+    ];
     store.upsert('list', current.id, { ...(payload as object), items: nextItems });
+    suggestRows = [];
     render();
   });
-  document.querySelectorAll<HTMLButtonElement>('[data-itemedit]').forEach((b) => b.addEventListener('click', () => {
-    editingItemIdx = Number(b.dataset.itemedit);
+
+  // ---- Filters ----
+  document.querySelectorAll<HTMLButtonElement>('[data-pf]').forEach((b) => {
+    b.addEventListener('click', () => {
+      purchasedFilter = b.dataset.pf as 'all' | 'bought' | 'tobuy';
+      render();
+    });
+  });
+  document.getElementById('sortby')?.addEventListener('change', (e) => {
+    listSortBy = (e.target as HTMLSelectElement).value === 'recipe' ? 'recipe' : 'aisle';
     render();
-  }));
-  document.querySelectorAll<HTMLButtonElement>('[data-itemcancel]').forEach((b) => b.addEventListener('click', () => {
-    editingItemIdx = null;
+  });
+  const searchInput = document.getElementById('shopsearch') as HTMLInputElement | null;
+  searchInput?.addEventListener('input', () => {
+    shopSearch = searchInput.value;
     render();
-  }));
-  document.querySelectorAll<HTMLButtonElement>('[data-itemdel]').forEach((b) => b.addEventListener('click', () => {
-    if (!current) return;
-    const idx = Number(b.dataset.itemdel);
-    if (editingItemIdx === idx) editingItemIdx = null;
-    const latest = store.state.lists.find((l) => l.id === current.id);
-    const payload = (latest?.payload ?? cp) as { name?: string; items?: { name: string }[] };
-    const nextItems = (payload.items ?? []).filter((_, j) => j !== idx);
-    store.upsert('list', current.id, { ...(payload as object), items: nextItems });
-    render();
-  }));
-  document.querySelectorAll<HTMLFormElement>('[data-itemsave]').forEach((form) => form.addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    if (!current) return;
-    const idx = Number(form.dataset.itemsave);
-    const n = (document.getElementById(`item-n-${idx}`) as HTMLInputElement).value.trim();
-    if (!n) return;
-    const q = (document.getElementById(`item-q-${idx}`) as HTMLInputElement).value;
-    const a = (document.getElementById(`item-a-${idx}`) as HTMLInputElement).value;
-    const r = (document.getElementById(`item-r-${idx}`) as HTMLSelectElement).value || null;
-    const latest = store.state.lists.find((l) => l.id === current.id);
-    const payload = (latest?.payload ?? cp) as { name?: string; items?: ShopRow[] };
-    const nextItems = (payload.items ?? []).map((it, j) =>
-      (j === idx ? { ...it, id: it.id || crypto.randomUUID(), name: n, quantity: q, aisle: a, recipeId: r } : it));
-    store.upsert('list', current.id, { ...(payload as object), items: nextItems });
-    editingItemIdx = null;
-    render();
-  }));
+    // Full re-render loses focus: restore it with the caret at the end.
+    const restored = document.getElementById('shopsearch') as HTMLInputElement | null;
+    restored?.focus();
+    try {
+      restored?.setSelectionRange(restored.value.length, restored.value.length);
+    } catch {
+      // Non-text inputs (jsdom): focus alone is enough.
+    }
+  });
+
+  // ---- Grocery row toggles ----
   if (current) {
     document.querySelectorAll<HTMLInputElement>('[data-item]').forEach((box) => {
       box.addEventListener('change', () => {
@@ -1029,13 +1289,188 @@ function viewLists(): void {
         // Re-read the latest payload: a previous toggle in this render may
         // already have stored a newer revision than the `cp` closure holds.
         const latest = store.state.lists.find((l) => l.id === current.id);
-        const payload = (latest?.payload ?? cp) as { name?: string; items?: { name: string; quantity?: string; aisle?: string; checked?: boolean }[] };
+        const payload = (latest?.payload ?? cp) as { name?: string; items?: ShopRow[] };
         const nextItems = toggleItemChecked(payload.items ?? [], idx, box.checked);
         store.upsert('list', current.id, { ...(payload as object), items: nextItems });
         render(); // refresh closures so the next toggle reads fresh state
       });
     });
   }
+  document.querySelectorAll<HTMLButtonElement>('[data-itemedit]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (!current) return;
+      const idx = Number(b.dataset.itemedit);
+      const it = items[idx];
+      if (!it) return;
+      editingItemKey = itemKey(it, idx);
+      editingItemListId = current.id;
+      render();
+      document.getElementById('edititem')?.scrollIntoView();
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-itemdel]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (!current) return;
+      const idx = Number(b.dataset.itemdel);
+      // Any structural delete shifts idx: keys; always cancel the edit.
+      editingItemKey = null;
+      editingItemListId = null;
+      const latest = store.state.lists.find((l) => l.id === current.id);
+      const payload = (latest?.payload ?? cp) as { name?: string; items?: ShopRow[] };
+      const nextItems = (payload.items ?? []).filter((_, j) => j !== idx);
+      store.upsert('list', current.id, { ...(payload as object), items: nextItems });
+      render();
+    });
+  });
+
+  // ---- Grocery edit panel (name/notes, qty stepper, aisle, list picker) ----
+  const stepQty = (id: string, delta: number): void => {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    if (!input) return;
+    const m = input.value.match(/^\s*(\d+(?:\.\d+)?)\s*(.*)$/);
+    if (!m) {
+      if (delta > 0) input.value = `1${input.value ? ' ' + input.value : ''}`;
+      return;
+    }
+    const next = Math.max(0, Math.round((Number(m[1]) + delta) * 100) / 100);
+    input.value = m[2] ? `${next} ${m[2]}` : `${next}`;
+  };
+  document.getElementById('ei-dec')?.addEventListener('click', () => stepQty('ei-qty', -1));
+  document.getElementById('ei-inc')?.addEventListener('click', () => stepQty('ei-qty', 1));
+  document.getElementById('eicancel')?.addEventListener('click', () => {
+    editingItemKey = null;
+    editingItemListId = null;
+    render();
+  });
+  (document.getElementById('edititem') as HTMLFormElement | null)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    const name = (document.getElementById('ei-name') as HTMLInputElement).value.trim();
+    if (!name) return;
+    const notes = (document.getElementById('ei-notes') as HTMLInputElement).value.trim();
+    const qty = (document.getElementById('ei-qty') as HTMLInputElement).value;
+    const aisle = (document.getElementById('ei-aisle') as HTMLSelectElement).value;
+    const targetList = (document.getElementById('ei-list') as HTMLSelectElement).value || editingItem.listId;
+    const owner = store.state.lists.find((l) => l.id === editingItem!.listId);
+    const op = (owner?.payload ?? {}) as { name?: string; items?: ShopRow[] };
+    const removed = (op.items ?? []).filter((_, j) => j !== editingItem!.idx);
+    const updated: ShopRow = {
+      ...editingItem.it,
+      id: editingItem.it.id || crypto.randomUUID(),
+      name,
+      quantity: qty,
+      aisle,
+      ...(notes ? { notes } : { notes: '' }),
+    };
+    if (targetList === editingItem.listId) {
+      const nextItems = (op.items ?? []).map((it, j) => (j === editingItem!.idx ? updated : it));
+      store.upsert('list', editingItem.listId, { ...(op as object), items: nextItems });
+    } else {
+      store.upsert('list', editingItem.listId, { ...(op as object), items: removed });
+      const dest = store.state.lists.find((l) => l.id === targetList);
+      if (dest) {
+        const dp = (dest.payload ?? {}) as { name?: string; items?: ShopRow[] };
+        store.upsert('list', targetList, { ...(dp as object), items: [...(dp.items ?? []), updated] });
+        selectedListId = targetList;
+      }
+    }
+    editingItemKey = null;
+    editingItemListId = null;
+    render();
+  });
+
+  // ---- Grocery Lists sheet ----
+  document.querySelectorAll<HTMLButtonElement>('[data-list]').forEach((b) => {
+    b.addEventListener('click', () => {
+      selectedListId = b.dataset.list!;
+      editingItemKey = null;
+      editingItemListId = null;
+      render();
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-listdel]').forEach((b) => {
+    b.addEventListener('click', () => {
+      store.remove('list', b.dataset.listdel!);
+      if (selectedListId === b.dataset.listdel) selectedListId = null;
+      editingItemKey = null;
+      editingItemListId = null;
+      render();
+    });
+  });
+  document.getElementById('newlistbtn')?.addEventListener('click', () => {
+    const name = (prompt('List name:') ?? '').trim();
+    if (!name) return;
+    const env = store.upsert('list', '', { name, items: [] });
+    selectedListId = env.id;
+    editingItemKey = null;
+    editingItemListId = null;
+    render();
+  });
+
+  // ---- Pantry add ----
+  (document.getElementById('addpantry') as HTMLFormElement | null)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (editingPantry) return;
+    const fd = new FormData(e.target as HTMLFormElement);
+    const name = String(fd.get('name') || '').trim();
+    if (!name) return;
+    const customLoc = String(fd.get('locationCustom') || '').trim();
+    const expiresRaw = String(fd.get('expiresAt') || '').trim();
+    const fields: PantryForm = {
+      name,
+      quantity: String(fd.get('quantity') || ''),
+      location: customLoc || String(fd.get('location') || '') || DEFAULT_PANTRY_LOCATION,
+      barcode: String(fd.get('barcode') || ''),
+      expiresAt: expiresRaw || null,
+      lowThreshold: String(fd.get('lowThreshold') || ''),
+    };
+    store.upsert('pantryItem', '', fields);
+    render();
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-pantry-edit]').forEach((b) => b.addEventListener('click', () => {
+    editingPantryId = b.dataset.pantryEdit!;
+    render();
+    document.getElementById('editpantry')?.scrollIntoView();
+  }));
+  document.querySelectorAll<HTMLButtonElement>('[data-pantry-del]').forEach((b) => b.addEventListener('click', () => {
+    if (editingPantryId === b.dataset.pantryDel) editingPantryId = null;
+    store.remove('pantryItem', b.dataset.pantryDel!);
+    render();
+  }));
+
+  // ---- Pantry edit panel ----
+  document.getElementById('ep-dec')?.addEventListener('click', () => stepQty('ep-qty', -1));
+  document.getElementById('ep-inc')?.addEventListener('click', () => stepQty('ep-qty', 1));
+  document.getElementById('cancelpantry')?.addEventListener('click', () => {
+    editingPantryId = null;
+    render();
+  });
+  (document.getElementById('editpantry') as HTMLFormElement | null)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!editingPantry) return;
+    const name = (document.getElementById('ep-name') as HTMLInputElement).value.trim();
+    if (!name) return;
+    const notes = (document.getElementById('ep-notes') as HTMLInputElement).value.trim();
+    const customLoc = (document.getElementById('ep-location-custom') as HTMLInputElement).value.trim();
+    const bought = (document.getElementById('ep-bought') as HTMLInputElement).value;
+    const expires = (document.getElementById('ep-expires') as HTMLInputElement).value;
+    const fields: PantryForm = {
+      name,
+      quantity: (document.getElementById('ep-qty') as HTMLInputElement).value,
+      location: customLoc || (document.getElementById('ep-location') as HTMLSelectElement).value || DEFAULT_PANTRY_LOCATION,
+      aisle: (document.getElementById('ep-aisle') as HTMLSelectElement).value,
+      inStock: (document.getElementById('ep-stock') as HTMLInputElement).checked,
+      // Blank dates send null (never ""): the contract rejects "".
+      boughtAt: bought || null,
+      expiresAt: expires || null,
+      lowThreshold: (document.getElementById('ep-low') as HTMLInputElement).value,
+      barcode: (document.getElementById('ep-barcode') as HTMLInputElement).value,
+      ...(notes ? { notes } : { notes: '' }),
+    };
+    patchPayload('pantryItem', editingPantry.id, fields as Record<string, unknown>);
+    editingPantryId = null;
+    render();
+  });
 }
 
 interface MenuEntry { dayOffset?: number; meal?: string; recipeId?: string; servings?: number; note?: string; }
@@ -1128,7 +1563,7 @@ function viewMenus(): void {
         return scaleIngredientsForServings(payload.ingredients ?? [], recipeServings, en.servings ?? recipeServings)
           .map((i) => ({ ...i, recipeId: r?.id }));
       });
-      store.upsert('list', '', { name: `${mp?.name ?? 'Menu'} — shopping`, items: aggregateWeekToList(ings) });
+      store.upsert('list', '', { name: `${mp?.name ?? 'Menu'} — shopping`, items: aggregateWeekToList(ings).map((it) => ({ ...it, id: crypto.randomUUID(), checked: false })) });
       navigate('/lists');
       return;
     }
