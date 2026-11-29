@@ -262,4 +262,37 @@ final class DemoFlowsUITests: XCTestCase {
         try? shot.pngRepresentation.write(to: url)
         add(XCTAttachment(screenshot: shot))
     }
+
+    // MARK: 5 — pantry-location-pill: single header up top + new location.
+
+    func testPantryLocationPill() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        goDrawer(app, "drawer-pantry")
+        // The top-bar location pill is the single header: it exists…
+        let pill = id(app, "pantry-location-pill")
+        wait(pill, "pantry location pill missing")
+        // …and the old static section pill must be gone (no duplicate).
+        XCTAssertEqual(
+            app.descendants(matching: .any).matching(identifier: "section-pill").count,
+            0, "duplicate Pantry header still present")
+        sleep(1)
+
+        // The pill menu offers the locations + a way to create one.
+        pill.tap()
+        wait(app.buttons["New location…"], "New location entry missing")
+        // Screenshot the open menu, then dismiss without creating.
+        sleep(1)
+        let menuShot = app.screenshot()
+        try? menuShot.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/kc-pantry-pill-menu-ios.png"))
+        add(XCTAttachment(screenshot: menuShot))
+        app.tap() // tap outside to dismiss — no-op if already closed
+        sleep(1)
+
+        let shot = app.screenshot()
+        let url = URL(fileURLWithPath: "/tmp/kc-pantry-pill-ios.png")
+        try? shot.pngRepresentation.write(to: url)
+        add(XCTAttachment(screenshot: shot))
+    }
 }
