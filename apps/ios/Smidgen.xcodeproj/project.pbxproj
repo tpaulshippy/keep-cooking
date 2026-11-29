@@ -591,28 +591,28 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					2D8DC5E2DA8580B726A90525 = {
-						DevelopmentTeam = YOUR_TEAM_ID;
+						DevelopmentTeam = KRF39C6NC9;
 						ProvisioningStyle = Automatic;
 					};
 					3156AFF12ED28E0E8B5EE845 = {
-						DevelopmentTeam = YOUR_TEAM_ID;
+						DevelopmentTeam = KRF39C6NC9;
 						ProvisioningStyle = Automatic;
 						TestTargetID = 66CA8E96D620A6C26E2D74CA;
 					};
 					659DE4328200EAFFB75D9049 = {
-						DevelopmentTeam = YOUR_TEAM_ID;
+						DevelopmentTeam = KRF39C6NC9;
 						ProvisioningStyle = Automatic;
 					};
 					66CA8E96D620A6C26E2D74CA = {
-						DevelopmentTeam = YOUR_TEAM_ID;
+						DevelopmentTeam = KRF39C6NC9;
 						ProvisioningStyle = Automatic;
 					};
 					9FC61F18F2DD7581ED2D729C = {
-						DevelopmentTeam = YOUR_TEAM_ID;
+						DevelopmentTeam = KRF39C6NC9;
 						ProvisioningStyle = Automatic;
 					};
 					BEAAC64E6BC5929C7017A4A6 = {
-						DevelopmentTeam = YOUR_TEAM_ID;
+						DevelopmentTeam = KRF39C6NC9;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -836,7 +836,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CURRENT_testsECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = "Config/Info-Tests.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -873,7 +873,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/AppGroups.entitlements;
-				CURRENT_shareECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = "Config/Info-Share.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -925,7 +925,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = YOUR_TEAM_ID;
+				DEVELOPMENT_TEAM = KRF39C6NC9;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -953,7 +953,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/AppGroups.entitlements;
-				CURRENT_widgetsECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = "Config/Info-Widgets.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1006,7 +1006,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/AppGroups.entitlements;
-				CURRENT_widgetsECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = "Config/Info-Widgets.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1110,7 +1110,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = YOUR_TEAM_ID;
+				DEVELOPMENT_TEAM = KRF39C6NC9;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -1145,7 +1145,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/AppGroups.entitlements;
-				CURRENT_shareECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = "Config/Info-Share.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1164,7 +1164,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CURRENT_testsECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = "Config/Info-Tests.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (

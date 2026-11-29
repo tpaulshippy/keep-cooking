@@ -42,7 +42,8 @@ check("eyebrow color in light mode", /\.eyebrow\s*\{[^}]*color:\s*#8f4d15/.test(
 const darkBlock = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
 check("eyebrow color in dark mode", /\.eyebrow\s*\{[^}]*color:\s*#[0-9a-f]{6}/i.test(darkBlock));
 check("alt text on all images", !/<img\b(?![^>]*\salt=)/.test(index)
-  && !/<img\b(?![^>]*\salt=)/.test(readFileSync(join(pub, "privacy.html"), "utf8")));
+  && !/<img\b(?![^>]*\salt=)/.test(readFileSync(join(pub, "privacy.html"), "utf8"))
+  && !/<img\b(?![^>]*\salt=)/.test(readFileSync(join(pub, "support.html"), "utf8")));
 check("no heavy client JS (only nav.js)", !/react|vue|next|alpine|jquery/i.test(index));
 // Path-collision: no /api or /app files of our own (real isolation is
 // separate hosting — API Worker routes + /app project — plus this absence)
@@ -66,7 +67,7 @@ for (const s of ["recipes", "clip", "plan", "shop"]) {
   check(`screenshot pair ${s} light+dark`, existsSync(join(pub, `img/${s}-light.jpg`)) && existsSync(join(pub, `img/${s}-dark.jpg`)));
 }
 check("no legacy single-theme screenshots", !existsSync(join(pub, "img/recipes.jpg")) && !existsSync(join(pub, "img/clip.jpg")) && !existsSync(join(pub, "img/plan.jpg")) && !existsSync(join(pub, "img/shop.jpg")));
-for (const f of ["index.html", "privacy.html", "styles.css", "nav.js", "favicon.svg", "og-image.svg", "og-image.png", "robots.txt", "sitemap.xml",
+for (const f of ["index.html", "privacy.html", "support.html", "styles.css", "nav.js", "favicon.svg", "og-image.svg", "og-image.png", "robots.txt", "sitemap.xml",
   "img/recipes-light.jpg", "img/recipes-dark.jpg", "img/clip-light.jpg", "img/clip-dark.jpg", "img/plan-light.jpg", "img/plan-dark.jpg", "img/shop-light.jpg", "img/shop-dark.jpg"]) {
   check(`asset ${f} exists`, existsSync(join(pub, f)));
 }

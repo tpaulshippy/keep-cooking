@@ -1,0 +1,175 @@
+# App Store visuals readiness — Keep Cooking (iOS)
+
+Date: 2026-11-29 · Lane C · Source: `apps/ios/` as committed.
+No Swift changed in this pass. Verified with `ls` + `cat` of `Contents.json`
+files and `sips`/`file` on PNGs (outputs below are real, not assumed).
+
+## 1. App icon — status: COMPLETE, no missing PNGs
+
+Catalog: `App/Assets.xcassets/AppIcon.appiconset/` — `Contents.json` lists
+12 images, all files present, all pixel sizes correct (checked with `sips`):
+
+| Contents.json entry | File | Expected px | Actual px | OK |
+|---|---|---|---|---|
+| iphone 20x20 @2x | Icon-20@2x.png | 40×40 | 40×40 | ✅ |
+| iphone 20x20 @3x | Icon-20@3x.png | 60×60 | 60×60 | ✅ |
+| iphone 29x29 @2x | Icon-29@2x.png | 58×58 | 58×58 | ✅ |
+| iphone 29x29 @3x | Icon-29@3x.png | 87×87 | 87×87 | ✅ |
+| iphone 40x40 @2x | Icon-40@2x.png | 80×80 | 80×80 | ✅ |
+| iphone 40x40 @3x | Icon-40@3x.png | 120×120 | 120×120 | ✅ |
+| iphone 60x60 @2x | Icon-60@2x.png | 120×120 | 120×120 | ✅ |
+| iphone 60x60 @3x | Icon-60@3x.png | 180×180 | 180×180 | ✅ |
+| ipad 76x76 @1x | Icon-76.png | 76×76 | 76×76 | ✅ |
+| ipad 76x76 @2x | Icon-76@2x.png | 152×152 | 152×152 | ✅ |
+| ipad 83.5x83.5 @2x | Icon-83.5@2x.png | 167×167 | 167×167 | ✅ |
+| ios-marketing 1024x1024 @1x | Icon-1024.png | 1024×1024 | 1024×1024 | ✅ |
+
+- **1024 marketing icon:** 1024×1024, RGB (no alpha channel — PIL reports
+  mode `RGB`, no `A` band). App Store requires no transparency: **pass**.
+- **Missing PNGs: none.** No `Contents.json` edit was needed (no asset-catalog
+  JSON added in this pass — the set was already complete).
+- **Covers the classic sizes** the brief asked about: 1024 (marketing),
+  180 (60pt @3x), 167 (83.5 @2x iPad Pro), 152 (76 @2x iPad) — all present.
+- **Optional, not blocking:** no iOS 18 dark / tinted / clear icon variants,
+  no `AccentColor` asset (app uses system `accentColor`). The icon renders
+  the same in all modes today. Add tinted variants later for polish, not
+  for approval.
+
+## 2. Launch screen — status: OK (default, no custom screen)
+
+- `Config/Info-App.plist` contains `<key>UILaunchScreen</key><dict/>`
+  (empty dict = system default launch screen, no storyboard).
+- There is no `LaunchScreen.storyboard` and no custom splash view — first
+  paint is `AdaptiveShell`, which seeds 15 recipes offline on first launch
+  (`SyncCoordinator.seedIfNeeded`). No blocking spinner, no network wait.
+- Nothing to fix for review. If we ever want branded launch, add
+  `UILaunchScreen` background-color + image keys — not required now.
+
+## 3. Screenshot sizes required (2026) vs what we have
+
+App Store Connect (2026) screenshot slots that apply to us:
+
+| Slot | Required size | We have | Gap |
+|---|---|---|---|
+| iPhone 6.9" (16 Pro Max class) | 1320×2868 or 1290×2796 | 6 PNGs at **1320×2868** ✅ | none — this is our primary set |
+| iPhone 6.5" (11 Pro Max / XS Max class) | 1242×2688 or 1284×2778 portrait | ✅ done 2026-11-29 — `6.5in/` downscales of the 6 6.9" frames at **1242×2688** (verified with `sips`) | re-capture only if text looks soft |
+| iPad Pro 13" | 2064×2752 or 2048×2732 portrait | `05-ipad-recipes-split.png` at **2064×2752** ✅ | none for the slot; add 1–2 more iPad frames if time |
+| Apple Watch (only if watch is a separate listed product) | 45mm 396×484 / 49mm 410×502 | none (no `watch/screenshots/` dir yet) | only needed if we distribute the watch app with its own listing; otherwise skip |
+
+Current `apps/ios/screenshots/` (7 files, all real device captures):
+
+| File | Size | Shows |
+|---|---|---|
+| `01-offline-launch-recipes.png` | 1320×2868 | Recipes list, seeded offline |
+| `02a-ingest-pasted-text.png` | 1320×2868 | Paste-text ingest entry |
+| `02b-ingest-review.png` | 1320×2868 | Ingest review / parse preview |
+| `02c-ingest-saved.png` | 1320×2868 | Saved-confirmation |
+| `03-plan-to-list-confirm.png` | 1320×2868 | Add-week-to-list confirm |
+| `04-lists-weekly-shop.png` | 1320×2868 | Weekly shop aisle-sorted list |
+| `05-ipad-recipes-split.png` | 2064×2752 | iPad split view (recipes) |
+
+Done 2026-11-29: the 6.5" slot is filled with batch `sips -z 2688 1242`
+downscales of all 6 6.9" frames in `apps/ios/screenshots/6.5in/` (same
+basenames, verified 1242×2688, originals untouched). Connect accepts these
+same-aspect screenshots; re-capture only if text looks soft. iPad slot is
+already covered by `05`; one extra iPad frame (Plan week or Cook mode)
+would strengthen the listing but isn't a blocker.
+
+## 4. Recommended screenshot story — 5 frames
+
+Order for the product page (uses existing captures 1:1 where possible):
+
+1. **Library, full of real food** — `01-offline-launch-recipes.png`.
+   Caption idea: "Your recipes, offline from first launch."
+2. **Ingest: paste → review → saved** — `02a` + `02b` + `02c` (pick two;
+   review + saved tell the story fastest). Caption: "Paste text, check the
+   parse, save — no account, no waiting."
+3. **Cook mode** — ⚠️ MISSING. No cook-mode screenshot exists yet.
+   Capture: recipe detail → Cook → step pager mid-flow (portrait 1320×2868).
+   Caption: "Big-text steps, timers, hands-free."
+4. **Plan week → Add to list** — `03-plan-to-list-confirm.png`.
+   Caption: "Plan the week, build the list in one tap."
+5. **Lists that survive airplane mode** — `04-lists-weekly-shop.png`.
+   Caption: "Aisle-sorted, checkable, synced when you're back."
+
+iPad second slot (optional but cheap): keep `05-ipad-recipes-split.png`
+as the iPad lead; add Plan-week split if time.
+
+## 5. Preview video — reuse `docs/demos/*.mp4`
+
+Three real-app recordings exist (XCUITest-driven on iPhone 16 Pro sim,
+iOS 26.5 — see `docs/demos/NOTES.md` for the honest 18.5 deviation note):
+
+| File | Length | Size | Story beat |
+|---|---|---|---|
+| `offline-launch.mp4` | ~32s | 1.7 MB | Fresh install → 15 seeded recipes, kill + relaunch persists |
+| `ingest-save.mp4` | ~39s | 1.9 MB | Scan/OCR path: type → Parse → Save, fully local |
+| `plan-to-list.mp4` | ~49s | 1.5 MB | Plan week → Add week to list → aisle-sorted list → Cook |
+
+Reuse plan: `ingest-save` is the strongest 30-second preview (visible
+transformation, happy ending). Trimmed 2026-11-29 to
+`docs/demos/ingest-save-preview-30s.mp4` (**29.41s**, H.264/yuv420p,
+moov-before-mdat faststart, stream-copy from the original — original
+`ingest-save.mp4` kept untouched). Upload the `-preview-30s` file to the
+preview slot; keep `offline-launch` as backup. All three are H.264/yuv420p + faststart
+already, so they upload as-is. Note: seeds are minimal (`salt 1 tsp`),
+so on-screen quantities look thin — richer seeds will make any re-record
+prettier, current files are honest.
+
+## 6. Dark mode / tint — status: OK
+
+- No `UIUserInterfaceStyle` override anywhere — app follows the system.
+- Views use system colors (`.systemBackground`, `.secondarySystemBackground`,
+  `.separator`, `Color.accentColor`); `MenusPaprikaViews` has explicit
+  `colorScheme == .dark` branches (black cards-on-black in dark mode).
+- No custom `AccentColor` asset — tint is the system accent. Consistent
+  in both modes; no forced-light screens found.
+- Pre-submit check: run through the 5 story frames once in dark mode
+  (simulator toggle) and confirm the ingest review + cook pager stay
+  legible — no code change expected, just eyeball it.
+
+## 7. iPad layout — status: OK
+
+- `TARGETED_DEVICE_FAMILY: '1,2'` on app, widgets, share, and tests
+  targets in `project.yml` — universal binary, iPhone + iPad.
+- `UIRequiresFullScreen: true` in `Info-App.plist` (no split-screen
+  multitasking surprises during review).
+- `KeepCookingApp.swift`: `AdaptiveShell` routes `.pad` / `.regular`
+  size class to `PadSplitView` (`NavigationSplitView`: sidebar + content
+  + detail), phones get the drawer shell. Covered by `05` screenshot.
+- Pre-submit: rotate one iPad screenshot to landscape too if Connect
+  complains about orientation coverage; portrait alone is accepted.
+
+## 8. Widgets + watch visuals — status: documented, captures pending
+
+- **Widgets:** `Widgets/PREVIEW_NOTES.md` specifies 2 widgets × 2 sizes
+  (Today's Plan + List Progress, small + medium, preview data
+  Blueberry Pancakes / Weeknight Miso Salmon, Weekly shop 7/12).
+  `Widgets/screenshots/` exists but is **empty** — capture from Xcode
+  canvas on iPhone + iPad 13" sims before listing widget support.
+  Empty states already read "No meals planned" / "No active lists".
+- **Watch:** `watch/PREVIEW_NOTES.md` specifies Steps / Timers / Lists
+  captures on 45mm + 49mm with the demo `NowCookingPayload`. No
+  `watch/screenshots/` directory yet — create only if the watch app
+  ships as its own reviewed product; otherwise the phone listing
+  doesn't need watch frames.
+- Neither blocks the 1.0 phone+iPad submission; both are listed here so
+  the gaps don't surprise anyone at 1.1.
+
+## 9. Missing-icon list (exact pixel sizes)
+
+**None — every required PNG is present at the exact required size.**
+(See table in §1; `Contents.json` needed no additions.)
+
+## 10. Pre-submit checklist (visuals only)
+
+- [x] 1024 marketing icon, no alpha
+- [x] All iphone/ipad icon PNGs present at exact sizes
+- [x] 6.9" iPhone screenshots (6 frames, 1320×2868)
+- [x] iPad 13" screenshot (2064×2752)
+- [x] 6.5" iPhone set (6 frames, 1242×2688 — `sips -z 2688 1242` downscales in `apps/ios/screenshots/6.5in/`, same basenames; originals untouched)
+- [ ] Cook-mode portrait frame (only missing story frame) — MANUAL: on a 16 Pro Max sim/device, open a recipe → Cook → step pager mid-flow, portrait; `xcrun simctl io booted screenshot --type=png apps/ios/screenshots/06-cook-mode.png`, then verify 1320×2868 with `sips -g pixelWidth -g pixelHeight`
+- [ ] Dark-mode eyeball pass over the 5 story frames — MANUAL: Settings → Appearance → Dark (or simctl `ui appearance dark`), walk the 5 story frames, confirm ingest-review + cook pager legible; no code change expected
+- [x] Preview video: `ingest-save-preview-30s.mp4` (29.41s ≤ 30s, faststart) — `ffmpeg -y -ss 0 -t 29 -i docs/demos/ingest-save.mp4 -c copy <out> && ffmpeg -i <out> -c copy -movflags +faststart -f mp4 <final>`; verified with `ffprobe`
+- [ ] TestFlight upload + Connect screenshot assignment — MANUAL (no certs/sim here): `xcodebuild -exportArchive` / Xcode Organizer upload, then assign 6.9" + 6.5" + iPad sets and the 30s preview in App Store Connect
+- [ ] (1.1, non-blocking) Widget canvas captures; watch captures if listed
