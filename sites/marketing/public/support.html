@@ -51,11 +51,11 @@
         <li><strong>How does cookbook scanning (OCR) work?</strong> Photograph a printed page (or pick one from your photo library) and the app scans its text on-device with Apple Vision — nothing leaves the device except the recipe you choose to save.</li>
         <li><strong>How do I turn a meal plan into a grocery list?</strong> Add recipes to your week under Plan, then tap to add the whole week to your grocery list — sorted by aisle in one tap.</li>
         <li><strong>How does end-to-end-encrypted household sync work?</strong> Create a household under Settings → End-to-end encryption, show the invite bundle, and paste it on your second device to join. Both devices display the same key id / hash prefix so you can confirm no tampering. Your sync code never leaves your devices — lose the code plus all joined devices and the synced data can't be recovered.</li>
-        <li><strong>How do I export or delete my data?</strong> Export anytime from the app: JSON, Markdown, self-contained HTML, Paprika, and YAML. Deleting a recipe, list, plan, or other record removes it from your devices and propagates the deletion to your household backend and other devices. For help confirming deletion of server-held data, write to <a href="mailto:support@keepcooking.app">support@keepcooking.app</a>.</li>
+        <li><strong>How do I export or delete my data?</strong> Export anytime from the app: JSON, Markdown, self-contained HTML, Paprika, and YAML. Deleting a recipe, list, plan, or other record removes it from your devices and propagates a tombstone/soft-delete to your household backend and other devices; associated R2 photo bytes remain until manually removed. For help confirming deletion of server-held data, write to <a href="mailto:support@keepcooking.app">support@keepcooking.app</a>.</li>
       </ul>
 
       <h2>For app reviewers</h2>
-      <p>No login is required: the app opens directly to the recipe library with bundled seed recipes, and all core flows work offline. To check the live backend, test <a href="https://keepcooking.app/api/health">https://keepcooking.app/api/health</a> (expect HTTP 200).</p>
+      <p>No login is required: the app opens directly to the recipe library with bundled seed recipes, and local library, planning, list, and export flows work offline. URL clipping and household sync require a connection. To check the live backend, test <a href="https://keepcooking.app/api/health">https://keepcooking.app/api/health</a> (expect HTTP 200).</p>
 
       <h2>Privacy</h2>
       <p>Keep Cooking runs no analytics, no cookies, and no trackers on this site — and the apps show no ads and do no cross-app tracking. Read the full policy: <a href="/privacy.html">Privacy</a>.</p>

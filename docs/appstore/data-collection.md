@@ -23,7 +23,7 @@ never leaves the device is not collected.
 | Data type (Apple taxonomy) | Collected? | Purpose / notes |
 |---|---|---|
 | User Content — customer support / recipes, meal plans, lists, pantry, OCR text you save | **Yes — operator-hosted sync only** | App Functionality. E2E path (`/v2/sync`): ciphertext + routing metadata only; operator cannot read content. Legacy plaintext pipes + pre-E2E setup: plaintext visible to backend operator (Cloudflare D1). Disclose as collected because the operator *can* access the legacy path. Not linked to identity (no accounts; keyed to random device IDs / opaque household hashes). Not used for tracking. |
-| Photos or Videos (recipe photos) | **Yes** | App Functionality. Stored in Cloudflare R2, fetched via HMAC-signed URLs (< 15 min TTL). Operator-visible bytes. Not linked to identity; not for tracking. |
+| Photos or Videos (recipe photos) | **Yes — E2E sync only** | App Functionality. Saved recipe photos travel inside the encrypted recipe envelope (`PUT /v2/sync/:hash` ciphertext); the server sees only routing metadata. R2 (`keep-cooking-photos`) is fetch-only in v1 (`GET /photos/sign` mints HMAC-signed URLs < 15 min TTL, `GET /photos/dl` serves bytes) — there is no photo upload route. Not linked to identity; not for tracking. |
 | Identifiers — Device ID (`x-device-id` UUID) + device public key | **Yes** | App Functionality (auth + RBAC: owner/member/viewer, revocation). Random per-install UUID, not IDFV-shared for ads; never sold. Not for tracking. |
 | Diagnostics — crash data | **No** | No crash-reporting SDK ships. |
 | Usage Data — product interaction / analytics | **No** | No analytics SDK; access logs keep method + path + status + ms only. |
@@ -43,8 +43,10 @@ never leaves the device is not collected.
 
 ## Data retention / deletion (mirrors privacy policy)
 
-- E2E blobs persist until deleted (per-id `deleted:true` tombstones; household
-  wipe `DELETE /v2/sync/:hash`). Recipe deletes are DB soft-deletes
+- E2E blobs persist as `deleted:true` tombstones after per-item delete — the
+  stored ciphertext row is retained; only the household wipe
+  (`DELETE /v2/sync/:hash`) removes stored rows. Recipe deletes are DB
+  soft-deletes
   (tombstoned through sync); **no server route deletes R2 photo bytes today
   — removed recipes' R2 objects persist until manually removed** (no
   versioning, lifecycle, or object-lock rules are configured in
@@ -53,8 +55,9 @@ never leaves the device is not collected.
   No custom retention or versioning is configured anywhere: Cloudflare
   operational logs rotate and D1/R2 backups are kept per Cloudflare
   defaults. Self-revoke (`POST
-  /v2/devices/{id}/revoke`) ends a device's access. Uninstall clears device +
-  Keychain copy only.
+  /v2/devices/{id}/revoke`) ends a device's access. Uninstalling removes the
+  on-device library, but the Keychain sync code persists until explicitly
+  reset/removed (uninstall runs no cleanup code).
 
 ## TODO before submission
 

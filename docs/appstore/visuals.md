@@ -4,10 +4,11 @@ Date: 2026-11-29 · Lane C · Source: `apps/ios/` as committed.
 No Swift changed in this pass. Verified with `ls` + `cat` of `Contents.json`
 files and `sips`/`file` on PNGs (outputs below are real, not assumed).
 
-## 1. App icon — status: COMPLETE, no missing PNGs
+## 1. App icon — status: present set validated, archive check pending
 
 Catalog: `App/Assets.xcassets/AppIcon.appiconset/` — `Contents.json` lists
-12 images, all files present, all pixel sizes correct (checked with `sips`):
+12 images (iphone 20/29/40/60, ipad 76/83.5, ios-marketing 1024), all files
+present, all pixel sizes correct (checked with `sips` — see table below).
 
 | Contents.json entry | File | Expected px | Actual px | OK |
 |---|---|---|---|---|
@@ -26,8 +27,12 @@ Catalog: `App/Assets.xcassets/AppIcon.appiconset/` — `Contents.json` lists
 
 - **1024 marketing icon:** 1024×1024, RGB (no alpha channel — PIL reports
   mode `RGB`, no `A` band). App Store requires no transparency: **pass**.
-- **Missing PNGs: none.** No `Contents.json` edit was needed (no asset-catalog
-  JSON added in this pass — the set was already complete).
+- **Missing PNGs: none added in this pass — and none invented.** The 12
+  listed images are the validated present set. Note: `Contents.json` has
+  no iPad 20x20 / 29x29 / 40x40-point variants; modern Xcode auto-generates
+  those slots from the present sizes at archive time, but that has NOT been
+  verified here — validate in an archive (Organizer → validate) before
+  calling the icon set complete.
 - **Covers the classic sizes** the brief asked about: 1024 (marketing),
   180 (60pt @3x), 167 (83.5 @2x iPad Pro), 152 (76 @2x iPad) — all present.
 - **Optional, not blocking:** no iOS 18 dark / tinted / clear icon variants,
@@ -38,7 +43,9 @@ Catalog: `App/Assets.xcassets/AppIcon.appiconset/` — `Contents.json` lists
 ## 2. Launch screen — status: OK (default, no custom screen)
 
 - `Config/Info-App.plist` contains `<key>UILaunchScreen</key><dict/>`
-  (empty dict = system default launch screen, no storyboard).
+  (empty dict = system default launch screen, no storyboard), mirrored in
+  `project.yml` KeepCooking `info.properties` (`UILaunchScreen: {}`) so
+  `xcodegen generate` cannot drop it.
 - There is no `LaunchScreen.storyboard` and no custom splash view — first
   paint is `AdaptiveShell`, which seeds 15 recipes offline on first launch
   (`SyncCoordinator.seedIfNeeded`). No blocking spinner, no network wait.
@@ -70,8 +77,10 @@ Current `apps/ios/screenshots/` (7 files, all real device captures):
 
 Done 2026-11-29: the 6.5" slot is filled with batch `sips -z 2688 1242`
 downscales of all 6 6.9" frames in `apps/ios/screenshots/6.5in/` (same
-basenames, verified 1242×2688, originals untouched). Connect accepts these
-same-aspect screenshots; re-capture only if text looks soft. iPad slot is
+basenames, verified 1242×2688, originals untouched). Note: 1320×2868 and
+1242×2688 have slightly different ratios, so `sips -z` stretches rather
+than preserving aspect — documented here as a slight resize, not a
+same-aspect downscale; re-capture natively if text looks soft. iPad slot is
 already covered by `05`; one extra iPad frame (Plan week or Cook mode)
 would strengthen the listing but isn't a blocker.
 
@@ -133,7 +142,8 @@ prettier, current files are honest.
 - `TARGETED_DEVICE_FAMILY: '1,2'` on app, widgets, share, and tests
   targets in `project.yml` — universal binary, iPhone + iPad.
 - `UIRequiresFullScreen: true` in `Info-App.plist` (no split-screen
-  multitasking surprises during review).
+  multitasking surprises during review), mirrored in `project.yml`
+  KeepCooking `info.properties` so `xcodegen generate` keeps it.
 - `KeepCookingApp.swift`: `AdaptiveShell` routes `.pad` / `.regular`
   size class to `PadSplitView` (`NavigationSplitView`: sidebar + content
   + detail), phones get the drawer shell. Covered by `05` screenshot.
@@ -145,8 +155,9 @@ prettier, current files are honest.
 - **Widgets:** `Widgets/PREVIEW_NOTES.md` specifies 2 widgets × 2 sizes
   (Today's Plan + List Progress, small + medium, preview data
   Blueberry Pancakes / Weeknight Miso Salmon, Weekly shop 7/12).
-  `Widgets/screenshots/` exists but is **empty** — capture from Xcode
-  canvas on iPhone + iPad 13" sims before listing widget support.
+  `apps/ios/Widgets/screenshots/` exists but is **empty** — capture from
+  Xcode canvas on iPhone + iPad 13" sims (creating the directory first if a
+  fresh checkout lacks it) before listing widget support.
   Empty states already read "No meals planned" / "No active lists".
 - **Watch:** `watch/PREVIEW_NOTES.md` specifies Steps / Timers / Lists
   captures on 45mm + 49mm with the demo `NowCookingPayload`. No
@@ -158,8 +169,9 @@ prettier, current files are honest.
 
 ## 9. Missing-icon list (exact pixel sizes)
 
-**None — every required PNG is present at the exact required size.**
-(See table in §1; `Contents.json` needed no additions.)
+**None invented — the 12 present PNGs match their `Contents.json` sizes
+exactly** (see table in §1). iPad 20/29/40-point variants are absent from
+`Contents.json`; archive validation pending before calling the set complete.
 
 ## 10. Pre-submit checklist (visuals only)
 

@@ -128,6 +128,11 @@ targets:
         NSCameraUsageDescription: "Scan a cookbook page or barcode to add recipes and grocery items."
         NSMicrophoneUsageDescription: "Listen for hands-free cook commands while the recipe is on screen."
         NSSpeechRecognitionUsageDescription: "Recognize cook commands like Next step on-device."
+        # Launch + iPad config (App Store visuals durability): XcodeGen
+        # rewrites Config/Info-App.plist from scratch, so these live here as
+        # the source of truth. Must match Config/Info-App.plist.
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
         # Deep link for the Share extension's "Open in Keep Cooking" button:
         # smidgen://clip?url=<pct-encoded>. Mirror of Config/Info-App.plist
         # CFBundleURLTypes (xcodegen rewrites that plist from scratch).

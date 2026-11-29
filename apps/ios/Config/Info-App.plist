@@ -42,7 +42,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Recognize cook commands like Next step on-device.</string>
 	<!-- NOTE (project.yml): `xcodegen generate` rewrites Config plists from
-	     scratch — re-apply the two keys above by hand after any regen. -->
+	     scratch — mirrored in project.yml KeepCooking info.properties as the source of truth. -->
 	<!-- Share extension "Open in Keep Cooking": smidgen://clip?url=<pct-encoded>.
 	     Regen-safe mirror lives in project.yml KeepCooking info.properties. -->
 	<key>CFBundleURLTypes</key>

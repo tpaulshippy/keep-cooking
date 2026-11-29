@@ -34,8 +34,8 @@ and no cross-app tracking. Your recipes belong to you.
 | Household key metadata: `kid`, `householdHash`, hash prefix, endpoint hint | Your device Keychain (the sync code itself) + `UserDefaults` (non-secret metadata only); server sees only the opaque hash/kid routing columns | Server never receives the sync code. **Lose the code + all joined devices = permanent loss.** There is no recovery path. |
 | Voice commands (cook mode) | Microphone audio → Apple speech recognition (on-device first, Apple-server fallback when the on-device model is unavailable) + on-device command parsing | We receive no voice audio and no transcripts. Transcripts stay on-device; only the resulting recipe navigation happens in-app. See "Permissions". |
 | OCR text (cookbook scan) | On-device via Apple Vision (`VNRecognizeTextRequest`, `.accurate`) | We receive no image or text except what you choose to save as a recipe (then handled as recipe data above). |
-| Clipped URLs | Sent to the API (`POST /clip`) for JSON-LD/reader extraction; the access log records only method + path + status + ms | The URL/caption you submit, used only to build your recipe. Never sold or shared. |
-| Access/error logs | Cloudflare Worker logs | Method + pathname + status + duration only. **PII is never logged** (no recipe titles, ingredients, photo bytes, or keys). |
+| Clipped URLs | Sent to the API (`POST /clip`) for JSON-LD/reader extraction; clip logging records extraction strategy + source host + confidence only (never the URL query string, caption, or parsed content) | The URL/caption you submit, used only to build your recipe. Never sold or shared. |
+| Access/error logs | Cloudflare Worker logs | Method + pathname + status + duration; clip requests also log extraction strategy, source host, and confidence. **PII is never logged** (no recipe titles, ingredients, photo bytes, or keys). |
 
 ## What we never collect
 
@@ -97,8 +97,9 @@ and no cross-app tracking. Your recipes belong to you.
   retained per Cloudflare defaults. There is no custom log-retention or
   backup-retention setting in this repo to cite — the honest Connect
   answer is "Cloudflare defaults, no custom configuration."
-- Uninstalling the app removes the on-device library and the Keychain sync
-  code on that device; already-synced ciphertext remains decryptable by anyone
+- Uninstalling the app removes the on-device library but does not remove the
+  Keychain sync code; it remains until explicitly deleted. Already-synced
+  ciphertext remains decryptable by anyone
   who still holds the code until rotated/wiped.
 - To delete everything: (1) delete recipes/lists in-app (syncs tombstones),
   (2) wipe the household bucket if self-hosting, (3) revoke devices, (4)
