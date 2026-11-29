@@ -42,6 +42,16 @@ final class DemoFlowsUITests: XCTestCase {
         dest.tap()
     }
 
+    /// Conditional tap for the sibling lane's delete confirmation dialog
+    /// (accessibility id "shop-confirm-delete"): taps it when it appears so
+    /// the test passes with or without the dialog.
+    private func confirmDeleteIfPresent(_ app: XCUIApplication) {
+        let dialogConfirm = app.buttons["shop-confirm-delete"]
+        if dialogConfirm.waitForExistence(timeout: 2) {
+            dialogConfirm.tap()
+        }
+    }
+
     // MARK: 1 — offline-launch: fresh install lists seeded recipes; persists.
 
     func testOfflineLaunch() throws {
@@ -167,7 +177,6 @@ final class DemoFlowsUITests: XCTestCase {
     }
 
     // MARK: 4 — nutrition-panel: edit nutrition text, save, collapse/expand.
-
     func testNutritionPanel() throws {
         let app = XCUIApplication()
         app.launch()
@@ -261,5 +270,200 @@ final class DemoFlowsUITests: XCTestCase {
         let url = URL(fileURLWithPath: "/tmp/kc-nutrition-ios.png")
         try? shot.pngRepresentation.write(to: url)
         add(XCTAttachment(screenshot: shot))
+    }
+
+    // MARK: 5 — shop-delete: self-contained list/item + pantry deletes.
+    //
+    // Seeds its own state (plan week -> Weekly shop, a second list via the
+    // Grocery Lists sheet, one list item + one pantry item through the add
+    // fields), then verifies each delete removes exactly what it armed:
+    // rows must exist before, the swipe must reveal a delete control, and
+    // the count must drop by exactly one with a "Deleted" confirm banner.
+
+    func testShopDelete() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        // Self-contained seed: same UI steps testPlanToList uses (plan week
+        // -> aggregate into the Weekly shop list).
+        goDrawer(app, "drawer-plan")
+        wait(app.buttons["Add week to list"], "Add-week button missing")
+        app.buttons["Add week to list"].tap()
+        wait(id(app, "week-to-list-confirm"), "week-to-list confirmation missing")
+        sleep(1)
+
+        // Lists: focused list renders rows + header delete affordance
+        // (dynamic ids, so match by prefix).
+        goDrawer(app, "drawer-lists")
+        wait(id(app, "lists-view"), "lists view missing")
+
+        // Seed a second list through the Grocery Lists sheet so the first
+        // header-trash delete below leaves a live list behind (the confirm
+        // banner only renders while lists remain).
+        let pill = id(app, "shopping-list-pill")
+        wait(pill, "shopping list pill missing")
+        pill.tap()
+        let sheetEntry = app.buttons["Grocery Lists…"]
+        if sheetEntry.waitForExistence(timeout: 5) {
+            sheetEntry.tap()
+        } else {
+            let menuEntry = app.menuItems["Grocery Lists…"]
+            wait(menuEntry, "Grocery Lists menu entry missing")
+            menuEntry.tap()
+        }
+        let nameField = app.textFields["Name"]
+        wait(nameField, "new list Name field missing")
+        nameField.tap()
+        nameField.typeText("UITest Second List")
+        sleep(1)
+        // Submit via Return (TextField.onSubmit creates the list); if the
+        // draft is still present, tap the sheet's Add button instead.
+        nameField.typeText("\n")
+        sleep(1)
+        if (nameField.value as? String) == "UITest Second List" {
+            let scopedAdd: XCUIElement =
+                app.sheets.count > 0
+                ? app.sheets.buttons["Add"].firstMatch
+                : app.buttons["Add"].firstMatch
+            wait(scopedAdd, "new list Add button missing")
+            scopedAdd.tap()
+            sleep(1)
+        }
+        let doneButton = app.buttons["Done"].firstMatch
+        if doneButton.waitForExistence(timeout: 5) {
+            doneButton.tap()
+        }
+        wait(app.staticTexts["UITest Second List"], "second list missing after create")
+        wait(id(app, "lists-view"), "lists view missing after create")
+
+        // Add one item through the focused list's add field (non-vacuous
+        // seed: the row must exist before we delete it).
+        let shopItemName = "UITest DeleteMe Item"
+        let addField = app.textFields["Add item"]
+        wait(addField, "list add-item field missing")
+        addField.tap()
+        addField.typeText(shopItemName)
+        sleep(1)
+        let addItemButton = app.buttons["Add"].firstMatch
+        wait(addItemButton, "list Add button missing")
+        addItemButton.tap()
+        wait(app.staticTexts[shopItemName], "added shop item missing from list")
+
+        // Item delete: rows must exist, swipe must reveal the delete control,
+        // and the row must be gone with the count down by exactly one.
+        let itemRows = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier CONTAINS 'shop-item-row-'"))
+        let itemCountBefore = itemRows.count
+        XCTAssertGreaterThan(itemCountBefore, 0,
+            "expected seeded list rows (week seed + added item)")
+        let targetRow = itemRows.firstMatch
+        XCTAssertTrue(targetRow.waitForExistence(timeout: 5),
+            "no shoppable row to delete")
+        if !targetRow.isHittable {
+            app.swipeUp()
+            sleep(1)
+        }
+        targetRow.swipeLeft()
+        sleep(1)
+        let itemDeleteQuery = app.buttons.matching(
+            NSPredicate(format: "identifier CONTAINS 'shop-delete-item-'"))
+        XCTAssertTrue(itemDeleteQuery.firstMatch.waitForExistence(timeout: 5),
+            "item delete control missing after swipe")
+        guard let itemDelete = itemDeleteQuery.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+            return XCTFail("no hittable item delete control after swipe")
+        }
+        itemDelete.tap()
+        confirmDeleteIfPresent(app)
+        waitGone(targetRow, "item row still present after delete")
+        XCTAssertEqual(itemRows.count, itemCountBefore - 1,
+            "item count should drop by exactly one")
+        let itemConfirm = id(app, "lists-confirm")
+        XCTAssertTrue(itemConfirm.waitForExistence(timeout: 5),
+            "item delete confirmation missing")
+        XCTAssertTrue(itemConfirm.label.contains("Deleted"),
+            "item confirm banner should report the deletion (got: \(itemConfirm.label))")
+
+        // List deletion: record the header-trash button count and the
+        // focused list name, tap the header trash (+ conditional confirm
+        // dialog), and assert the banner names the deletion. Only the
+        // focused list renders (one trash button at a time), so delete the
+        // remaining list through the same header trash and assert exactly
+        // one fewer delete button overall, ending in the empty state.
+        let listDeleteQuery = app.buttons.matching(
+            NSPredicate(format: "identifier CONTAINS 'shop-delete-list-'"))
+        let listCountBefore = listDeleteQuery.count
+        XCTAssertGreaterThan(listCountBefore, 0, "expected at least one list")
+        let headerDelete = listDeleteQuery.firstMatch
+        XCTAssertTrue(headerDelete.waitForExistence(timeout: 5),
+            "list delete button missing")
+        // Focused list name rides the delete button's accessibility label
+        // ("Delete <name>").
+        let deleteLabel = headerDelete.label
+        let focusedName = deleteLabel.hasPrefix("Delete ")
+            ? String(deleteLabel.dropFirst("Delete ".count)) : ""
+        XCTAssertFalse(focusedName.isEmpty,
+            "focused list name missing from delete label (got: \(deleteLabel))")
+        headerDelete.tap()
+        confirmDeleteIfPresent(app)
+        let listConfirm = id(app, "lists-confirm")
+        XCTAssertTrue(listConfirm.waitForExistence(timeout: 5),
+            "list delete confirmation missing")
+        XCTAssertTrue(listConfirm.label.contains("Deleted"),
+            "confirm banner should name the deleted list (got: \(listConfirm.label))")
+        if !focusedName.isEmpty {
+            XCTAssertTrue(listConfirm.label.contains(focusedName),
+                "confirm banner should name '\(focusedName)' (got: \(listConfirm.label))")
+        }
+        let secondDelete = listDeleteQuery.firstMatch
+        if secondDelete.waitForExistence(timeout: 5) {
+            secondDelete.tap()
+            confirmDeleteIfPresent(app)
+        }
+        XCTAssertEqual(listDeleteQuery.count, listCountBefore - 1,
+            "expected exactly one fewer list delete button")
+        XCTAssertTrue(app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS 'No lists yet'")).firstMatch.waitForExistence(timeout: 5),
+            "empty lists state missing after deleting all lists")
+
+        // Pantry: add an item via the Pantry add field, then swipe-delete it;
+        // the row must exist before and be gone after.
+        goDrawer(app, "drawer-pantry")
+        wait(id(app, "pantry-scan-button"), "pantry scan button missing")
+        let pantryName = "UITest Pantry DeleteMe"
+        let pantryField = app.textFields["Add pantry item"]
+        wait(pantryField, "pantry add field missing")
+        pantryField.tap()
+        pantryField.typeText(pantryName)
+        sleep(1)
+        let pantryAdd = app.buttons["Add"].firstMatch
+        wait(pantryAdd, "pantry Add button missing")
+        pantryAdd.tap()
+        wait(app.staticTexts[pantryName], "added pantry item missing")
+        let pantryRows = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier CONTAINS 'pantry-item-row-'"))
+        let pantryCountBefore = pantryRows.count
+        XCTAssertGreaterThan(pantryCountBefore, 0, "expected seeded pantry rows")
+        let pantryTarget = pantryRows.firstMatch
+        XCTAssertTrue(pantryTarget.waitForExistence(timeout: 5),
+            "no pantry row to delete")
+        if !pantryTarget.isHittable {
+            app.swipeUp()
+            sleep(1)
+        }
+        pantryTarget.swipeLeft()
+        sleep(1)
+        let pantryDeleteQuery = app.buttons.matching(
+            NSPredicate(format: "identifier CONTAINS 'pantry-delete-item-'"))
+        XCTAssertTrue(pantryDeleteQuery.firstMatch.waitForExistence(timeout: 5),
+            "pantry delete control missing after swipe")
+        guard let pantryDelete = pantryDeleteQuery.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+            return XCTFail("no hittable pantry delete control after swipe")
+        }
+        pantryDelete.tap()
+        confirmDeleteIfPresent(app)
+        waitGone(pantryTarget, "pantry row still present after delete")
+        XCTAssertEqual(pantryRows.count, pantryCountBefore - 1,
+            "pantry count should drop by exactly one")
+        sleep(1)
     }
 }

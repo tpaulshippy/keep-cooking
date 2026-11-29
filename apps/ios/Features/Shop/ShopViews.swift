@@ -577,6 +577,11 @@ public struct ShopListsView: View {
     var onAddItem: ((String, String, String?, String?) -> Void)? // (listId, name, aisle, barcode) -> insert item
     var onEditItem: ((String, ShopItemSnapshot) -> Void)? // (listId, item) -> edit screen
     var onBarcode: ((String, String) -> Void)? // (listId, code) -> lookup insert
+    /// (listId) -> tombstone list (sync-safe delete). Nil hides the UI.
+    var onDeleteList: ((String) -> Void)?
+    /// (listId, itemId) -> remove item + bump parent list (sync picks it up
+    /// via the parent envelope). Nil hides the UI.
+    var onDeleteItem: ((String, String) -> Void)?
     var localSuggestNames: [String] = []
     /// Recipe id → title for the Sort By Recipe group headers.
     var recipeNames: [String: String] = [:]
@@ -587,13 +592,18 @@ public struct ShopListsView: View {
     @State private var searchText = ""
     @State private var filter: GroceryFilter = .all
     @State private var sort: GrocerySort = .aisle
+    @State private var pendingListDelete: ShoppingListSnapshot?
+    @State private var pendingItemDelete: PendingItemDelete?
 
     public init(lists: [ShoppingListSnapshot],
                 onToggle: ((String, String) -> Void)? = nil,
                 onAddRecipeToList: ((String) -> Void)? = nil,
-                onAddItem: ((String, String, String?, String?) -> Void)? = nil) {
+                onAddItem: ((String, String, String?, String?) -> Void)? = nil,
+                onDeleteList: ((String) -> Void)? = nil,
+                onDeleteItem: ((String, String) -> Void)? = nil) {
         self.lists = lists; self.onToggle = onToggle
         self.onAddRecipeToList = onAddRecipeToList; self.onAddItem = onAddItem
+        self.onDeleteList = onDeleteList; self.onDeleteItem = onDeleteItem
     }
 
     public init(lists: [ShoppingListSnapshot],
@@ -603,12 +613,15 @@ public struct ShopListsView: View {
                 onEditItem: ((String, ShopItemSnapshot) -> Void)?,
                 onBarcode: ((String, String) -> Void)?,
                 localSuggestNames: [String],
-                recipeNames: [String: String] = [:]) {
+                recipeNames: [String: String] = [:],
+                onDeleteList: ((String) -> Void)? = nil,
+                onDeleteItem: ((String, String) -> Void)? = nil) {
         self.lists = lists; self.onToggle = onToggle
         self.onAddRecipeToList = onAddRecipeToList; self.onAddItem = onAddItem
         self.onEditItem = onEditItem; self.onBarcode = onBarcode
         self.localSuggestNames = localSuggestNames
         self.recipeNames = recipeNames
+        self.onDeleteList = onDeleteList; self.onDeleteItem = onDeleteItem
     }
 
     public var body: some View {
@@ -620,6 +633,44 @@ public struct ShopListsView: View {
             }
         }
         .safeAreaPadding(.bottom, 8)
+        .confirmationDialog(
+            pendingListDelete.map { "Delete \"\($0.name)\"?" } ?? "Delete this list?",
+            isPresented: Binding(
+                get: { pendingListDelete != nil },
+                set: { if !$0 { pendingListDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let target = pendingListDelete {
+                    onDeleteList?(target.id)
+                }
+                pendingListDelete = nil
+            }
+            .accessibilityIdentifier("shop-confirm-delete")
+            Button("Cancel", role: .cancel) { pendingListDelete = nil }
+        } message: {
+            Text(pendingListDelete.map { "This removes \"\($0.name)\" and its items." } ?? "")
+        }
+        .confirmationDialog(
+            pendingItemDelete.map { "Delete \"\($0.name)\"?" } ?? "Delete this item?",
+            isPresented: Binding(
+                get: { pendingItemDelete != nil },
+                set: { if !$0 { pendingItemDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let target = pendingItemDelete {
+                    onDeleteItem?(target.listId, target.itemId)
+                }
+                pendingItemDelete = nil
+            }
+            .accessibilityIdentifier("shop-confirm-delete")
+            Button("Cancel", role: .cancel) { pendingItemDelete = nil }
+        } message: {
+            Text(pendingItemDelete.map { "This removes \"\($0.name)\" from the list." } ?? "")
+        }
         .sheet(item: Binding(
             get: { showScannerFor.map { ScannerID(id: $0) } },
             set: { showScannerFor = $0?.id }
@@ -772,6 +823,13 @@ public struct ShopListsView: View {
         var id: String
     }
 
+    private struct PendingItemDelete: Identifiable {
+        var listId: String
+        var itemId: String
+        var name: String
+        var id: String { itemId }
+    }
+
     // MARK: Sections
 
     private func listProgressSection(for list: ShoppingListSnapshot) -> some View {
@@ -784,6 +842,17 @@ public struct ShopListsView: View {
                     Spacer()
                     Text("\(left) of \(total) left")
                         .font(.subheadline).foregroundStyle(.secondary)
+                    if onDeleteList != nil {
+                        Button(role: .destructive) {
+                            pendingListDelete = list
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("shop-delete-list-\(list.id)")
+                        .accessibilityLabel("Delete \(list.name)")
+                    }
                 }
                 if total > 0 {
                     ProgressView(value: Double(total - left), total: Double(total))
@@ -832,6 +901,24 @@ public struct ShopListsView: View {
                 .padding(.vertical, 4)
             }
             .buttonStyle(.plain)
+        }
+        .accessibilityIdentifier("shop-item-row-\(item.id)")
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if onDeleteItem != nil {
+                Button(role: .destructive) {
+                    pendingItemDelete = PendingItemDelete(listId: listId, itemId: item.id, name: item.name)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .accessibilityIdentifier("shop-delete-item-\(item.id)")
+            }
+        }
+        .contextMenu {
+            if onDeleteItem != nil {
+                Button("Delete", role: .destructive) {
+                    pendingItemDelete = PendingItemDelete(listId: listId, itemId: item.id, name: item.name)
+                }
+            }
         }
     }
 
@@ -978,25 +1065,32 @@ public struct PantryView: View {
     var onBarcode: ((String) -> Void)?
     var onEdit: ((PantrySnapshot) -> Void)?
     var onAdd: ((String, String?, String?) -> Void)?
+    /// (pantryId) -> tombstone item (sync-safe delete). Nil hides the UI.
+    var onDelete: ((String) -> Void)?
     var localSuggestNames: [String] = []
     @State private var draft = ""
     @State private var pickedName: String?
     @State private var pickedAisle: String?
     @State private var pickedBarcode: String?
     @State private var searchText = ""
+    @State private var pendingPantryDelete: PantrySnapshot?
 
-    public init(items: [PantrySnapshot], onBarcode: ((String) -> Void)? = nil) {
+    public init(items: [PantrySnapshot], onBarcode: ((String) -> Void)? = nil,
+                onDelete: ((String) -> Void)? = nil) {
         self.items = items; self.onBarcode = onBarcode
+        self.onDelete = onDelete
     }
 
     public init(items: [PantrySnapshot],
                 onBarcode: ((String) -> Void)?,
                 onEdit: ((PantrySnapshot) -> Void)?,
                 onAdd: ((String, String?, String?) -> Void)?,
-                localSuggestNames: [String]) {
+                localSuggestNames: [String],
+                onDelete: ((String) -> Void)? = nil) {
         self.items = items; self.onBarcode = onBarcode
         self.onEdit = onEdit; self.onAdd = onAdd
         self.localSuggestNames = localSuggestNames
+        self.onDelete = onDelete
     }
 
     public var body: some View {
@@ -1058,6 +1152,25 @@ public struct PantryView: View {
         }
         .sheet(isPresented: $showScanner) {
             BarcodeScannerStub { code in onBarcode?(code) }
+        }
+        .confirmationDialog(
+            pendingPantryDelete.map { "Delete \"\($0.name)\"?" } ?? "Delete this item?",
+            isPresented: Binding(
+                get: { pendingPantryDelete != nil },
+                set: { if !$0 { pendingPantryDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let target = pendingPantryDelete {
+                    onDelete?(target.id)
+                }
+                pendingPantryDelete = nil
+            }
+            .accessibilityIdentifier("shop-confirm-delete")
+            Button("Cancel", role: .cancel) { pendingPantryDelete = nil }
+        } message: {
+            Text(pendingPantryDelete.map { "This removes \"\($0.name)\" from the pantry." } ?? "")
         }
     }
 
@@ -1152,5 +1265,23 @@ public struct PantryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("pantry-item-row-\(item.id)")
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if onDelete != nil {
+                Button(role: .destructive) {
+                    pendingPantryDelete = item
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .accessibilityIdentifier("pantry-delete-item-\(item.id)")
+            }
+        }
+        .contextMenu {
+            if onDelete != nil {
+                Button("Delete", role: .destructive) {
+                    pendingPantryDelete = item
+                }
+            }
+        }
     }
 }

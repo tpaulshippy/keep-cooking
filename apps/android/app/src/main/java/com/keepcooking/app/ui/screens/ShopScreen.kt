@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -92,6 +93,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -181,6 +184,13 @@ private fun ListsContent() {
         }
     }
 
+    fun remove(listId: String, itemId: String) {
+        lists = lists.map { list ->
+            if (list.id != listId) list
+            else list.copy(items = list.items.filterNot { it.id == itemId })
+        }
+    }
+
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (lists.isEmpty()) Text("No lists yet. Add a week to a list from the Plan tab.")
         lists.forEach { list ->
@@ -210,7 +220,7 @@ private fun ListsContent() {
                 Text("$header ($count)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                 unchecked.filter { normalizedAisleKey(it.aisle) == key }
                     .sortedBy { it.name.lowercase() }
-                    .forEach { item -> ItemRow(item, onToggle = { toggle(list.id, item.id) }) }
+                    .forEach { item -> ItemRow(item, onToggle = { toggle(list.id, item.id) }, onDelete = { remove(list.id, item.id) }) }
             }
             val checked = list.items.filter { it.checked }.sortedBy { it.name.lowercase() }
             if (checked.isNotEmpty()) {
@@ -218,7 +228,7 @@ private fun ListsContent() {
                 TextButton(onClick = {
                     collapsedChecked = if (collapsed) collapsedChecked - list.id else collapsedChecked + list.id
                 }) { Text(if (collapsed) "Show checked (${checked.size})" else "Hide checked (${checked.size})") }
-                if (!collapsed) checked.forEach { item -> ItemRow(item, onToggle = { toggle(list.id, item.id) }) }
+                if (!collapsed) checked.forEach { item -> ItemRow(item, onToggle = { toggle(list.id, item.id) }, onDelete = { remove(list.id, item.id) }) }
             } else if (list.items.isEmpty()) {
                 Text("Nothing here yet — add the first item below.", color = MaterialTheme.colorScheme.secondary)
             }
@@ -271,6 +281,11 @@ private fun ListsContentRoom(container: AppContainer) {
     var deletingList by remember { mutableStateOf<ShoppingListEntity?>(null) }
     var listSwitcherExpanded by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    // Serializes list-item read-modify-enqueue sections (delete/toggle/add)
+    // so rapid mutations can't interleave: each critical section re-reads the
+    // parent + child set, bumps, reloads, and enqueues atomically, preventing
+    // a stale child set from resurrecting a concurrently deleted item.
+    val listMutex = remember { Mutex() }
 
     fun reportError(message: String) {
         Log.e("ShopScreen", message)
@@ -334,6 +349,7 @@ private fun ListsContentRoom(container: AppContainer) {
 
     fun toggle(listId: String, item: ListItemEntity) {
         scope.launch {
+            listMutex.withLock {
             runCatching {
                 val now = System.currentTimeMillis()
                 val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
@@ -347,6 +363,7 @@ private fun ListsContentRoom(container: AppContainer) {
                 enqueueList(listId)
                 refreshSnapshot()
             }.onFailure { reportError("Couldn't update \"${item.name}\" (${it.message}).") }
+            }
         }
     }
 
@@ -354,6 +371,7 @@ private fun ListsContentRoom(container: AppContainer) {
         val text = drafts[list.id].orEmpty().trim()
         if (text.isEmpty()) return
         scope.launch {
+            listMutex.withLock {
             runCatching {
                 val now = System.currentTimeMillis()
                 val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
@@ -373,6 +391,7 @@ private fun ListsContentRoom(container: AppContainer) {
                 enqueueList(list.id)
                 refreshSnapshot()
             }.onFailure { reportError("Couldn't add item (${it.message}).") }
+            }
         }
     }
 
@@ -416,6 +435,9 @@ private fun ListsContentRoom(container: AppContainer) {
                 val now = System.currentTimeMillis()
                 val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
                 db.shoppingLists().upsertAll(listOf(list.copy(deleted = true, updatedAt = now, deviceId = did)))
+                // Drop local child rows: the tombstone envelope carries an
+                // empty items array, so remotes converge via deleteForList.
+                db.listItems().deleteForList(list.id)
                 if (selectedListId == list.id) selectedListId = null
                 reload()
                 // Enqueue tombstone so deletes converge.
@@ -436,6 +458,26 @@ private fun ListsContentRoom(container: AppContainer) {
                 )
                 refreshSnapshot()
             }.onFailure { reportError("Couldn't delete list (${it.message}).") }
+        }
+    }
+
+    fun deleteItem(listId: String, item: ListItemEntity) {
+        scope.launch {
+            listMutex.withLock {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
+                // Soft-delete the row, bump the parent so its envelope wins
+                // LWW, then re-enqueue the parent with filtered items.
+                db.listItems().upsertAll(listOf(item.copy(deleted = true, updatedAt = now, deviceId = did)))
+                db.shoppingLists().liveLists().firstOrNull { it.id == listId }?.let { parent ->
+                    db.shoppingLists().upsertAll(listOf(parent.copy(updatedAt = now, deviceId = did)))
+                }
+                reload()
+                enqueueList(listId)
+                refreshSnapshot()
+            }.onFailure { reportError("Couldn't delete \"${item.name}\" (${it.message}).") }
+            }
         }
     }
 
@@ -569,6 +611,7 @@ private fun ListsContentRoom(container: AppContainer) {
                         ItemRow(
                             ShopItem(item.id, item.name, item.quantity, item.aisle, item.checked, item.recipeId),
                             onToggle = { toggle(list.id, item) },
+                            onDelete = { deleteItem(list.id, item) },
                         )
                     }
                 }
@@ -582,6 +625,7 @@ private fun ListsContentRoom(container: AppContainer) {
                         ItemRow(
                             ShopItem(item.id, item.name, item.quantity, item.aisle, item.checked, item.recipeId),
                             onToggle = { toggle(list.id, item) },
+                            onDelete = { deleteItem(list.id, item) },
                         )
                     }
                 } else if (items.isEmpty()) {
@@ -610,6 +654,7 @@ private fun ListsContentRoom(container: AppContainer) {
                         ItemRow(
                             ShopItem(item.id, item.name, item.quantity, item.aisle, item.checked, item.recipeId),
                             onToggle = { toggle(list.id, item) },
+                            onDelete = { deleteItem(list.id, item) },
                         )
                     }
                 }
@@ -669,7 +714,7 @@ private fun ListsContentRoom(container: AppContainer) {
 }
 
 @Composable
-private fun ItemRow(item: ShopItem, onToggle: () -> Unit) {
+private fun ItemRow(item: ShopItem, onToggle: () -> Unit, onDelete: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         IconButton(onClick = onToggle) {
             Icon(
@@ -680,6 +725,11 @@ private fun ItemRow(item: ShopItem, onToggle: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(item.name, style = MaterialTheme.typography.bodyLarge)
             if (item.quantity.isNotEmpty()) Text(item.quantity, style = MaterialTheme.typography.labelSmall)
+        }
+        if (onDelete != null) {
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = "Delete ${item.name}")
+            }
         }
     }
 }
@@ -789,9 +839,9 @@ private fun PantryContent() {
         lastScan?.let { Text("Scanned: $it", style = MaterialTheme.typography.labelMedium) }
         Text("Needs attention", style = MaterialTheme.typography.titleSmall)
         if (flagged.isEmpty()) Text("Nothing expiring or low.", color = MaterialTheme.colorScheme.secondary)
-        flagged.forEach { PantryRow(it) }
+        flagged.forEach { PantryRow(it, onDelete = { items = items.filterNot { e -> e.id == it.id } }) }
         Text("All", style = MaterialTheme.typography.titleSmall)
-        rest.forEach { PantryRow(it) }
+        rest.forEach { PantryRow(it, onDelete = { items = items.filterNot { e -> e.id == it.id } }) }
         Spacer(Modifier.height(56.dp))
     }
 
@@ -814,6 +864,7 @@ private fun PantryContent() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PantryContentRoom(container: AppContainer) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val db = remember(container) { container.db }
     var items by remember { mutableStateOf(listOf<PantryItemEntity>()) }
@@ -838,6 +889,41 @@ private fun PantryContentRoom(container: AppContainer) {
 
     suspend fun reload() {
         items = db.pantry().liveItems()
+    }
+
+    suspend fun refreshSnapshot() {
+        runCatching { SnapshotWriter.refresh(context, db) }
+    }
+
+    fun deletePantry(row: PantryItemEntity) {
+        scope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
+                val tomb = row.copy(deleted = true, updatedAt = now, deviceId = did)
+                db.pantry().upsertAll(listOf(tomb))
+                reload()
+                container.syncEngine.enqueue(
+                    SyncEnvelopeDto(
+                        id = tomb.id,
+                        updatedAt = Instant.ofEpochMilli(now).toString(),
+                        deviceId = did,
+                        deleted = true,
+                        entity = "pantryItem",
+                        payload = buildJsonObject {
+                            put("id", tomb.id)
+                            put("householdId", tomb.householdId)
+                            put("name", tomb.name)
+                        },
+                    ),
+                )
+                refreshSnapshot()
+            }.onFailure {
+                val message = "Couldn't delete pantry item ($it)."
+                Log.e("ShopScreen", message)
+                pantryError = message
+            }
+        }
     }
 
     fun enqueuePantry(row: PantryItemEntity) {
@@ -1063,7 +1149,7 @@ private fun PantryContentRoom(container: AppContainer) {
 
         Text("Needs attention", style = MaterialTheme.typography.titleSmall)
         if (flagged.isEmpty()) Text("Nothing expiring or low.", color = MaterialTheme.colorScheme.secondary)
-        flagged.forEach { PantryRow(it, onEdit = { id -> editingItem = items.firstOrNull { it.id == id } }) }
+        flagged.forEach { PantryRow(it, onEdit = { id -> editingItem = items.firstOrNull { it.id == id } }, onDelete = { items.firstOrNull { e -> e.id == it.id }?.let { row -> deletePantry(row) } }) }
         Text("All", style = MaterialTheme.typography.titleSmall)
         if (rows.isEmpty()) Text("Pantry is empty — scan an item to start.", color = MaterialTheme.colorScheme.secondary)
         aisles.forEach { aisle ->
@@ -1071,7 +1157,7 @@ private fun PantryContentRoom(container: AppContainer) {
             val group = rows.filter { normalizedAisleKey(it.aisle) == key }.sortedBy { it.name.lowercase() }
             val header = if (aisle.trim().isEmpty()) "Other" else aisle.trim().replaceFirstChar { it.uppercase() }
             Text("$header (${group.size})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-            group.forEach { PantryRow(it, onEdit = { id -> editingItem = items.firstOrNull { it.id == id } }) }
+            group.forEach { PantryRow(it, onEdit = { id -> editingItem = items.firstOrNull { it.id == id } }, onDelete = { items.firstOrNull { e -> e.id == it.id }?.let { row -> deletePantry(row) } }) }
         }
         Spacer(Modifier.height(56.dp))
     }
@@ -1109,30 +1195,8 @@ private fun PantryContentRoom(container: AppContainer) {
                 }
             },
             onDelete = { target ->
-                scope.launch {
-                    runCatching {
-                        val now = System.currentTimeMillis()
-                        val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
-                        val tomb = target.copy(deleted = true, updatedAt = now, deviceId = did)
-                        db.pantry().upsertAll(listOf(tomb))
-                        editingItem = null
-                        reload()
-                        container.syncEngine.enqueue(
-                            SyncEnvelopeDto(
-                                id = tomb.id,
-                                updatedAt = Instant.ofEpochMilli(now).toString(),
-                                deviceId = did,
-                                deleted = true,
-                                entity = "pantryItem",
-                                payload = buildJsonObject {
-                                    put("id", tomb.id)
-                                    put("householdId", tomb.householdId)
-                                    put("name", tomb.name)
-                                },
-                            ),
-                        )
-                    }
-                }
+                editingItem = null
+                deletePantry(target)
             },
         )
     }
@@ -1393,13 +1457,14 @@ private fun BarcodeCameraView(onScanned: (String) -> Unit) {
 }
 
 @Composable
-private fun PantryRow(item: PantryItem, onEdit: ((String) -> Unit)? = null) {
+private fun PantryRow(item: PantryItem, onEdit: ((String) -> Unit)? = null, onDelete: (() -> Unit)? = null) {
     Card(
         modifier = Modifier.fillMaxWidth().let { m ->
             if (onEdit != null) m.clickable { onEdit(item.id) } else m
         },
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+            Column(Modifier.weight(1f)) {
             Text(item.name, style = MaterialTheme.typography.bodyLarge)
             if (item.notes.isNotEmpty()) Text(item.notes, style = MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1416,6 +1481,12 @@ private fun PantryRow(item: PantryItem, onEdit: ((String) -> Unit)? = null) {
                     ExpiryStatus.EXPIRED -> Text("Expired", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     ExpiryStatus.EXPIRING_SOON -> Text("Expiring soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                     ExpiryStatus.FRESH, ExpiryStatus.NO_DATE -> Unit
+                }
+            }
+            }
+            if (onDelete != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete ${item.name}")
                 }
             }
         }
