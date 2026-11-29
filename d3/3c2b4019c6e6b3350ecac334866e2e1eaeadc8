@@ -1,0 +1,50 @@
+README.md
+  h_6bbd00fe0a456a 14-15,85
+apps/android/app/src/main/java/com/keepcooking/app/MainActivity.kt
+  h_6bbd00fe0a456a 24-25
+apps/android/app/src/main/java/com/keepcooking/app/navigation/NavGraph.kt
+  h_6bbd00fe0a456a 593-595,629-642
+apps/android/app/src/main/java/com/keepcooking/app/navigation/Routes.kt
+  h_6bbd00fe0a456a 11-14,22
+apps/android/app/src/main/java/com/keepcooking/app/shortcuts/AppShortcuts.kt
+  h_6bbd00fe0a456a 49-50,150
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/PlanScreen.kt
+  h_6bbd00fe0a456a 578-579
+apps/android/app/src/main/java/com/keepcooking/app/wear/NowCookingScreens.kt
+  h_6bbd00fe0a456a 45-46,72-73,85
+apps/android/app/src/main/java/com/keepcooking/app/widgets/SnapshotWriter.kt
+  h_6bbd00fe0a456a 16-17
+apps/android/app/src/main/res/xml/shortcuts.xml
+  h_6bbd00fe0a456a 26,29
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 10-11,21-27,472-485,785-786,1030-1038,1409-1410,1466-1470,1633-1634,1675-1677,1753-1762,1787-1789
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 4,7-9,97,110-112,132-134,230-231,255-264,280-281,838-839,875,880,1101-1104,1143-1144
+apps/ios/UITests/DemoFlowsUITests.swift
+  h_6bbd00fe0a456a 116-117,123,125,128-133
+apps/web/README.md
+  h_6bbd00fe0a456a 15-17,63-64
+apps/web/index.html
+  h_6bbd00fe0a456a 6
+apps/web/src/main.ts
+  h_6bbd00fe0a456a 113-116,240-243,255,800-801,842-843,858,862-869,1082
+apps/web/src/router.test.ts
+  h_6bbd00fe0a456a 17-18
+apps/web/src/router.ts
+  h_6bbd00fe0a456a 5-8,52-54
+docs/demos/NOTES.md
+  h_6bbd00fe0a456a 81,120-121
+docs/release/metadata.md
+  h_6bbd00fe0a456a 37-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d33c2b4019c6e6b3350ecac334866e2e1eaeadc8",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
