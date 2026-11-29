@@ -1,0 +1,18 @@
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 1368-1373
+apps/ios/Smidgen.xcodeproj/xcshareddata/xcschemes/KeepCookingTests.xcscheme
+  h_6bbd00fe0a456a 54-64
+apps/ios/UITests/DemoFlowsUITests.swift
+  h_6bbd00fe0a456a 285,290-310
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8cfd83e7fda218ac0c24f44fbb56a3ab37aeda66",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
