@@ -1624,10 +1624,18 @@ struct ListsTabView: View {
     @Query(sort: [SortDescriptor(\ShoppingList.updatedAt, order: .reverse)])
     private var lists: [ShoppingList]
     @Query private var allRecipes: [Recipe]
-    @State private var selectedListId: String?
-    @State private var showListsSheet = false
+    /// Focus + sheet state live in the drawer shell (top-bar list pill);
+    /// passed down as bindings so pill, menu, and sheet stay in sync.
+    @Binding private var selectedListId: String?
+    @Binding private var showListsSheet: Bool
     @State private var editTarget: EditTarget?
     @State private var confirmMessage: String?
+
+    init(selectedListId: Binding<String?> = .constant(nil),
+         showListsSheet: Binding<Bool> = .constant(false)) {
+        _selectedListId = selectedListId
+        _showListsSheet = showListsSheet
+    }
 
     private struct EditTarget: Identifiable {
         var id: String
@@ -1643,56 +1651,34 @@ struct ListsTabView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if liveLists.isEmpty {
-                    ContentUnavailableView("No lists yet", systemImage: "cart",
-                        description: Text("Add a week to a list from the Plan tab."))
-                } else {
-                    VStack(spacing: 0) {
-                        if let msg = confirmMessage {
-                            HStack {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                                Text(msg).font(.subheadline)
-                            }
-                            .padding(.vertical, 4)
-                            .accessibilityIdentifier("lists-confirm")
-                        }
-                        ShopListsView(lists: focusedSnapshots, onToggle: toggle,
-                            onAddItem: addItem, onEditItem: openEdit,
-                            onBarcode: { listId, code in
-                                Task { await insertBarcode(code, listId: listId) }
-                            },
-                            localSuggestNames: suggestCandidates,
-                            recipeNames: recipeNameMap)
-                            .accessibilityIdentifier("lists-view")
-                    }
-                }
-            }
-            .navigationTitle(selectedList?.name ?? "Shopping")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarTitleMenu {
-                ForEach(liveLists, id: \.id) { list in
-                    Button {
-                        selectedListId = list.id
-                    } label: {
+        // No inner NavigationStack: the drawer shell top bar carries the
+        // list picker pill (the single header). EditGroceryItemView brings
+        // its own NavigationStack inside its sheet; no NavigationLinks here
+        // depend on a local stack.
+        Group {
+            if liveLists.isEmpty {
+                ContentUnavailableView("No lists yet", systemImage: "cart",
+                    description: Text("Add a week to a list from the Plan tab."))
+            } else {
+                VStack(spacing: 0) {
+                    if let msg = confirmMessage {
                         HStack {
-                            Text(list.name)
-                            if list.id == (selectedList?.id ?? "") {
-                                Image(systemName: "checkmark")
-                            }
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            Text(msg).font(.subheadline)
                         }
+                        .padding(.vertical, 4)
+                        .accessibilityIdentifier("lists-confirm")
                     }
+                    ShopListsView(lists: focusedSnapshots, onToggle: toggle,
+                        onAddItem: addItem, onEditItem: openEdit,
+                        onBarcode: { listId, code in
+                            Task { await insertBarcode(code, listId: listId) }
+                        },
+                        localSuggestNames: suggestCandidates,
+                        recipeNames: recipeNameMap)
                 }
-                Divider()
-                Button("Grocery Lists…") { showListsSheet = true }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Lists") { showListsSheet = true }
-                        .accessibilityIdentifier("grocery-lists-button")
-                }
-            }
+        }
             .sheet(isPresented: $showListsSheet) {
                 GroceryListsSheet(lists: snapshots, selectedId: selectedList?.id,
                     onSelect: { selectedListId = $0 },
@@ -1710,10 +1696,6 @@ struct ListsTabView: View {
                                  aisle: aisle, toListId: newListId)
                     })
             }
-        }
-        // NOTE: no `.toolbar(.hidden, for: .navigationBar)` here — the inner
-        // NavigationStack bar carries the header title Menu (list dropdown
-        // with checkmark) + Lists button, which must stay visible.
     }
 
     private var snapshots: [ShoppingListSnapshot] {

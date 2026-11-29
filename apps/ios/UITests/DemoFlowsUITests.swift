@@ -136,7 +136,10 @@ final class DemoFlowsUITests: XCTestCase {
         wait(weeklyHeader, "Weekly shop list missing")
         let listsView = id(app, "lists-view")
         wait(listsView, "lists view missing")
-        let firstItem = listsView.descendants(matching: .button).firstMatch
+        // Item toggles carry "list-item-toggle" (top add-row chrome also
+        // lives inside lists-view, so plain firstMatch would hit that).
+        let firstItem = listsView.descendants(matching: .button)
+            .matching(identifier: "list-item-toggle").firstMatch
         wait(firstItem, "no shoppable item")
         firstItem.tap()
         sleep(2)

@@ -1036,6 +1036,8 @@ enum QuickAddKind: String, Identifiable {
 // MARK: - Phone drawer shell
 
 struct DrawerShellView: View {
+    @Query(sort: [SortDescriptor(\ShoppingList.updatedAt, order: .reverse)])
+    private var shopLists: [ShoppingList]
     @State private var selection: DrawerSection = .recipes
     @State private var drawerOpen = false
     @State private var quickAdd: QuickAddKind? = nil
@@ -1047,6 +1049,31 @@ struct DrawerShellView: View {
     @State private var librarySection: LibrarySection = .all
     @State private var showFilterSheet = false
     @State private var visibleRecipeCount = 0
+    /// Shopping list focus + GroceryListsSheet presentation: the top-bar
+    /// center slot is the list picker pill when selection == .lists, so
+    /// both live in the shell and are passed down to ListsTabView.
+    @State private var shoppingListId: String? = nil
+    @State private var showGroceryListsSheet = false
+
+    /// Non-tombstoned lists in menu order.
+    private var liveShopLists: [ShoppingList] { shopLists.filter { !$0.tombstoned } }
+
+    /// Pill title: focused list, else most recent, else "Shopping" (empty).
+    private var currentShoppingListName: String {
+        if let id = shoppingListId,
+           let hit = liveShopLists.first(where: { $0.id == id }) {
+            return hit.name
+        }
+        return liveShopLists.first?.name ?? "Shopping"
+    }
+
+    private var currentShoppingListId: String {
+        if let id = shoppingListId,
+           liveShopLists.contains(where: { $0.id == id }) {
+            return id
+        }
+        return liveShopLists.first?.id ?? ""
+    }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -1197,6 +1224,43 @@ struct DrawerShellView: View {
             }
             .accessibilityLabel("Recipe filter: \(librarySection.title), \(recipeCountText). Activate to change filter.")
             .accessibilityIdentifier("filter-pill")
+        } else if selection == .lists {
+            // List picker pill: switches focus; "Grocery Lists…" opens the
+            // sheet (create/rename/duplicate/delete). Empty-safe: the menu
+            // still shows the entry and the pill falls back to "Shopping".
+            SwiftUI.Menu {
+                ForEach(liveShopLists, id: \.id) { list in
+                    Button {
+                        shoppingListId = list.id
+                    } label: {
+                        HStack {
+                            Text(list.name)
+                            if list.id == currentShoppingListId {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button("Grocery Lists…") { showGroceryListsSheet = true }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(currentShoppingListName)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+                .background(Color(.secondarySystemBackground))
+                .clipShape(Capsule())
+                .contentShape(Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Shopping list: \(currentShoppingListName). Activate to change list.")
+            .accessibilityIdentifier("shopping-list-pill")
         } else {
             Text(selection.title)
                 .font(.headline)
@@ -1228,7 +1292,8 @@ struct DrawerShellView: View {
             case .menus:
                 MenusTabView(onOpenDrawer: { withAnimation { drawerOpen = true } })
             case .lists:
-                ListsTabView()
+                ListsTabView(selectedListId: $shoppingListId,
+                             showListsSheet: $showGroceryListsSheet)
             case .pantry:
                 PantryTabView()
             case .library:
