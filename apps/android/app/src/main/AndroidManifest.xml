@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- CAMERA: Shop's live barcode scanner (CameraX) requests this at runtime
+         in ShopScreen. The recipe editor's TakePicture capture is delegated to
+         the camera app and needs no CAMERA grant here. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Exact alarms need a runtime grant on API 31+. The Cook timer UI

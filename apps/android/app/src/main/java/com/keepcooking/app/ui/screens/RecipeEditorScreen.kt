@@ -1,10 +1,12 @@
 package com.keepcooking.app.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +88,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.keepcooking.app.AppContainer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,6 +96,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 
 /**
  * Recipe editor — Android parity with the iOS "Edit Recipe" sheet.
@@ -108,12 +112,15 @@ import kotlinx.serialization.json.jsonPrimitive
  * Draft state lives in remember/mutableState; persisting goes through the
  * caller-supplied [onSave] (NavGraph's Room + sync-outbox write, the same
  * DAO/sync path detail uses). Photos are picked from the gallery
- * ([ActivityResultContracts.PickVisualMedia]) or captured with the camera
- * ([ActivityResultContracts.TakePicturePreview]) via an action sheet, and
- * live draft-only until Save: picked frames are downscaled on-device to a
- * 1024-longest-edge JPEG (q80) plus a 256 square-crop JPEG (q70), stored as
- * data URLs in the draft that Coil renders directly (data: bypasses photo
- * signing). NavGraph's save persists them into photoKeys.
+ * ([ActivityResultContracts.PickVisualMedia]) or captured full-size with the
+ * camera ([ActivityResultContracts.TakePicture] into a FileProvider temp
+ * URI — the capture is delegated to the camera app, so no CAMERA runtime
+ * grant is needed here; the Shop live scanner requests it separately) via
+ * an action sheet, and live draft-only until Save: picked frames are
+ * downscaled on-device to a 1024-longest-edge JPEG (q80) plus a 256
+ * square-crop JPEG (q70), stored as data URLs in the draft that Coil renders
+ * directly (data: bypasses photo signing). NavGraph's save persists them
+ * into photoKeys.
  * Difficulty / Notes / Nutrition text have no Room
  * columns (Paprika/server-contract extension fields), so they persist per
  * recipe in DataStore ([loadEditorExtras]/[saveEditorExtras]) and round-trip
@@ -293,6 +300,18 @@ fun parseNutritionRows(text: String): List<Pair<String, String>> =
         if (key.isEmpty() || value.isEmpty()) null else key to value
     }
 
+/**
+ * Temp capture URI for [ActivityResultContracts.TakePicture] under the
+ * FileProvider cache path. Null when the file cannot be created. Full-size
+ * capture (unlike the TakePicturePreview thumbnail) so the 1024 rendition
+ * downscales instead of upscaling a small preview.
+ */
+private fun newCameraImageUri(context: Context): Uri? = runCatching {
+    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+    val file = File(dir, "editor_${System.currentTimeMillis()}.jpg")
+    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+}.getOrNull()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeEditorScreen(
@@ -318,49 +337,67 @@ fun RecipeEditorScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var photoSheetOpen by remember { mutableStateOf(false) }
+    // Photo pipeline state: one cancellable job + a generation counter. A new
+    // pick/camera shot cancels the in-flight decode and bumps the generation
+    // so stale completions (or a stale completion after Remove) are ignored.
+    // Save is disabled while photoProcessing so a fast Save can't persist the
+    // pre-photo draft and navigate away.
+    var photoProcessing by remember { mutableStateOf(false) }
+    var photoGen by remember { mutableStateOf(0) }
+    var photoJob by remember { mutableStateOf<Job?>(null) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     /** Downscales [uri] on IO and stores the renditions as data URLs in the draft. */
     fun ingestPhotoUri(uri: Uri) {
+        // Cancel any in-flight decode and claim the next generation first so
+        // only this ingest's completion can land.
+        photoJob?.cancel()
+        photoGen += 1
+        val gen = photoGen
         error = null
-        if (isPhotoSourceTooLarge(context, uri)) {
-            error = "That photo is too large (over 12MB)."
-            return
-        }
-        scope.launch {
-            val pair = runCatching {
-                withContext(Dispatchers.IO) { processRecipePhoto(context, uri) }
-            }.getOrNull()
-            if (pair == null) {
-                error = "Couldn't read that photo — try another."
-            } else {
-                error = null
-                draft = draft?.copy(photoOriginal = pair.original, photoThumb = pair.thumb)
-            }
-        }
-    }
-    /** Stores a camera-preview frame as data-URL renditions in the draft. */
-    fun ingestPhotoBitmap(bitmap: android.graphics.Bitmap) {
-        error = null
-        scope.launch {
-            val pair = runCatching {
-                withContext(Dispatchers.IO) { processRecipeBitmap(bitmap) }
-            }.getOrNull()
-            if (pair == null) {
-                error = "Couldn't process that photo — try another."
-            } else {
-                error = null
-                draft = draft?.copy(photoOriginal = pair.original, photoThumb = pair.thumb)
+        photoProcessing = true
+        photoJob = scope.launch {
+            try {
+                // ContentResolver size probe + decode both run on IO — never
+                // on the UI thread. The too-large case keeps its distinct
+                // error via the flag.
+                var tooLarge = false
+                var pair: EditorPhotoData? = null
+                withContext(Dispatchers.IO) {
+                    if (isPhotoSourceTooLarge(context, uri)) {
+                        tooLarge = true
+                    } else {
+                        pair = processRecipePhoto(context, uri)
+                    }
+                }
+                if (gen != photoGen) return@launch
+                val ready = pair
+                when {
+                    tooLarge -> error = "That photo is too large (over 12MB)."
+                    ready == null -> error = "Couldn't read that photo — try another."
+                    else -> {
+                        error = null
+                        draft = draft?.copy(photoOriginal = ready.original, photoThumb = ready.thumb)
+                    }
+                }
+            } finally {
+                if (gen == photoGen) photoProcessing = false
             }
         }
     }
     val pickLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri -> if (uri != null) ingestPhotoUri(uri) }
-    // Preview thumbnail (no FileProvider, no CAMERA grant — the capture is
-    // delegated to the camera app, same as the iOS lane).
-    val cameraPreviewLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicturePreview(),
-    ) { bitmap -> if (bitmap != null) ingestPhotoBitmap(bitmap) }
+    // Full-size capture into a FileProvider temp URI (no CAMERA runtime grant:
+    // the capture is delegated to the camera app, which owns the permission).
+    // Devices without a camera app surface a distinct error on launch.
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success ->
+        if (success) {
+            pendingCameraUri?.let { ingestPhotoUri(it) }
+        }
+    }
 
     LaunchedEffect(recipeId) {
         draft = runCatching { loadRecipeEditDraft(container, recipeId) }.getOrNull()
@@ -406,8 +443,12 @@ fun RecipeEditorScreen(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF5B9BD5))
-                        .clickable(enabled = !saving) {
+                        .clickable(enabled = !saving && !photoProcessing) {
                             val d = draft ?: return@clickable
+                            if (photoProcessing) {
+                                error = "Still processing photo — wait a moment, then save."
+                                return@clickable
+                            }
                             if (d.title.isBlank()) {
                                 error = "Title is required."
                                 return@clickable
@@ -536,6 +577,11 @@ fun RecipeEditorScreen(
                         if (hasPhoto) {
                             TextButton(
                                 onClick = {
+                                    // Invalidate any in-flight decode so a
+                                    // stale completion can't re-add the photo.
+                                    photoJob?.cancel()
+                                    photoGen += 1
+                                    photoProcessing = false
                                     draft = d.copy(photoOriginal = null, photoThumb = null)
                                 },
                                 modifier = Modifier.testTag("recipe-editor-photo-remove"),
@@ -1019,7 +1065,16 @@ fun RecipeEditorScreen(
                     TextButton(
                         onClick = {
                             photoSheetOpen = false
-                            cameraPreviewLauncher.launch(null)
+                            val uri = newCameraImageUri(context)
+                            if (uri == null) {
+                                error = "Couldn't start the camera — try again."
+                            } else {
+                                pendingCameraUri = uri
+                                runCatching { cameraLauncher.launch(uri) }
+                                    .onFailure {
+                                        error = "No camera app available on this device."
+                                    }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                             .testTag("recipe-editor-photo-take"),

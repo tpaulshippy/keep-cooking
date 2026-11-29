@@ -17,6 +17,17 @@ const val EDITOR_PHOTO_THUMB_EDGE = 256
 /** Largest accepted source file — guards decode/OOM on huge picks. */
 const val EDITOR_PHOTO_MAX_INPUT_BYTES = 12 * 1024 * 1024
 
+/**
+ * Decode bound: sampled decode keeps the in-memory bitmap at or under this
+ * longest edge (the full rendition is 1024, so 2048 gives headroom while
+ * bounding pixels on huge-but-highly-compressed sources that sail under the
+ * 12MB byte cap).
+ */
+const val EDITOR_PHOTO_DECODE_MAX_EDGE = 2048
+
+/** Pixel cap for the sampled decode (panoramas that fit the edge bound). */
+const val EDITOR_PHOTO_DECODE_MAX_PIXELS = 12_000_000
+
 /** JPEG quality for the full-size rendition. */
 const val EDITOR_PHOTO_JPEG_QUALITY = 80
 
@@ -66,21 +77,55 @@ fun computeDownscaleDims(srcW: Int, srcH: Int, maxEdge: Int = EDITOR_PHOTO_MAX_E
 }
 
 /**
+ * Power-of-two `inSampleSize` so a [srcW]×[srcH] image decodes within a
+ * [reqW]×[reqH] box and [maxPixels]. Pure/JVM-testable.
+ */
+internal fun calculateInSampleSize(
+    srcW: Int,
+    srcH: Int,
+    reqW: Int = EDITOR_PHOTO_DECODE_MAX_EDGE,
+    reqH: Int = EDITOR_PHOTO_DECODE_MAX_EDGE,
+    maxPixels: Int = EDITOR_PHOTO_DECODE_MAX_PIXELS,
+): Int {
+    var sample = 1
+    var w = srcW
+    var h = srcH
+    while ((w > reqW || h > reqH || w * h > maxPixels) && sample < 32) {
+        w /= 2
+        h /= 2
+        sample *= 2
+    }
+    return sample.coerceAtLeast(1)
+}
+
+/**
  * Reads [uri] and produces the two editor renditions: a longest-edge-1024
  * JPEG (q80) plus a 256px center-square-crop JPEG (q70), returned as data
- * URLs. EXIF orientation is applied to the pixels (framework ExifInterface)
- * and the re-encode strips all other EXIF. Returns null when the source
- * exceeds 12MB (check [isPhotoSourceTooLarge] first for the distinct
- * too-large error) or cannot be decoded. Runs on the caller's thread — call
- * from Dispatchers.IO.
+ * URLs. Bounds are decoded first and the pixels sampled down
+ * (`inSampleSize`) within [EDITOR_PHOTO_DECODE_MAX_EDGE] /
+ * [EDITOR_PHOTO_DECODE_MAX_PIXELS], so huge-but-highly-compressed sources
+ * that fit the 12MB byte cap can't OOM the full decode. EXIF orientation is
+ * applied to the pixels (framework ExifInterface) and the re-encode strips
+ * all other EXIF. Returns null when the source exceeds 12MB (check
+ * [isPhotoSourceTooLarge] first for the distinct too-large error) or cannot
+ * be decoded. Runs on the caller's thread — call from Dispatchers.IO.
  */
 fun processRecipePhoto(context: Context, uri: Uri): EditorPhotoData? {
     if (isPhotoSourceTooLarge(context, uri)) return null
     val bytes = readBytesCapped(context, uri, EDITOR_PHOTO_MAX_INPUT_BYTES + 1L) ?: return null
     if (bytes.size > EDITOR_PHOTO_MAX_INPUT_BYTES) return null
-    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    // Bounds first: never fully decode a huge image at full resolution.
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight)
+    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
     val upright = applyExifOrientation(bytes, decoded)
     try {
+        // applyExifOrientation returns the input when no transform applies;
+        // otherwise the full-size decoded frame is no longer needed.
+        if (upright !== decoded && !decoded.isRecycled) decoded.recycle()
         return renderEditorPhoto(upright)
     } finally {
         if (!upright.isRecycled) upright.recycle()
@@ -88,9 +133,9 @@ fun processRecipePhoto(context: Context, uri: Uri): EditorPhotoData? {
 }
 
 /**
- * Same renditions as [processRecipePhoto] from an in-memory frame (camera
- * [ActivityResultContracts.TakePicturePreview] thumbnail, already upright and
- * well under the size cap). Null when the frame cannot be encoded.
+ * Same renditions as [processRecipePhoto] from an already-decoded in-memory
+ * frame (already upright and well under the size cap). Null when the frame
+ * cannot be encoded.
  */
 fun processRecipeBitmap(bitmap: Bitmap): EditorPhotoData? {
     if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
@@ -163,9 +208,10 @@ private fun readBytesCapped(context: Context, uri: Uri, cap: Long): ByteArray? {
 }
 
 /**
- * Rotates [bitmap] per the EXIF orientation tag so camera/gallery frames land
- * upright (BitmapFactory ignores EXIF). Returns the original when no rotation
- * is needed or the tag is unreadable.
+ * Rotates/flips [bitmap] per the EXIF orientation tag so camera/gallery
+ * frames land upright (BitmapFactory ignores EXIF). All 8 EXIF orientations
+ * are mapped (mirrored variants included); returns the original when the
+ * orientation is normal or the tag is unreadable.
  */
 private fun applyExifOrientation(bytes: ByteArray, bitmap: Bitmap): Bitmap {
     val orientation = runCatching {
@@ -174,13 +220,24 @@ private fun applyExifOrientation(bytes: ByteArray, bitmap: Bitmap): Bitmap {
             android.media.ExifInterface.ORIENTATION_NORMAL,
         )
     }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
-    val degrees = when (orientation) {
-        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+    val matrix = Matrix()
+    when (orientation) {
+        android.media.ExifInterface.ORIENTATION_NORMAL -> return bitmap
+        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.postRotate(90f)
+            matrix.postScale(-1f, 1f)
+        }
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.postRotate(270f)
+            matrix.postScale(-1f, 1f)
+        }
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
         else -> return bitmap
     }
-    val matrix = Matrix().apply { postRotate(degrees) }
     return runCatching {
         Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }.getOrDefault(bitmap)

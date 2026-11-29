@@ -484,6 +484,11 @@ internal suspend fun saveRecipeEdit(
         existing.prepMinutes,
         existing.cookMinutes,
     )
+    // Blank and null both mean "no photo": normalize both sides before
+    // comparing, or a blank-vs-null no-op change would drop the server's
+    // large rendition.
+    val normalizedDraftOriginal = draft.photoOriginal?.ifBlank { null }
+    val normalizedExistingOriginal = existing.photoOriginal?.ifBlank { null }
     db.recipes().upsert(
         existing.copy(
             title = draft.title.ifBlank { existing.title },
@@ -495,8 +500,8 @@ internal suspend fun saveRecipeEdit(
             source = resolvedSource,
             sourceUrl = draft.sourceUrl,
             categoriesJson = JsonArray(cats.map { JsonPrimitive(it) }).toString(),
-            photoOriginal = draft.photoOriginal?.ifBlank { null },
-            photoLarge1024 = if (draft.photoOriginal?.ifBlank { null } != existing.photoOriginal) {
+            photoOriginal = normalizedDraftOriginal,
+            photoLarge1024 = if (normalizedDraftOriginal != normalizedExistingOriginal) {
                 null
             } else {
                 existing.photoLarge1024
