@@ -189,89 +189,98 @@ public struct RecipeEditorView: View {
 
     public var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    section(icon: nil, title: "Info", isExpanded: $infoExpanded, id: "info") {
-                        infoCard
-                    }
-                    section(icon: "timer", title: "Times", isExpanded: $timesExpanded, id: "times") {
-                        timesCard
-                    }
-                    section(icon: "text.quote", title: "Description", isExpanded: $descriptionExpanded, id: "description") {
-                        textCard(text: $descriptionText, id: "recipe-editor-description", minHeight: 140)
-                    }
-                    section(icon: "list.bullet", title: "Ingredients", isExpanded: $ingredientsExpanded, id: "ingredients") {
-                        textCard(text: $ingredientsText, id: "recipe-editor-ingredients-text", minHeight: 220, font: .body)
-                    }
-                    section(icon: "list.number", title: "Directions", isExpanded: $directionsExpanded, id: "directions") {
-                        textCard(text: $directionsText, id: "recipe-editor-directions-text", minHeight: 220)
-                    }
-                    section(icon: "note.text", title: "Notes", isExpanded: $notesExpanded, id: "notes") {
-                        textCard(text: $notesText, id: "recipe-editor-notes-text", minHeight: 120)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        DisclosureGroup(isExpanded: $nutritionExpanded) {
-                            nutritionCard
-                        } label: {
-                            sectionLabel(icon: "chart.pie", title: "Nutrition")
-                                .accessibilityIdentifier("recipe-editor-section-nutrition")
+            VStack(spacing: 0) {
+                header
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        section(icon: nil, title: "Info", isExpanded: $infoExpanded, id: "info") {
+                            infoCard
                         }
-                        .tint(.secondary)
+                        section(icon: "timer", title: "Times", isExpanded: $timesExpanded, id: "times") {
+                            timesCard
+                        }
+                        section(icon: "text.quote", title: "Description", isExpanded: $descriptionExpanded, id: "description") {
+                            textCard(text: $descriptionText, id: "recipe-editor-description", minHeight: 140)
+                        }
+                        section(icon: "list.bullet", title: "Ingredients", isExpanded: $ingredientsExpanded, id: "ingredients") {
+                            textCard(text: $ingredientsText, id: "recipe-editor-ingredients-text", minHeight: 220, font: .body)
+                        }
+                        section(icon: "list.number", title: "Directions", isExpanded: $directionsExpanded, id: "directions") {
+                            textCard(text: $directionsText, id: "recipe-editor-directions-text", minHeight: 220)
+                        }
+                        section(icon: "note.text", title: "Notes", isExpanded: $notesExpanded, id: "notes") {
+                            textCard(text: $notesText, id: "recipe-editor-notes-text", minHeight: 120)
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            DisclosureGroup(isExpanded: $nutritionExpanded) {
+                                nutritionCard
+                            } label: {
+                                sectionLabel(icon: "chart.pie", title: "Nutrition")
+                                    .accessibilityIdentifier("recipe-editor-section-nutrition")
+                            }
+                            .tint(.secondary)
+                        }
+                        .padding(.horizontal)
                     }
-                    .padding(.horizontal)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
                 }
-                .padding(.top, 8)
-                .padding(.bottom, 24)
             }
             .background(Color(.systemBackground))
-            .navigationTitle("Edit Recipe")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Color(red: 0xE5 / 255, green: 0x73 / 255, blue: 0x73 / 255))
-                            .frame(width: 36, height: 36)
-                            .background(Color(.secondarySystemFill))
-                            .clipShape(Circle())
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.primary.opacity(0.16), lineWidth: 0.75)
-                            )
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("recipe-editor-cancel")
-                    .accessibilityLabel("Discard changes")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        save()
-                    } label: {
-                        Image(systemName: "checkmark")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Color(red: 0x5B / 255, green: 0x9B / 255, blue: 0xD5 / 255))
-                            .clipShape(Circle())
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.white.opacity(0.35), lineWidth: 1)
-                            )
-                            .opacity(canSave ? 1 : 0.4)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .disabled(!canSave)
-                    .accessibilityIdentifier("recipe-editor-save")
-                    .accessibilityLabel("Save changes")
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
         .accessibilityIdentifier("recipe-editor")
+    }
+
+    // MARK: - Header (custom, Android-parity: neutral cancel circle,
+    // muted-blue save circle; no toolbar chrome so no clipping or halo)
+
+    private var header: some View {
+        HStack {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color(red: 0xE5 / 255, green: 0x73 / 255, blue: 0x73 / 255))
+                    .frame(width: 48, height: 48)
+                    .background(Color(.secondarySystemFill))
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.primary.opacity(0.16), lineWidth: 0.75)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("recipe-editor-cancel")
+            .accessibilityLabel("Discard changes")
+            Text("Edit Recipe")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("recipe-editor-title")
+                .frame(maxWidth: .infinity)
+            Button {
+                save()
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 48, height: 48)
+                    .background(Color(red: 0x5B / 255, green: 0x9B / 255, blue: 0xD5 / 255))
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.35), lineWidth: 1)
+                    )
+                    .opacity(canSave ? 1 : 0.4)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSave)
+            .accessibilityIdentifier("recipe-editor-save")
+            .accessibilityLabel("Save changes")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 
     // MARK: - Section scaffolding (dark card style)
