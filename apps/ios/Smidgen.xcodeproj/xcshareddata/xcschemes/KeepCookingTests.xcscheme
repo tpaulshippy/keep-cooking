@@ -62,6 +62,17 @@
                ReferencedContainer = "container:Smidgen.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "3156AFF12ED28E0E8B5EE845"
+               BuildableName = "KeepCookingUITests.xctest"
+               BlueprintName = "KeepCookingUITests"
+               ReferencedContainer = "container:Smidgen.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

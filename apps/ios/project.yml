@@ -305,6 +305,7 @@ schemes:
       config: Debug
       targets:
         - KeepCookingTests
+        - KeepCookingUITests
   KeepCookingWatch:
     build:
       targets:

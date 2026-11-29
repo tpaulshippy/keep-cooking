@@ -1974,6 +1974,11 @@ struct PantryTabView: View {
     @State private var internalLocation = "Pantry"
     var externalLocation: Binding<String>? = nil
     var onLocationsChange: (([String]) -> Void)? = nil
+    /// Names created through "New location…" that may not have items yet.
+    /// Reported locations only cover names with items (plus the selection),
+    /// so without this a created-but-empty location drops out of every
+    /// picker — shell and standalone — as soon as it isn't selected.
+    @State private var createdLocations = Set<String>()
     @State private var editTarget: PantrySnapshot?
     @State private var showNewLocationAlert = false
     @State private var newLocationName = ""
@@ -1996,12 +2001,13 @@ struct PantryTabView: View {
 
     /// Named locations: any string, default 'Pantry'. The header dropdown
     /// lists existing locations (+ Pantry default); the list filters/groups
-    /// by the selection. The selection itself is always included so a newly
-    /// created (still empty) location stays selectable.
+    /// by the selection. The selection and every created name are always
+    /// included so a newly created (still empty) location stays selectable.
     private var locations: [String] {
         var set = Set(live.map { $0.location.isEmpty ? "Pantry" : $0.location })
         set.insert("Pantry")
         set.insert(activeLocation)
+        set.formUnion(createdLocations)
         return Array(set).sorted()
     }
 
@@ -2128,11 +2134,12 @@ struct PantryTabView: View {
     }
 
     /// Creates a location from the "New location…" alert: trims whitespace,
-    /// selects it so new items default to it. The empty location stays
-    /// visible because `locations` always includes the selection.
+    /// records the name so it persists in every picker even while empty,
+    /// and selects it so new items default to it.
     private func createLocation() {
         let text = newLocationName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        createdLocations.insert(text)
         selectLocation(text)
         newLocationName = ""
     }
