@@ -48,8 +48,29 @@ public enum IngredientParser {
 
     // MARK: Parse
 
+    /// Step markers like "1.", "2)", "3." look like Doubles ("1." → 1.0)
+    /// but are numbered-step markers, not quantities. Pure decimals like
+    /// "1.5" still count as quantities.
+    static func isStepMarker(_ token: String) -> Bool {
+        guard token.count >= 2,
+              let last = token.last, last == "." || last == ")",
+              token.dropLast().allSatisfy({ $0.isNumber }),
+              !token.dropLast().isEmpty
+        else { return false }
+        return true
+    }
+
     /// Parse one ingredient line. Never returns nil — unparseable lines
     /// become ParsedIngredient(quantity: nil, unit: "", name: line).
+    ///
+    /// A leading step marker ("1.", "2)") is stripped and the remainder is
+    /// re-parsed for qty/unit, so "1. 2 cups flour" yields qty 2, unit cup,
+    /// name flour. A bare marker alone ("1.") is never a quantity.
+    ///
+    /// A qty only counts with a known unit or a short unitless noun phrase
+    /// (mirrors api/src/clip.ts): temperatures ("375 F", "375 degrees",
+    /// "375°F"), durations ("15 minutes until golden."), and long sentences
+    /// (> 6 words) are not ingredients.
     public static func parse(_ line: String) -> ParsedIngredient {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -58,6 +79,21 @@ public enum IngredientParser {
         var tokens = trimmed.split(separator: " ").map(String.init)
         guard !tokens.isEmpty else {
             return ParsedIngredient(quantity: nil, unit: "", name: trimmed, display: trimmed)
+        }
+
+        // Strip a leading step marker, then re-parse the remainder.
+        if isStepMarker(tokens[0]) {
+            guard tokens.count > 1 else {
+                return ParsedIngredient(quantity: nil, unit: "", name: trimmed, display: trimmed)
+            }
+            let remainder = tokens.dropFirst().joined(separator: " ")
+            let inner = parse(remainder)
+            guard inner.quantity != nil else {
+                // Not qty-led ("1. In medium bowl…") — keep the whole line
+                // as the name, matching historical behavior.
+                return ParsedIngredient(quantity: nil, unit: "", name: trimmed, display: trimmed)
+            }
+            return inner
         }
 
         // 1) Quantity: try mixed number "1 1/2", range "2-3", unicode, fraction, decimal.
@@ -96,6 +132,15 @@ public enum IngredientParser {
         if let first = tokens.first, let canon = canonicalUnit(first) {
             unit = canon
             tokens.removeFirst()
+        }
+
+        // 2b) Reject non-ingredients: a qty without a known unit only counts
+        // for a short unitless noun phrase — temperatures, durations, and
+        // long sentences are steps, not ingredients.
+        if quantity != nil, unit.isEmpty,
+           isRejectedUnitlessLine(trimmed, restWordCount: tokens.count)
+        {
+            return ParsedIngredient(quantity: nil, unit: "", name: trimmed, display: trimmed)
         }
 
         // 3) Rest is the name.
@@ -170,6 +215,19 @@ public enum IngredientParser {
     static func canonicalUnit(_ token: String) -> String? {
         let key = token.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".,"))
         return unitAliases[key]
+    }
+
+    /// True when a qty-led line with no known unit is not an ingredient:
+    /// temperatures ("375 F", "375 degrees", anything with "°"), durations
+    /// ("15 minutes until golden."), or long sentences (> 6 words).
+    /// Short unitless noun phrases ("1 large egg", "4 salmon fillets") pass.
+    static func isRejectedUnitlessLine(_ line: String, restWordCount: Int) -> Bool {
+        if line.contains("°") { return true }
+        if line.range(of: #"\b\d+\s*[FC]\b"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        if line.range(of: #"\bdegrees?\b"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        if line.range(of: #"\b(minutes?|mins?|hours?|hrs?|seconds?|secs?)\b"#,
+                      options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        return restWordCount > 6
     }
 
     static func buildDisplay(quantity: Double?, quantityText: String?, unit: String, name: String, fallback: String) -> String {

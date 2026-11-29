@@ -81,6 +81,8 @@ private suspend fun saveIngestDraft(container: AppContainer, draft: IngestDraft)
             householdId = "hh-demo",
             title = draft.title,
             servings = 4.0,
+            prepMinutes = draft.prepMinutes,
+            cookMinutes = draft.cookMinutes,
             source = draft.source,
             sourceUrl = draft.sourceUrl,
             updatedAt = now,
@@ -125,6 +127,8 @@ private suspend fun saveIngestDraft(container: AppContainer, draft: IngestDraft)
                 put("source", draft.source)
                 put("sourceUrl", draft.sourceUrl)
                 put("servings", 4.0)
+                draft.prepMinutes?.let { put("prepMinutes", it) }
+                draft.cookMinutes?.let { put("cookMinutes", it) }
                 put("isFavorite", false)
                 put("nutritionText", "")
                 put("categories", JsonArray(emptyList()))

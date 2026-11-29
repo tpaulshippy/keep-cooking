@@ -36,12 +36,47 @@ object IngredientParser {
         "slice" to "slice", "slices" to "slice", "pinch" to "pinch", "dash" to "dash",
     )
 
-    /** Parse one ingredient line. Never returns null — unparseable lines keep the whole line as name. */
+    /** Step markers like "1.", "2)", "3." look like Doubles ("1." → 1.0)
+     * but are numbered-step markers, not quantities. Pure decimals like
+     * "1.5" still count as quantities. */
+    fun isStepMarker(token: String): Boolean {
+        if (token.length < 2) return false
+        val last = token.last()
+        if (last != '.' && last != ')') return false
+        val head = token.dropLast(1)
+        return head.isNotEmpty() && head.all { it.isDigit() }
+    }
+
+    /** Parse one ingredient line. Never returns null — unparseable lines keep the whole line as name.
+     *
+     * A leading step marker ("1.", "2)") is stripped and the remainder is
+     * re-parsed for qty/unit, so "1. 2 cups flour" yields qty 2, unit cup,
+     * name flour. A bare marker alone ("1.") is never a quantity.
+     *
+     * A qty only counts with a known unit or a short unitless noun phrase
+     * (mirrors api/src/clip.ts): temperatures ("375 F", "375 degrees",
+     * "375°F"), durations ("15 minutes until golden."), and long sentences
+     * (> 6 words) are not ingredients. */
     fun parse(line: String): ParsedIngredient {
         val trimmed = line.trim()
         if (trimmed.isEmpty()) return ParsedIngredient(null, null, "", "", trimmed)
         val tokens = trimmed.split(" ").filter { it.isNotEmpty() }.toMutableList()
         if (tokens.isEmpty()) return ParsedIngredient(null, null, "", trimmed, trimmed)
+
+        // Strip a leading step marker, then re-parse the remainder.
+        if (isStepMarker(tokens[0])) {
+            if (tokens.size == 1) {
+                return ParsedIngredient(null, null, "", trimmed, trimmed)
+            }
+            val remainder = tokens.drop(1).joinToString(" ")
+            val inner = parse(remainder)
+            if (inner.quantity == null) {
+                // Not qty-led ("1. In medium bowl…") — keep the whole line
+                // as the name, matching historical behavior.
+                return ParsedIngredient(null, null, "", trimmed, trimmed)
+            }
+            return inner
+        }
 
         var quantity: Double? = null
         var quantityText: String? = null
@@ -84,6 +119,13 @@ object IngredientParser {
         if (tokens.isNotEmpty() && canonicalUnit(tokens[0]) != null) {
             unit = canonicalUnit(tokens[0])!!
             tokens.removeAt(0)
+        }
+
+        // Reject non-ingredients: a qty without a known unit only counts for
+        // a short unitless noun phrase — temperatures, durations, and long
+        // sentences are steps, not ingredients.
+        if (quantity != null && unit.isEmpty() && isRejectedUnitlessLine(trimmed, tokens.size)) {
+            return ParsedIngredient(null, null, "", trimmed, trimmed)
         }
 
         var name = tokens.joinToString(" ")
@@ -150,6 +192,18 @@ object IngredientParser {
     fun canonicalUnit(token: String): String? {
         val key = token.lowercase().trim('.', ',')
         return unitAliases[key]
+    }
+
+    /** True when a qty-led line with no known unit is not an ingredient:
+     * temperatures ("375 F", "375 degrees", anything with "°"), durations
+     * ("15 minutes until golden."), or long sentences (> 6 words).
+     * Short unitless noun phrases ("1 large egg", "4 salmon fillets") pass. */
+    fun isRejectedUnitlessLine(line: String, restWordCount: Int): Boolean {
+        if (line.contains("°")) return true
+        if (Regex("""\b\d+\s*[FC]\b""", RegexOption.IGNORE_CASE).containsMatchIn(line)) return true
+        if (Regex("""\bdegrees?\b""", RegexOption.IGNORE_CASE).containsMatchIn(line)) return true
+        if (Regex("""\b(minutes?|mins?|hours?|hrs?|seconds?|secs?)\b""", RegexOption.IGNORE_CASE).containsMatchIn(line)) return true
+        return restWordCount > 6
     }
 
     fun buildDisplay(quantity: Double?, quantityText: String?, unit: String, name: String, fallback: String): String {
