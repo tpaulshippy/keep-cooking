@@ -1,0 +1,36 @@
+apps/android/app/src/main/java/com/keepcooking/app/navigation/NavGraph.kt
+  h_6bbd00fe0a456a 498-504
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/EditorPhoto.kt
+  h_6bbd00fe0a456a 1-192
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/PhotoUrls.kt
+  h_6bbd00fe0a456a 9-14
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/RecipeEditorScreen.kt
+  h_6bbd00fe0a456a 5-7,55,78,90-91,110-117,320-363,461-463,469-471,477,495,501-502,507-508,520-546,1007-1061
+apps/android/app/src/test/java/com/keepcooking/app/EditorPhotoTest.kt
+  h_6bbd00fe0a456a 1-69
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 28-31,36,38-42,46-57,845-851,1075-1080
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 695-700,748-750
+apps/ios/Features/Library/RecipeEditorView.swift
+  h_6bbd00fe0a456a 17-18,57-71,147-149,152-160,292,295,393-432,443-575,580-592,606,616,968-990,1103-1258
+apps/web/src/display.test.ts
+  h_6bbd00fe0a456a 3,23-35,150-159
+apps/web/src/display.ts
+  h_6bbd00fe0a456a 25-31,35-41,237-240
+apps/web/src/main.ts
+  h_6bbd00fe0a456a 21,147-148,178-192,217-268,439-454,638-728,770-776
+apps/web/src/styles.css
+  h_6bbd00fe0a456a 140,142-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c05a9aad7a85b889e96359ba5b8366bd45693382",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
