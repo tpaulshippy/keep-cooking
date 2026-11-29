@@ -1365,7 +1365,12 @@ struct DrawerShellView: View {
                              showListsSheet: $showGroceryListsSheet)
             case .pantry:
                 PantryTabView(externalLocation: $pantryLocation,
-                    onLocationsChange: { pantryLocations = $0 })
+                    // Merge, don't replace: the tab only reports locations that
+                    // have items (plus the active one), so replacing would
+                    // drop newly created empty locations when switching away.
+                    onLocationsChange: { reported in
+                        pantryLocations = Array(Set(pantryLocations).union(reported)).sorted()
+                    })
             case .library:
                 LibraryHomeView()
             case .export:

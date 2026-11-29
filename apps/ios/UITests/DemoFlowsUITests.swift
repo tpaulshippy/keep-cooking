@@ -282,12 +282,32 @@ final class DemoFlowsUITests: XCTestCase {
         // The pill menu offers the locations + a way to create one.
         pill.tap()
         wait(app.buttons["New location…"], "New location entry missing")
-        // Screenshot the open menu, then dismiss without creating.
+        // Screenshot the open menu, then create a new empty location.
         sleep(1)
         let menuShot = app.screenshot()
         try? menuShot.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/kc-pantry-pill-menu-ios.png"))
         add(XCTAttachment(screenshot: menuShot))
-        app.tap() // tap outside to dismiss — no-op if already closed
+        app.buttons["New location…"].tap()
+        let nameField = app.textFields["Name"]
+        wait(nameField, "new location name field missing")
+        nameField.tap()
+        nameField.typeText("Garage")
+        app.buttons["Create"].tap()
+        sleep(1)
+        // The pill switches to the new location…
+        XCTAssertTrue(
+            pill.label.contains("Garage"),
+            "pill did not switch to the new location")
+        // …and the empty location survives switching away and back
+        // (the tab only reports locations with items, so the shell must
+        // merge rather than replace its list).
+        pill.tap()
+        wait(app.buttons["Pantry"], "Pantry entry missing")
+        app.buttons["Pantry"].tap()
+        sleep(1)
+        pill.tap()
+        wait(app.buttons["Garage"], "empty location lost after switching away")
+        app.buttons["Garage"].tap()
         sleep(1)
 
         let shot = app.screenshot()
