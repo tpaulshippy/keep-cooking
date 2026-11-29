@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support — Keep Cooking</title>
+  <meta name="description" content="Get help with Keep Cooking: contact support, browse quick answers, and find reviewer test info.">
+  <link rel="canonical" href="https://keepcooking.app/support.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Keep Cooking">
+  <meta property="og:title" content="Support — Keep Cooking">
+  <meta property="og:description" content="Get help with Keep Cooking: contact support, browse quick answers, and find reviewer test info.">
+  <meta property="og:url" content="https://keepcooking.app/support.html">
+  <meta property="og:image" content="https://keepcooking.app/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Keep Cooking logo and tagline: own your recipes, no subscriptions.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Support — Keep Cooking">
+  <meta name="twitter:description" content="Get help with Keep Cooking: contact support, browse quick answers, and find reviewer test info.">
+  <meta name="twitter:image" content="https://keepcooking.app/og-image.png">
+  <meta name="theme-color" content="#1a3c34">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav aria-label="Primary">
+      <a class="brand" href="/">Keep Cooking</a>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="/#tour">Features</a></li>
+        <li><a href="/#faq">FAQ</a></li>
+        <li><a class="btn btn-small" href="/#get">Get the app</a></li>
+      </ul>
+      <button class="nav-toggle" aria-expanded="false" aria-controls="nav-links" type="button"><span class="sr-only">Menu</span><span aria-hidden="true">☰</span></button>
+    </nav>
+  </header>
+  <main id="main">
+    <section aria-labelledby="support-title">
+      <p class="eyebrow">Support</p>
+      <h1 id="support-title">Get help</h1>
+      <p>Something not working, or just want to say hi? Write to <a href="mailto:support@keepcooking.app">support@keepcooking.app</a> — or open an issue on <a href="https://github.com/tpaulshippy/keep-cooking/issues">GitHub</a>, where the project lives.</p>
+      <p>When you write in, tell us your device (e.g. iPhone 15, iOS 17), the app version, and what you tapped before things went wrong. Screenshots help.</p>
+
+      <h2>Quick answers</h2>
+      <ul>
+        <li><strong>Do my recipes work offline?</strong> Yes. Your library lives on your devices — 15 starter recipes ship in the app — and edits queue locally, then converge when you're back online.</li>
+        <li><strong>How do I clip or share a recipe?</strong> Share a link from Safari, TikTok, Instagram, or YouTube to Keep Cooking, paste text or a link, or scan a cookbook page. The app parses it into a clean recipe you review before saving.</li>
+        <li><strong>How does cookbook scanning (OCR) work?</strong> Photograph a printed page (or pick one from your photo library) and the app scans its text on-device with Apple Vision — nothing leaves the device except the recipe you choose to save.</li>
+        <li><strong>How do I turn a meal plan into a grocery list?</strong> Add recipes to your week under Plan, then tap to add the whole week to your grocery list — sorted by aisle in one tap.</li>
+        <li><strong>How does end-to-end-encrypted household sync work?</strong> Create a household under Settings → End-to-end encryption, show the invite bundle, and paste it on your second device to join. Both devices display the same key id / hash prefix so you can confirm no tampering. Your sync code never leaves your devices — lose the code plus all joined devices and the synced data can't be recovered.</li>
+        <li><strong>How do I export or delete my data?</strong> Export anytime from the app: JSON, Markdown, self-contained HTML, Paprika, and YAML. Deleting a recipe, list, plan, or other record removes it from your devices and propagates a tombstone/soft-delete to your household backend and other devices; associated R2 photo bytes remain until manually removed. For help confirming deletion of server-held data, write to <a href="mailto:support@keepcooking.app">support@keepcooking.app</a>.</li>
+      </ul>
+
+      <h2>For app reviewers</h2>
+      <p>No login is required: the app opens directly to the recipe library with bundled seed recipes, and local library, planning, list, and export flows work offline. URL clipping and household sync require a connection. To check the live backend, test <a href="https://keepcooking.app/api/health">https://keepcooking.app/api/health</a> (expect HTTP 200).</p>
+
+      <h2>Privacy</h2>
+      <p>Keep Cooking runs no analytics, no cookies, and no trackers on this site — and the apps show no ads and do no cross-app tracking. Read the full policy: <a href="/privacy.html">Privacy</a>.</p>
+      <p><a href="/">← Back home</a></p>
+    </section>
+  </main>
+  <footer>
+    <nav aria-label="Footer">
+      <a href="https://github.com/tpaulshippy/keep-cooking">GitHub</a>
+      <a href="/app">Web app</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/support.html">Support</a>
+    </nav>
+    <p>© 2026 Keep Cooking · MIT License</p>
+  </footer>
+  <script src="/nav.js" defer></script>
+</body>
+</html>
