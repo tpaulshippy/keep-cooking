@@ -1,0 +1,20 @@
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 1967-1976,1978-1993,1999-2000,2004,2009,2013-2031,2036-2039,2042-2059,2092,2125-2126,2130-2139,2161
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 1046-1053,1127-1145,1291-1332,1367-1373
+apps/ios/Smidgen.xcodeproj/xcshareddata/xcschemes/KeepCookingTests.xcscheme
+  h_6bbd00fe0a456a 54-64
+apps/ios/UITests/DemoFlowsUITests.swift
+  h_6bbd00fe0a456a 469-521
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ffbe48483c886c1b4d8b44ff61b8de3332d73e6a",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
