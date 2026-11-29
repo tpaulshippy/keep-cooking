@@ -1,0 +1,20 @@
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 1627-1630,1634-1639,1654-1664,1666-1667,1669-1670,1672-1678,1681
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 1039-1040,1052-1076,1227-1263,1295-1296
+apps/ios/Features/Shop/ShopViews.swift
+  h_6bbd00fe0a456a 643,645-648,702,706-721,723-761,764-766,804
+apps/ios/UITests/DemoFlowsUITests.swift
+  h_6bbd00fe0a456a 139-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e99bf1ce390c9f7235a7c4945c39ff659e699be",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
