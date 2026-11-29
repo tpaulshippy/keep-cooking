@@ -1,7 +1,12 @@
 package com.keepcooking.app.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +54,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
@@ -71,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -81,11 +88,15 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.keepcooking.app.AppContainer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 
 /**
  * Recipe editor — Android parity with the iOS "Edit Recipe" sheet.
@@ -100,8 +111,17 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * Draft state lives in remember/mutableState; persisting goes through the
  * caller-supplied [onSave] (NavGraph's Room + sync-outbox write, the same
- * DAO/sync path detail uses). Photo capture is out of scope — the Photos
- * row is display-only. Difficulty / Notes / Nutrition text have no Room
+ * DAO/sync path detail uses). Photos are picked from the gallery
+ * ([ActivityResultContracts.PickVisualMedia]) or captured full-size with the
+ * camera ([ActivityResultContracts.TakePicture] into a FileProvider temp
+ * URI — the capture is delegated to the camera app, so no CAMERA runtime
+ * grant is needed here; the Shop live scanner requests it separately) via
+ * an action sheet, and live draft-only until Save: picked frames are
+ * downscaled on-device to a 1024-longest-edge JPEG (q80) plus a 256
+ * square-crop JPEG (q70), stored as data URLs in the draft that Coil renders
+ * directly (data: bypasses photo signing). NavGraph's save persists them
+ * into photoKeys.
+ * Difficulty / Notes / Nutrition text have no Room
  * columns (Paprika/server-contract extension fields), so they persist per
  * recipe in DataStore ([loadEditorExtras]/[saveEditorExtras]) and round-trip
  * in the sync envelope payload — no DB migration.
@@ -280,6 +300,34 @@ fun parseNutritionRows(text: String): List<Pair<String, String>> =
         if (key.isEmpty() || value.isEmpty()) null else key to value
     }
 
+/**
+ * Temp capture URI for [ActivityResultContracts.TakePicture] under the
+ * FileProvider cache path. Null when the file cannot be created. Full-size
+ * capture (unlike the TakePicturePreview thumbnail) so the 1024 rendition
+ * downscales instead of upscaling a small preview.
+ */
+private fun newCameraImageUri(context: Context): Uri? = runCatching {
+    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+    val file = File(dir, "editor_${System.currentTimeMillis()}.jpg")
+    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+}.getOrNull()
+
+/**
+ * Deletes a camera temp capture. Best-effort: tries the ContentResolver row
+ * first (FileProvider URIs), then the backing `cacheDir/camera/<name>` file.
+ * Gallery/media URIs must never be passed here — only FileProvider temps we
+ * created via [newCameraImageUri].
+ */
+private fun deleteCameraTempUri(context: Context, uri: Uri?) {
+    if (uri == null) return
+    runCatching { context.contentResolver.delete(uri, null, null) }
+    runCatching {
+        val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: return@runCatching
+        File(File(context.cacheDir, "camera"), name).delete()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeEditorScreen(
@@ -304,6 +352,88 @@ fun RecipeEditorScreen(
     var nutritionTable by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var photoSheetOpen by remember { mutableStateOf(false) }
+    // Photo pipeline state: one cancellable job + a generation counter. A new
+    // pick/camera shot cancels the in-flight decode and bumps the generation
+    // so stale completions (or a stale completion after Remove) are ignored.
+    // Save is disabled while photoProcessing so a fast Save can't persist the
+    // pre-photo draft and navigate away.
+    var photoProcessing by remember { mutableStateOf(false) }
+    var photoGen by remember { mutableStateOf(0) }
+    var photoJob by remember { mutableStateOf<Job?>(null) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    /** Downscales [uri] on IO and stores the renditions as data URLs in the draft. */
+    fun ingestPhotoUri(uri: Uri, tempCleanupUri: Uri? = null) {
+        // Cancel any in-flight decode and claim the next generation first so
+        // only this ingest's completion can land.
+        photoJob?.cancel()
+        photoGen += 1
+        val gen = photoGen
+        error = null
+        photoProcessing = true
+        photoJob = scope.launch {
+            try {
+                // ContentResolver size probe + decode both run on IO — never
+                // on the UI thread. The too-large case keeps its distinct
+                // error via the flag. Decoder/bitmap throws (corrupt file,
+                // recycled frame, OOM-adjacent IllegalArgument) map to the
+                // same "couldn't read" path instead of an uncaught launch
+                // failure with no error and a stuck photoProcessing.
+                var tooLarge = false
+                var decodeFailed = false
+                var pair: EditorPhotoData? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        if (isPhotoSourceTooLarge(context, uri)) {
+                            tooLarge = true
+                        } else {
+                            pair = processRecipePhoto(context, uri)
+                        }
+                    }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    decodeFailed = true
+                }
+                if (gen != photoGen) return@launch
+                val ready = pair
+                when {
+                    tooLarge -> error = "That photo is too large (over 12MB)."
+                    decodeFailed || ready == null -> error = "Couldn't read that photo — try another."
+                    else -> {
+                        error = null
+                        draft = draft?.copy(photoOriginal = ready.original, photoThumb = ready.thumb)
+                    }
+                }
+            } finally {
+                // Camera temps are single-use: drop the file once the decode
+                // finished, failed, or went stale/cancelled so cacheDir/camera
+                // never accumulates captures. Gallery URIs pass null here and
+                // are never deleted.
+                deleteCameraTempUri(context, tempCleanupUri)
+                if (gen == photoGen) photoProcessing = false
+            }
+        }
+    }
+    val pickLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> if (uri != null) ingestPhotoUri(uri) }
+    // Full-size capture into a FileProvider temp URI (no CAMERA runtime grant:
+    // the capture is delegated to the camera app, which owns the permission).
+    // Devices without a camera app surface a distinct error on launch.
+    // The temp file is single-use: deleted on cancel/failure here, and after
+    // the decode (success/stale/cancelled) inside ingestPhotoUri.
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val temp = pendingCameraUri
+        pendingCameraUri = null
+        if (success) {
+            if (temp != null) ingestPhotoUri(temp, tempCleanupUri = temp)
+        } else {
+            deleteCameraTempUri(context, temp)
+        }
+    }
 
     LaunchedEffect(recipeId) {
         draft = runCatching { loadRecipeEditDraft(container, recipeId) }.getOrNull()
@@ -349,8 +479,12 @@ fun RecipeEditorScreen(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF5B9BD5))
-                        .clickable(enabled = !saving) {
+                        .clickable(enabled = !saving && !photoProcessing) {
                             val d = draft ?: return@clickable
+                            if (photoProcessing) {
+                                error = "Still processing photo — wait a moment, then save."
+                                return@clickable
+                            }
                             if (d.title.isBlank()) {
                                 error = "Title is required."
                                 return@clickable
@@ -401,18 +535,23 @@ fun RecipeEditorScreen(
                     )
                     EditorDivider()
 
-                    // Photos (display-only): count + thumbnail/placeholder.
+                    // Photos: gallery pick + camera capture via an action sheet.
+                    // Renditions live draft-only as data URLs until Save; Coil
+                    // renders data: URLs directly (no photo signing).
                     val hasPhoto = !d.photoThumb.isNullOrBlank() || !d.photoOriginal.isNullOrBlank()
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
+                        Column(
+                            Modifier.weight(1f).testTag("recipe-editor-photo-status"),
+                        ) {
                             Text("Photos", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 if (hasPhoto) "1 photo" else "0 photos",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("photo-count"),
                             )
                         }
                         val thumbKey = d.photoThumb?.takeIf { it.isNotBlank() } ?: d.photoOriginal
@@ -430,18 +569,20 @@ fun RecipeEditorScreen(
                                 placeholder = rememberVectorPainter(Icons.Filled.Image),
                                 error = rememberVectorPainter(Icons.Filled.Image),
                                 onError = {
-                                    if (resolveGen == 0) {
+                                    if (resolveGen == 0 && !isPhotoDataUrl(thumbKey)) {
                                         invalidateSignedPhoto(thumbKey, photoCache)
                                         resolveGen = 1
                                     }
                                 },
                                 modifier = Modifier.size(96.dp).clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .testTag("recipe-editor-photo-thumb"),
                             )
                         } else {
                             Box(
                                 modifier = Modifier.size(96.dp).clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .testTag("recipe-editor-photo-thumb"),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -450,6 +591,38 @@ fun RecipeEditorScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(36.dp),
                                 )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            onClick = { photoSheetOpen = true },
+                            modifier = Modifier.testTag(
+                                if (hasPhoto) "recipe-editor-photo-change"
+                                else "recipe-editor-photo-add",
+                            ),
+                        ) {
+                            Text(
+                                if (hasPhoto) "Change" else "Add photo",
+                                color = Color(0xFF5B9BD5),
+                            )
+                        }
+                        if (hasPhoto) {
+                            TextButton(
+                                onClick = {
+                                    // Invalidate any in-flight decode so a
+                                    // stale completion can't re-add the photo.
+                                    photoJob?.cancel()
+                                    photoGen += 1
+                                    photoProcessing = false
+                                    draft = d.copy(photoOriginal = null, photoThumb = null)
+                                },
+                                modifier = Modifier.testTag("recipe-editor-photo-remove"),
+                            ) {
+                                Text("Remove", color = Color(0xFFE57373))
                             }
                         }
                     }
@@ -912,6 +1085,72 @@ fun RecipeEditorScreen(
                 )
             }
             Spacer(Modifier.height(24.dp))
+        }
+
+        // Photo source sheet: camera / library / cancel + privacy line.
+        // The choice only fills the draft — nothing persists until Save.
+        if (photoSheetOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { photoSheetOpen = false },
+                modifier = Modifier.testTag("recipe-editor-photo-sheet"),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                ) {
+                    TextButton(
+                        onClick = {
+                            photoSheetOpen = false
+                            val uri = newCameraImageUri(context)
+                            if (uri == null) {
+                                error = "Couldn't start the camera — try again."
+                            } else {
+                                pendingCameraUri = uri
+                                runCatching { cameraLauncher.launch(uri) }
+                                    .onFailure {
+                                        error = "No camera app available on this device."
+                                        pendingCameraUri = null
+                                        deleteCameraTempUri(context, uri)
+                                    }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("recipe-editor-photo-take"),
+                    ) {
+                        Text("Take photo", color = Color(0xFF5B9BD5))
+                    }
+                    TextButton(
+                        onClick = {
+                            photoSheetOpen = false
+                            pickLauncher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("recipe-editor-photo-library"),
+                    ) {
+                        Text("Choose from library", color = Color(0xFF5B9BD5))
+                    }
+                    TextButton(
+                        onClick = { photoSheetOpen = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            "Cancel",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        "Photos stay on this device until you save.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
         }
     }
 }

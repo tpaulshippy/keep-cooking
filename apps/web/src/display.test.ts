@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  safeHttpUrl, ingredientLabel, recipePhotoKey, formatMinutes, clampMinutes,
+  safeHttpUrl, isDataImageUrl, ingredientLabel, recipePhotoKey, formatMinutes, clampMinutes,
   clampServings, ingredientLine, ingredientsToText, textToIngredients,
   stepsToText, textToSteps, nutritionRows, editorPhotos,
 } from './display';
@@ -17,6 +17,19 @@ describe('safeHttpUrl', () => {
     expect(safeHttpUrl('')).toBeNull();
     expect(safeHttpUrl(null)).toBeNull();
     expect(safeHttpUrl('https://')).toBeNull();
+  });
+});
+
+describe('isDataImageUrl', () => {
+  it('matches data:image/*;base64 URLs only', () => {
+    expect(isDataImageUrl('data:image/jpeg;base64,/9j/')).toBe(true);
+    expect(isDataImageUrl('data:image/png;base64,iVBOR=')).toBe(true);
+    expect(isDataImageUrl('  data:image/webp;base64,UklGRg==  ')).toBe(true);
+    expect(isDataImageUrl('https://example.com/p.jpg')).toBe(false);
+    expect(isDataImageUrl('data:text/html;base64,PGgxPg==')).toBe(false);
+    expect(isDataImageUrl('data:image/jpeg,not-base64')).toBe(false);
+    expect(isDataImageUrl('')).toBe(false);
+    expect(isDataImageUrl(null)).toBe(false);
   });
 });
 
@@ -133,6 +146,16 @@ describe('editorPhotos', () => {
     const got = editorPhotos({ photoKeys: { original: 'photos/r/o.jpg', large1024: 'photos/r/1024.jpg', thumb: 'photos/r/thumb.jpg' } });
     expect(got.count).toBe(3);
     expect(got.key).toBe('photos/r/1024.jpg');
+    expect(got.legacyUrl).toBeNull();
+  });
+
+  it('passes picker data URLs through as the thumbnail key', () => {
+    const thumb = 'data:image/jpeg;base64,THUMB';
+    const large = 'data:image/jpeg;base64,LARGE';
+    const got = editorPhotos({ photoKeys: { original: large, large1024: large, thumb } });
+    expect(got.count).toBe(2);
+    expect(got.key).toBe(large);
+    expect(isDataImageUrl(got.key)).toBe(true);
     expect(got.legacyUrl).toBeNull();
   });
 

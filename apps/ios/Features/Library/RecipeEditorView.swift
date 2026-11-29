@@ -14,6 +14,8 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
+import PhotosUI
 
 /// Difficulty options. The selection is stored on the synced Recipe model
 /// (`difficulty`, nil = unspecified) — never local-only.
@@ -52,6 +54,21 @@ public struct RecipeEditorView: View {
     @State private var difficulty: RecipeDifficulty
     @State private var categoriesText: String
     @State private var photoUrlText: String
+    /// Local photo draft: data URLs produced by RecipePhoto.process for a
+    /// freshly picked/camera image. Prefer these over the URL field and
+    /// the stored model values for preview + save.
+    @State private var draftPhotoOriginal: String?
+    @State private var draftPhotoLarge: String?
+    @State private var draftPhotoThumb: String?
+    /// True once the user taps Remove: preview clears, count drops to the
+    /// URL field value, and save() Nils all three photo fields.
+    @State private var photoRemoved = false
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var showCamera = false
+    @State private var showPhotoSheet = false
+    @State private var showLibrary = false
+    @State private var photoLoading = false
+    @State private var photoError: String?
 
     @State private var prepText: String
     @State private var cookText: String
@@ -127,20 +144,20 @@ public struct RecipeEditorView: View {
 
     // MARK: - Derived display values
 
-    /// Renderable photos only: absolute http(s) URLs (relative R2 keys
-    /// have no public-URL resolver yet and render as placeholders).
+    /// Renderable photos only: absolute http(s) URLs plus inline data URLs
+    /// (locally picked photos). Relative R2 keys have no public-URL
+    /// resolver yet and render as placeholders.
     /// Matches the detail view's photoURL(forKey:) behavior.
     private var photoCount: Int {
-        Array(Set(
-            [photoUrlText, recipe.photoThumb ?? "", recipe.photoOriginal ?? ""]
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter {
-                    guard !$0.isEmpty, let u = URL(string: $0),
-                          let s = u.scheme?.lowercased()
-                    else { return false }
-                    return s == "http" || s == "https"
-                }
-        )).count
+        // Single user photo: 0 or 1 (picked draft, URL field, or stored
+        // value — never per-variant).
+        hasPhoto ? 1 : 0
+    }
+
+    /// Shared renderability check (http/https/data-image). Kept static so
+    /// previews and row logic agree.
+    static func isRenderablePhotoKey(_ raw: String) -> Bool {
+        RecipePhoto.isRenderable(raw)
     }
 
     private var sourceDomain: String {
@@ -272,10 +289,10 @@ public struct RecipeEditorView: View {
                         Circle()
                             .stroke(Color.white.opacity(0.35), lineWidth: 1)
                     )
-                    .opacity(canSave ? 1 : 0.4)
+                    .opacity(canSave && !photoLoading ? 1 : 0.4)
             }
             .buttonStyle(.plain)
-            .disabled(!canSave)
+            .disabled(!canSave || photoLoading)
             .accessibilityIdentifier("recipe-editor-save")
             .accessibilityLabel("Save changes")
         }
@@ -373,6 +390,46 @@ public struct RecipeEditorView: View {
                 photoThumb
             }
             .padding(.vertical, 12)
+            HStack(spacing: 8) {
+                if hasPhoto {
+                    Button {
+                        showPhotoSheet = true
+                    } label: {
+                        Label("Change", systemImage: "photo")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("recipe-editor-change")
+                    Button(role: .destructive) {
+                        removePhoto()
+                    } label: {
+                        Label("Remove", systemImage: "trash")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("recipe-editor-remove")
+                } else {
+                    Button {
+                        showPhotoSheet = true
+                    } label: {
+                        Label("Add photo", systemImage: "photo")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("recipe-editor-add")
+                }
+            }
+            .disabled(photoLoading)
+            Text("Stays on this device and syncs to your household only.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if photoLoading {
+                ProgressView("Loading photo…")
+                    .font(.caption)
+            }
+            if let photoError {
+                Text(photoError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("recipe-editor-status")
+            }
             TextField("Photo URL (optional)", text: $photoUrlText)
                 .font(.caption)
                 .textInputAutocapitalization(.never)
@@ -383,19 +440,169 @@ public struct RecipeEditorView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("recipe-editor-photo-url")
         }
+        .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images)
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            photoError = nil
+            photoLoading = true
+            Task { await loadPickedPhoto(item) }
+        }
+        .sheet(isPresented: $showPhotoSheet) {
+            photoChoiceSheet
+        }
+        .sheet(isPresented: $showCamera) {
+            RecipeCameraPicker { image in
+                photoError = nil
+                photoLoading = true
+                // Same 12MB source guard as the library path: estimate
+                // source bytes from a max-quality JPEG encode and reject
+                // before processing (the camera gives a decoded UIImage,
+                // so there are no raw transfer bytes to check).
+                if let src = image.jpegData(compressionQuality: 1.0),
+                   !RecipePhoto.sourceBytesOK(src) {
+                    photoError = "Photo too large (over 12 MB.)"
+                    photoLoading = false
+                    return
+                }
+                applyPickedImage(image)
+            }
+        }
+    }
+
+    /// "Add photo" choice sheet: Take photo / Choose from library / Cancel.
+    private var photoChoiceSheet: some View {
+        VStack(spacing: 12) {
+            Text("Add photo")
+                .font(.headline)
+#if os(iOS)
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button {
+                    showPhotoSheet = false
+                    showCamera = true
+                } label: {
+                    Label("Take photo", systemImage: "camera")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("recipe-editor-take")
+            }
+#endif
+            Button {
+                showPhotoSheet = false
+                showLibrary = true
+            } label: {
+                Label("Choose from library", systemImage: "photo.on.rectangle")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("recipe-editor-library")
+            Button("Cancel", role: .cancel) {
+                showPhotoSheet = false
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .padding()
+        .presentationDetents([.medium])
+        .accessibilityIdentifier("recipe-editor-sheet")
+    }
+
+    /// Any renderable photo in the current draft (picked data URL first,
+    /// then the URL field, then the stored model values).
+    private var hasPhoto: Bool {
+        if photoRemoved { return Self.isRenderablePhotoKey(photoUrlText) }
+        if draftPhotoThumb != nil || draftPhotoLarge != nil || draftPhotoOriginal != nil {
+            return true
+        }
+        if Self.isRenderablePhotoKey(photoUrlText) { return true }
+        if !photoRemoved {
+            if Self.isRenderablePhotoKey(recipe.photoThumb ?? "") { return true }
+            if Self.isRenderablePhotoKey(recipe.photoOriginal ?? "") { return true }
+        }
+        return false
+    }
+
+    /// Best preview key: draft data URL > URL field > stored model.
+    private var previewKey: String? {
+        if let d = draftPhotoThumb?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !d.isEmpty { return d }
+        if let d = draftPhotoLarge?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !d.isEmpty { return d }
+        if let d = draftPhotoOriginal?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !d.isEmpty { return d }
+        let url = photoUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Only a renderable URL wins: a non-renderable field (e.g. a raw
+        // R2 key seeded from the stored thumb) falls through so a
+        // renderable stored original still previews.
+        if !url.isEmpty, Self.isRenderablePhotoKey(url) { return url }
+        if !photoRemoved {
+            if let s = recipe.photoThumb?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !s.isEmpty { return s }
+            if let s = recipe.photoOriginal?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !s.isEmpty { return s }
+        }
+        return nil
+    }
+
+    @MainActor
+    private func loadPickedPhoto(_ item: PhotosPickerItem) async {
+        defer { photoLoading = false; pickerItem = nil }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                photoError = "Couldn't use that photo. Try a JPG or PNG under 12 MB."
+                return
+            }
+            guard RecipePhoto.sourceBytesOK(data) else {
+                photoError = "Photo too large (over 12 MB)."
+                return
+            }
+            guard let image = UIImage(data: data) else {
+                photoError = "Couldn't use that photo. Try a JPG or PNG under 12 MB."
+                return
+            }
+            applyPickedImage(image)
+        } catch {
+            photoError = "Couldn't use that photo. Try a JPG or PNG under 12 MB."
+        }
+    }
+
+    private func applyPickedImage(_ image: UIImage) {
+        defer { photoLoading = false }
+        guard let out = RecipePhoto.process(image) else {
+            photoError = "Couldn't use that photo. Try a JPG or PNG under 12 MB."
+            return
+        }
+        photoError = nil
+        photoRemoved = false
+        pickerItem = nil
+        draftPhotoOriginal = out.original
+        draftPhotoLarge = out.large
+        draftPhotoThumb = out.thumb
+    }
+
+    private func removePhoto() {
+        draftPhotoOriginal = nil
+        draftPhotoLarge = nil
+        draftPhotoThumb = nil
+        pickerItem = nil
+        photoRemoved = true
+        photoUrlText = ""
     }
 
     @ViewBuilder
     private var photoThumb: some View {
-        let keys: [String] = [photoUrlText, recipe.photoThumb ?? "", recipe.photoOriginal ?? ""]
-        let url = keys.lazy.compactMap { key -> URL? in
-            let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !k.isEmpty, let u = URL(string: k),
-                  let s = u.scheme?.lowercased(), s == "http" || s == "https"
-            else { return nil }
-            return u
-        }.first
-        if let url {
+        if let key = previewKey, RecipePhoto.isDataURL(key),
+           let ui = RecipePhoto.image(fromStored: key) {
+            Image(uiImage: ui)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 96, height: 96)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .accessibilityLabel("Recipe photo")
+                .accessibilityIdentifier("recipe-editor-photo-thumb")
+        } else if let key = previewKey,
+                  let url = URL(string: key),
+                  let scheme = url.scheme?.lowercased(),
+                  (scheme == "http" || scheme == "https") {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let img):
@@ -409,6 +616,7 @@ public struct RecipeEditorView: View {
             }
             .frame(width: 96, height: 96)
             .clipShape(RoundedRectangle(cornerRadius: 16))
+            .accessibilityIdentifier("recipe-editor-photo-thumb")
         } else {
             RoundedRectangle(cornerRadius: 16)
                 .fill(Color(.tertiarySystemFill))
@@ -418,6 +626,7 @@ public struct RecipeEditorView: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityIdentifier("recipe-editor-photo-thumb")
         }
     }
 
@@ -769,9 +978,34 @@ public struct RecipeEditorView: View {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         recipe.categories = cats
-        // Clearing the photo URL removes the thumbnail (nil, not ignored).
-        let photoRaw = photoUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
-        recipe.photoThumb = photoRaw.isEmpty ? nil : photoRaw
+        // Photo: a picked/camera draft wins (all three fields as data
+        // URLs so the existing photoKeys envelope carries them with zero
+        // API change). Remove Nils all three. Otherwise the URL field
+        // drives the thumb (clearing it removes all three); untouched
+        // stored originals survive so a title-only edit never drops them.
+        // A renderable URL typed after Remove is a replacement, not a
+        // removal: only keep the removal when the URL field is empty or
+        // non-renderable, so preview and save agree.
+        let photoRawForRemoval = photoUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveRemoved = photoRemoved && !Self.isRenderablePhotoKey(photoRawForRemoval)
+        if effectiveRemoved {
+            recipe.photoThumb = nil
+            recipe.photoOriginal = nil
+            recipe.photoLarge1024 = nil
+        } else if draftPhotoThumb != nil || draftPhotoLarge != nil || draftPhotoOriginal != nil {
+            recipe.photoThumb = draftPhotoThumb
+            recipe.photoLarge1024 = draftPhotoLarge
+            recipe.photoOriginal = draftPhotoOriginal
+        } else {
+            let photoRaw = photoUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if photoRaw.isEmpty {
+                recipe.photoThumb = nil
+                recipe.photoOriginal = nil
+                recipe.photoLarge1024 = nil
+            } else {
+                recipe.photoThumb = photoRaw
+            }
+        }
         // Editor metadata lives on the synced model (envelope keys), so it
         // survives cross-device sync. Verbatim text (even "") is stored so a
         // deliberate clear propagates; nil means never set.
@@ -884,3 +1118,176 @@ public struct RecipeEditorView: View {
         dismiss()
     }
 }
+
+// MARK: - Recipe photo pipeline (editor-local; sync-neutral)
+//
+// Pick from library (PhotosPicker) or camera (UIImagePickerController),
+// downscale locally, and persist as data URLs (data:image/jpeg;base64,…)
+// in the existing photoOriginal / photoLarge1024 / photoThumb string
+// fields so the sync envelope (photoKeys) carries them with zero API
+// change. Sizes: large = 1024 longest edge JPEG q80, thumb = 256
+// square-crop JPEG q70. UIGraphicsImageRenderer re-encode strips EXIF.
+// 12MB guard rejects oversized sources before decode.
+
+/// Namespace for the editor photo pipeline. Pure helpers except the
+/// UIImage render steps.
+enum RecipePhoto {
+    /// Hard cap on source bytes accepted (12MB guard).
+    static let maxSourceBytes = 12 * 1024 * 1024
+
+    /// True for values the UI can render: absolute http(s) URLs (remote)
+    /// or inline data URLs (locally picked photos).
+    static func isRenderable(_ raw: String?) -> Bool {
+        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !s.isEmpty else { return false }
+        if s.hasPrefix("data:image/") { return true }
+        guard let u = URL(string: s),
+              let scheme = u.scheme?.lowercased()
+        else { return false }
+        // Non-image data URLs (data:text/..., data:application/...) are
+        // not renderable: the preview only decodes data:image/.
+        return scheme == "http" || scheme == "https"
+    }
+
+    /// True for inline data URLs produced by this pipeline.
+    static func isDataURL(_ raw: String?) -> Bool {
+        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !s.isEmpty else { return false }
+        return s.hasPrefix("data:image/")
+    }
+
+    /// Decode an inline data URL to a UIImage. Returns nil for http(s)
+    /// URLs, R2 keys, garbage, or undecodable base64.
+    static func image(fromStored stored: String?) -> UIImage? {
+        guard let s = stored?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !s.isEmpty, s.hasPrefix("data:image/") else { return nil }
+        guard let comma = s.firstIndex(of: ",") else { return nil }
+        let b64 = String(s[s.index(after: comma)...])
+        guard !b64.isEmpty, let data = Data(base64Encoded: b64),
+              !data.isEmpty else { return nil }
+        return UIImage(data: data)
+    }
+
+    static func dataURL(jpegData: Data) -> String {
+        "data:image/jpeg;base64,\(jpegData.base64EncodedString())"
+    }
+
+    /// Downscale to `longEdge` longest-edge JPEG (aspect-fit). Re-encode
+    /// via UIGraphicsImageRenderer strips EXIF orientation artifacts.
+    static func resizedJPEG(_ image: UIImage, longEdge: CGFloat, quality: CGFloat) -> Data? {
+        let w = image.size.width, h = image.size.height
+        guard w > 0, h > 0 else { return nil }
+        let scale = longEdge / max(w, h)
+        let target: CGSize
+        if scale >= 1 {
+            target = CGSize(width: w, height: h)
+        } else {
+            target = CGSize(width: w * scale, height: h * scale)
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: target, format: format)
+        let drawn = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        return drawn.jpegData(compressionQuality: quality)
+    }
+
+    /// Square center-crop to `edge` x `edge` JPEG. The source is first
+    /// normalized through an orientation-aware renderer (drawing a
+    /// UIImage respects its EXIF orientation; raw cgImage pixels do not),
+    /// so portrait/rotated photos crop the visible frame. Re-encode
+    /// strips EXIF.
+    static func squareThumbJPEG(_ image: UIImage, edge: CGFloat, quality: CGFloat) -> Data? {
+        // Flatten orientation: draw (orientation-aware) into a .up image
+        // so the cgImage crop below operates in visible-frame coordinates.
+        let flat: UIImage = {
+            guard image.imageOrientation != .up else { return image }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
+            return renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: image.size))
+            }
+        }()
+        let w = flat.size.width, h = flat.size.height
+        guard w > 0, h > 0 else { return nil }
+        let side = min(w, h)
+        let crop = CGRect(
+            x: (w - side) / 2, y: (h - side) / 2,
+            width: side, height: side)
+        guard let cg = flat.cgImage?.cropping(to: crop.applying(
+            CGAffineTransform(scaleX: flat.scale, y: flat.scale)))
+        else { return nil }
+        let cropped = UIImage(cgImage: cg, scale: 1,
+            orientation: .up)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: edge, height: edge), format: format)
+        let drawn = renderer.image { _ in
+            cropped.draw(in: CGRect(x: 0, y: 0, width: edge, height: edge))
+        }
+        return drawn.jpegData(compressionQuality: quality)
+    }
+
+    /// Full pipeline for a picked/camera UIImage. Returns data URLs for
+    /// (original, large1024, thumb). Original is the 1024 re-encode (bounds
+    /// envelope size while keeping a full-frame image); large + original
+    /// share the same bytes. Nil when encoding fails or the 12MB guard trips.
+    static func process(_ image: UIImage) -> (original: String, large: String, thumb: String)? {
+        guard let largeData = resizedJPEG(image, longEdge: 1024, quality: 0.8),
+              largeData.count <= maxSourceBytes,
+              let thumbData = squareThumbJPEG(image, edge: 256, quality: 0.7),
+              thumbData.count <= maxSourceBytes
+        else { return nil }
+        let largeURL = dataURL(jpegData: largeData)
+        return (original: largeURL, large: largeURL,
+                thumb: dataURL(jpegData: thumbData))
+    }
+
+    /// Guard for raw picked bytes (PhotosPicker load): reject > 12MB
+    /// before UIImage decode to avoid memory spikes.
+    static func sourceBytesOK(_ data: Data) -> Bool {
+        !data.isEmpty && data.count <= maxSourceBytes
+    }
+}
+
+#if os(iOS)
+/// Camera capture sheet (UIImagePickerController). Mirrors OCRScanView's
+/// CameraPicker pattern but returns a UIImage for the photo pipeline.
+struct RecipeCameraPicker: UIViewControllerRepresentable {
+    var onImage: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let p = UIImagePickerController()
+        p.sourceType = .camera
+        p.delegate = context.coordinator
+        return p
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coord { Coord(parent: self) }
+
+    final class Coord: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: RecipeCameraPicker
+        init(parent: RecipeCameraPicker) { self.parent = parent }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let img = info[.originalImage] as? UIImage {
+                parent.onImage(img)
+            }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss()
+        }
+    }
+}
+#endif

@@ -25,13 +25,22 @@ import SwiftData
 /// Stored `photoThumb` values are relative R2 keys (e.g.
 /// `photos/<id>/thumb.jpg`) and there is no public-URL resolver wired yet, so
 /// those return nil and photos render as placeholders. Absolute http(s) URLs
-/// pass through for forward-compat.
+/// pass through for forward-compat, and inline data URLs
+/// (`data:image/...;base64,…`, written by the recipe editor photo picker)
+/// pass through so callers can detect them — render via
+/// `RecipePhoto.image(fromStored:)` (UIImage) since AsyncImage can't load
+/// data URLs.
 private func photoURL(forKey key: String?) -> URL? {
     guard let key, !key.isEmpty,
           let url = URL(string: key),
           let scheme = url.scheme?.lowercased(),
-          scheme == "http" || scheme == "https"
+          scheme == "http" || scheme == "https" || scheme == "data"
     else { return nil }
+    // Only remote URLs and inline data-image URLs resolve; relative R2
+    // keys have no scheme and fall out above.
+    if scheme == "data" {
+        return key.hasPrefix("data:image/") ? url : nil
+    }
     return url
 }
 
@@ -822,7 +831,13 @@ struct RecipeLibraryView: View {
 
     private func recipeThumb(for recipe: Recipe) -> some View {
         Group {
-            if let url = photoURL(forKey: recipe.photoThumb) {
+            if let ui = RecipePhoto.image(fromStored: recipe.photoThumb) {
+                Image(uiImage: ui)
+                    .resizable().scaledToFill()
+                    .frame(width: 52, height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            } else if let url = photoURL(forKey: recipe.photoThumb),
+                      url.scheme?.lowercased() != "data" {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let img): img.resizable().scaledToFill()
@@ -1046,7 +1061,12 @@ struct RecipeDetailView: View {
 
     @ViewBuilder
     private var heroHeader: some View {
-        if let url = photoURL(forKey: recipe.photoThumb) {
+        if let ui = RecipePhoto.image(fromStored: recipe.photoThumb) {
+            Image(uiImage: ui)
+                .resizable().scaledToFill()
+                .frame(height: 180).clipped()
+        } else if let url = photoURL(forKey: recipe.photoThumb),
+                  url.scheme?.lowercased() != "data" {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let img):
