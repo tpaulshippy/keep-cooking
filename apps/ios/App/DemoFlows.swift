@@ -1671,35 +1671,23 @@ struct ListsTabView: View {
             }
             .navigationTitle(selectedList?.name ?? "Shopping")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // Header dropdown: title menu with checkmark (current list).
-                ToolbarItem(placement: .principal) {
-                    Menu {
-                        ForEach(liveLists, id: \.id) { list in
-                            Button {
-                                selectedListId = list.id
-                            } label: {
-                                HStack {
-                                    Text(list.name)
-                                    if list.id == (selectedList?.id ?? "") {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
+            .toolbarTitleMenu {
+                ForEach(liveLists, id: \.id) { list in
+                    Button {
+                        selectedListId = list.id
+                    } label: {
+                        HStack {
+                            Text(list.name)
+                            if list.id == (selectedList?.id ?? "") {
+                                Image(systemName: "checkmark")
                             }
                         }
-                        Divider()
-                        Button("Grocery Lists…") { showListsSheet = true }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(selectedList?.name ?? "My Grocery List")
-                                .font(.headline)
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
                     }
-                    .accessibilityIdentifier("lists-title-menu")
                 }
+                Divider()
+                Button("Grocery Lists…") { showListsSheet = true }
+            }
+            .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Lists") { showListsSheet = true }
                         .accessibilityIdentifier("grocery-lists-button")
@@ -1986,31 +1974,18 @@ struct PantryTabView: View {
                 localSuggestNames: suggestCandidates)
             .navigationTitle(selectedLocation)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Menu {
-                        ForEach(locations, id: \.self) { loc in
-                            Button {
-                                selectedLocation = loc
-                            } label: {
-                                HStack {
-                                    Text(loc)
-                                    if loc == selectedLocation {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
+            .toolbarTitleMenu {
+                ForEach(locations, id: \.self) { loc in
+                    Button {
+                        selectedLocation = loc
+                    } label: {
+                        HStack {
+                            Text(loc)
+                            if loc == selectedLocation {
+                                Image(systemName: "checkmark")
                             }
                         }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(selectedLocation)
-                                .font(.headline)
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
                     }
-                    .accessibilityIdentifier("pantry-location-menu")
                 }
             }
             .sheet(item: $editTarget) { target in

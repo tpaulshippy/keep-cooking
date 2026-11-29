@@ -152,6 +152,7 @@ private struct BarcodePreviewView: UIViewControllerRepresentable {
 private final class BarcodePreviewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     private let onCode: (String) -> Void
     private var session: AVCaptureSession?
+    private var previewLayer: AVCaptureVideoPreviewLayer?
     /// Dedicated serial queue for ALL capture-session work (configuration,
     /// startRunning/stopRunning, metadata callbacks). The main thread only
     /// attaches the preview layer and publishes UI state.
@@ -181,10 +182,16 @@ private final class BarcodePreviewController: UIViewController, AVCaptureMetadat
                 let preview = AVCaptureVideoPreviewLayer(session: session)
                 preview.videoGravity = .resizeAspectFill
                 preview.frame = self.view.bounds
-                preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                self.previewLayer?.removeFromSuperlayer()
+                self.previewLayer = preview
                 self.view.layer.addSublayer(preview)
             }
         }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        previewLayer?.frame = view.bounds
     }
 
     override func viewWillDisappear(_ animated: Bool) {

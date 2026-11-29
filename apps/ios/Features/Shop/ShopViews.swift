@@ -614,104 +614,9 @@ public struct ShopListsView: View {
     public var body: some View {
         Group {
             if lists.isEmpty {
-                ContentUnavailableView("No lists yet", systemImage: "cart",
-                    description: Text("Add a week to a list from the Plan tab."))
+                emptyListsView
             } else {
-                List {
-                    // Search + Purchased filter + Sort By (spec chrome).
-                    Section {
-                        HStack {
-                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                            TextField("Search", text: $searchText)
-                                .submitLabel(.search)
-                        }
-                        HStack {
-                            Picker("Purchased", selection: $filter) {
-                                ForEach(GroceryFilter.allCases, id: \.self) { f in
-                                    Text(f.rawValue).tag(f)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            Spacer()
-                            Menu {
-                                Picker("Sort By", selection: $sort) {
-                                    ForEach(GrocerySort.allCases, id: \.self) { s in
-                                        Text(s.rawValue).tag(s)
-                                    }
-                                }
-                            } label: {
-                                Label("Sort By: \(sort.rawValue)", systemImage: "arrow.up.arrow.down")
-                                    .font(.subheadline)
-                            }
-                        }
-                    }
-                    ForEach(lists) { list in
-                        listProgressSection(for: list)
-                        ForEach(visibleAisles(in: list), id: \.self) { aisle in
-                            Section(groupHeader(aisle: aisle, count: visibleItems(in: list, aisle: aisle).count)) {
-                                ForEach(visibleItems(in: list, aisle: aisle)) { item in
-                                    itemRow(listId: list.id, item: item)
-                                }
-                            }
-                        }
-                        if !filteredChecked(in: list).isEmpty && filter != .toBuy {
-                            Section {
-                                DisclosureGroup(isExpanded: checkedBinding(for: list.id)) {
-                                    ForEach(filteredChecked(in: list)) { item in
-                                        itemRow(listId: list.id, item: item)
-                                    }
-                                } label: {
-                                    Text("Checked (\(filteredChecked(in: list).count))")
-                                        .font(.subheadline).foregroundStyle(.secondary)
-                                }
-                            }
-                        } else if list.items.isEmpty {
-                            Section {
-                                Text(onAddItem == nil ? "Nothing here yet." : "Nothing here yet — add the first item below.")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        if onAddItem != nil || onBarcode != nil {
-                            Section {
-                                HStack {
-                                    SuggestField(text: draftBinding(for: list.id),
-                                                 placeholder: "Add item",
-                                                 localCandidates: localSuggestNames,
-                                                 onPick: { name, aisle, barcode in
-                                        pickedMeta[list.id] = (name, aisle, barcode)
-                                    },
-                                                 onSubmit: { name, aisle, barcode in
-                                        submitDraft(for: list.id, name: name,
-                                                    aisle: aisle, barcode: barcode)
-                                    })
-                                    .accessibilityIdentifier("add-item-field-\(list.id)")
-                                    if onBarcode != nil {
-                                        Button {
-                                            showScannerFor = list.id
-                                        } label: {
-                                            Image(systemName: "barcode.viewfinder")
-                                        }
-                                        .accessibilityIdentifier("list-scan-button-\(list.id)")
-                                    }
-                                    Button("Add") {
-                                        let draft = draftText(for: list.id)
-                                        if let m = pickedMeta[list.id], m.name == draft {
-                                            submitDraft(for: list.id, name: draft,
-                                                        aisle: m.aisle, barcode: m.barcode)
-                                        } else {
-                                            submitDraft(for: list.id)
-                                        }
-                                    }
-                                        .buttonStyle(.bordered)
-                                        .disabled(draftText(for: list.id)
-                                            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                                }
-                            }
-                        }
-                    }
-                }
-                // Bottom scroll inset so the last rows clear the floating tab bar.
-                .contentMargins(.bottom, 48, for: .scrollContent)
+                filledListsView
             }
         }
         .safeAreaPadding(.bottom, 8)
@@ -722,6 +627,123 @@ public struct ShopListsView: View {
             BarcodeScannerStub { code in
                 onBarcode?(holder.id, code)
             }
+        }
+    }
+
+    private var emptyListsView: some View {
+        ContentUnavailableView {
+            Label("No lists yet", systemImage: "cart")
+        } description: {
+            Text("Add a week to a list from the Plan tab.")
+        }
+    }
+
+    private var filledListsView: some View {
+        VStack(spacing: 0) {
+            // Search + Purchased filter + Sort By (sticky controls).
+            VStack(spacing: 8) {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search", text: $searchText)
+                        .submitLabel(.search)
+                }
+                HStack {
+                    Picker("Purchased", selection: $filter) {
+                        ForEach(GroceryFilter.allCases, id: \.self) { f in
+                            Text(f.rawValue).tag(f)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Spacer()
+                    SwiftUI.Menu {
+                        ForEach(GrocerySort.allCases, id: \.self) { s in
+                            Button {
+                                sort = s
+                            } label: {
+                                HStack {
+                                    Text(s.rawValue)
+                                    if sort == s {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Sort By: \(sort.rawValue)", systemImage: "arrow.up.arrow.down")
+                            .font(.subheadline)
+                    }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            List {
+                ForEach(lists) { list in
+                    listProgressSection(for: list)
+                    ForEach(visibleAisles(in: list), id: \.self) { aisle in
+                        Section(groupHeader(aisle: aisle, count: visibleItems(in: list, aisle: aisle).count)) {
+                            ForEach(visibleItems(in: list, aisle: aisle)) { item in
+                                itemRow(listId: list.id, item: item)
+                            }
+                        }
+                    }
+                    if !filteredChecked(in: list).isEmpty && filter != .toBuy {
+                        Section {
+                            DisclosureGroup(isExpanded: checkedBinding(for: list.id)) {
+                                ForEach(filteredChecked(in: list)) { item in
+                                    itemRow(listId: list.id, item: item)
+                                }
+                            } label: {
+                                Text("Checked (\(filteredChecked(in: list).count))")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else if list.items.isEmpty {
+                        Section {
+                            Text(onAddItem == nil ? "Nothing here yet." : "Nothing here yet — add the first item below.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if onAddItem != nil || onBarcode != nil {
+                        Section {
+                            HStack {
+                                SuggestField(text: draftBinding(for: list.id),
+                                             placeholder: "Add item",
+                                             localCandidates: localSuggestNames,
+                                             onPick: { name, aisle, barcode in
+                                    pickedMeta[list.id] = (name, aisle, barcode)
+                                },
+                                             onSubmit: { name, aisle, barcode in
+                                    submitDraft(for: list.id, name: name,
+                                                aisle: aisle, barcode: barcode)
+                                })
+                                .accessibilityIdentifier("add-item-field-\(list.id)")
+                                if onBarcode != nil {
+                                    Button {
+                                        showScannerFor = list.id
+                                    } label: {
+                                        Image(systemName: "barcode.viewfinder")
+                                    }
+                                    .accessibilityIdentifier("list-scan-button-\(list.id)")
+                                }
+                                Button("Add") {
+                                    let draft = draftText(for: list.id)
+                                    if let m = pickedMeta[list.id], m.name == draft {
+                                        submitDraft(for: list.id, name: draft,
+                                                    aisle: m.aisle, barcode: m.barcode)
+                                    } else {
+                                        submitDraft(for: list.id)
+                                    }
+                                }
+                                    .buttonStyle(.bordered)
+                                    .disabled(draftText(for: list.id)
+                                        .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }
+                        }
+                    }
+                }
+            }
+            // Bottom scroll inset so the last rows clear the floating tab bar.
+            .contentMargins(.bottom, 48, for: .scrollContent)
         }
     }
 
