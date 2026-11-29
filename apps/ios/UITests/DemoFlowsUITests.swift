@@ -466,4 +466,70 @@ final class DemoFlowsUITests: XCTestCase {
             "pantry count should drop by exactly one")
         sleep(1)
     }
+
+    /// SwiftUI Menu actions surface as buttons or menu items depending on
+    /// the runtime: prefer the button, fall back to the menu item (the
+    /// same pattern testShopDelete uses for sheet/menu entries).
+    private func menuAction(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        let button = app.buttons[name]
+        return button.waitForExistence(timeout: 5) ? button : app.menuItems[name]
+    }
+
+    // MARK: 6 — pantry-location-pill: single header up top + new location.
+
+    func testPantryLocationPill() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        goDrawer(app, "drawer-pantry")
+        // The top-bar location pill is the single header: it exists…
+        let pill = id(app, "pantry-location-pill")
+        wait(pill, "pantry location pill missing")
+        // …and the old static section pill must be gone (no duplicate).
+        XCTAssertEqual(
+            app.descendants(matching: .any).matching(identifier: "section-pill").count,
+            0, "duplicate Pantry header still present")
+        sleep(1)
+
+        // The pill menu offers the locations + a way to create one.
+        pill.tap()
+        wait(menuAction(app, "New location…"), "New location entry missing")
+        // Screenshot the open menu, then create a new empty location.
+        sleep(1)
+        let menuShot = app.screenshot()
+        try? menuShot.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/kc-pantry-pill-menu-ios.png"))
+        add(XCTAttachment(screenshot: menuShot))
+        menuAction(app, "New location…").tap()
+        let nameField = app.textFields["Name"]
+        wait(nameField, "new location name field missing")
+        nameField.tap()
+        nameField.typeText("Garage")
+        app.buttons["Create"].tap()
+        sleep(1)
+        // The pill switches to the new location…
+        XCTAssertTrue(
+            pill.label.contains("Garage"),
+            "pill did not switch to the new location")
+        // …and the empty location survives switching away and back
+        // (created names persist in every picker even while empty).
+        pill.tap()
+        wait(menuAction(app, "Pantry"), "Pantry entry missing")
+        menuAction(app, "Pantry").tap()
+        sleep(1)
+        XCTAssertTrue(
+            pill.label.contains("Pantry"),
+            "pill did not switch back to Pantry")
+        pill.tap()
+        wait(menuAction(app, "Garage"), "empty location lost after switching away")
+        menuAction(app, "Garage").tap()
+        sleep(1)
+        XCTAssertTrue(
+            pill.label.contains("Garage"),
+            "pill did not switch back to Garage")
+
+        let shot = app.screenshot()
+        let url = URL(fileURLWithPath: "/tmp/kc-pantry-pill-ios.png")
+        try? shot.pngRepresentation.write(to: url)
+        add(XCTAttachment(screenshot: shot))
+    }
 }

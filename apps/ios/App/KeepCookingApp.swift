@@ -1043,6 +1043,14 @@ struct DrawerShellView: View {
     @State private var quickAdd: QuickAddKind? = nil
     /// Blank-recipe request forwarded to the library (single + menu entry).
     @State private var requestBlankRecipe = false
+    /// Pantry location state lives in the shell: the top-bar center slot is
+    /// the location picker pill on Pantry, so the selection + known-location
+    /// list live above and are passed down. New items default to the
+    /// selection; the tab reports its live locations back up.
+    @State private var pantryLocation = "Pantry"
+    @State private var pantryLocations: [String] = ["Pantry"]
+    @State private var showNewPantryLocation = false
+    @State private var newPantryLocationName = ""
     /// Recipe filter state (section + sheet + visible count): the top-bar
     /// center slot is the filter pill on Recipes, so it lives in the shell
     /// and is passed down. Filter SHEET UI stays in the library.
@@ -1116,6 +1124,25 @@ struct DrawerShellView: View {
             case .paste: PasteImportView()
             }
         }
+        // New pantry location from the top-bar pill Menu. Trims whitespace,
+        // selects the result so new items default to it; the tab's reported
+        // locations then include it (selection is part of that set).
+        .alert("New location", isPresented: $showNewPantryLocation) {
+            TextField("Name", text: $newPantryLocationName)
+            Button("Create") { createPantryLocation() }
+            Button("Cancel", role: .cancel) { newPantryLocationName = "" }
+        }
+    }
+
+    private func createPantryLocation() {
+        let text = newPantryLocationName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if !pantryLocations.contains(text) {
+            pantryLocations.append(text)
+            pantryLocations.sort()
+        }
+        pantryLocation = text
+        newPantryLocationName = ""
     }
 
     // MARK: Top bar — hamburger | pill | quick-add
@@ -1261,6 +1288,48 @@ struct DrawerShellView: View {
             }
             .accessibilityLabel("Shopping list: \(currentShoppingListName). Activate to change list.")
             .accessibilityIdentifier("shopping-list-pill")
+        } else if selection == .pantry {
+            // Single header for Pantry: the location picker pill. The tab
+            // below is plain content (no inner nav bar), so this Menu is
+            // the only title — matching locations the tab reports back up.
+            SwiftUI.Menu {
+                ForEach(pantryLocations, id: \.self) { loc in
+                    Button {
+                        pantryLocation = loc
+                    } label: {
+                        HStack {
+                            Text(loc)
+                            if loc == pantryLocation {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button {
+                    newPantryLocationName = ""
+                    showNewPantryLocation = true
+                } label: {
+                    Label("New location…", systemImage: "plus")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(pantryLocation)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+                .background(Color(.secondarySystemBackground))
+                .clipShape(Capsule())
+                .contentShape(Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Pantry location: \(pantryLocation). Activate to change location.")
+            .accessibilityIdentifier("pantry-location-pill")
         } else {
             Text(selection.title)
                 .font(.headline)
@@ -1295,7 +1364,13 @@ struct DrawerShellView: View {
                 ListsTabView(selectedListId: $shoppingListId,
                              showListsSheet: $showGroceryListsSheet)
             case .pantry:
-                PantryTabView()
+                PantryTabView(externalLocation: $pantryLocation,
+                    // Merge, don't replace: the tab only reports locations that
+                    // have items (plus the active one), so replacing would
+                    // drop newly created empty locations when switching away.
+                    onLocationsChange: { reported in
+                        pantryLocations = Array(Set(pantryLocations).union(reported)).sorted()
+                    })
             case .library:
                 LibraryHomeView()
             case .export:

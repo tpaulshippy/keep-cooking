@@ -1964,60 +1964,105 @@ struct PantryTabView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: [SortDescriptor(\PantryItem.name)]) private var items: [PantryItem]
     @Query private var shopLists: [ShoppingList]
-    @State private var selectedLocation = "Pantry"
+    /// Drawer-shell ownership: the top-bar pill is the single header there,
+    /// so the selection lives above and is shared by binding (with the live
+    /// location list reported back up for the pill menu). Standalone uses
+    /// (`PantryTabView()` in the More tab / iPad) fall back to internal
+    /// state — those contexts host a NavigationStack, so the title +
+    /// dropdown modifiers below still show there while staying inert in the
+    /// drawer, which has no stack.
+    @State private var internalLocation = "Pantry"
+    var externalLocation: Binding<String>? = nil
+    var onLocationsChange: (([String]) -> Void)? = nil
+    /// Names created through "New location…" that may not have items yet.
+    /// Reported locations only cover names with items (plus the selection),
+    /// so without this a created-but-empty location drops out of every
+    /// picker — shell and standalone — as soon as it isn't selected.
+    @State private var createdLocations = Set<String>()
     @State private var editTarget: PantrySnapshot?
+    @State private var showNewLocationAlert = false
+    @State private var newLocationName = ""
+
+    /// Active location regardless of host: shell binding in the drawer,
+    /// internal state standalone.
+    private var activeLocation: String {
+        externalLocation?.wrappedValue ?? internalLocation
+    }
+
+    private func selectLocation(_ loc: String) {
+        if let externalLocation {
+            externalLocation.wrappedValue = loc
+        } else {
+            internalLocation = loc
+        }
+    }
 
     private var live: [PantryItem] { items.filter { !$0.tombstoned } }
 
     /// Named locations: any string, default 'Pantry'. The header dropdown
     /// lists existing locations (+ Pantry default); the list filters/groups
-    /// by the selection.
+    /// by the selection. The selection and every created name are always
+    /// included so a newly created (still empty) location stays selectable.
     private var locations: [String] {
         var set = Set(live.map { $0.location.isEmpty ? "Pantry" : $0.location })
         set.insert("Pantry")
-        set.insert(selectedLocation)
+        set.insert(activeLocation)
+        set.formUnion(createdLocations)
         return Array(set).sorted()
     }
 
     private var filtered: [PantryItem] {
-        live.filter { ($0.location.isEmpty ? "Pantry" : $0.location) == selectedLocation }
+        live.filter { ($0.location.isEmpty ? "Pantry" : $0.location) == activeLocation }
     }
 
     var body: some View {
-        NavigationStack {
-            PantryView(items: snapshots, onBarcode: { code in
-                Task { await insertBarcode(code) }
-            }, onEdit: { editTarget = $0 }, onAdd: addItem,
-                localSuggestNames: suggestCandidates,
-                onDelete: deletePantryItem)
-            .navigationTitle(selectedLocation)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarTitleMenu {
-                ForEach(locations, id: \.self) { loc in
-                    Button {
-                        selectedLocation = loc
-                    } label: {
-                        HStack {
-                            Text(loc)
-                            if loc == selectedLocation {
-                                Image(systemName: "checkmark")
-                            }
+        // Plain content — no inner NavigationStack. In the drawer the shell
+        // pill is the single header; inside a host stack (More tab) the
+        // title + dropdown below still provide chrome there.
+        PantryView(items: snapshots, onBarcode: { code in
+            Task { await insertBarcode(code) }
+        }, onEdit: { editTarget = $0 }, onAdd: addItem,
+            localSuggestNames: suggestCandidates,
+            onDelete: deletePantryItem)
+        .navigationTitle(activeLocation)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleMenu {
+            ForEach(locations, id: \.self) { loc in
+                Button {
+                    selectLocation(loc)
+                } label: {
+                    HStack {
+                        Text(loc)
+                        if loc == activeLocation {
+                            Image(systemName: "checkmark")
                         }
                     }
                 }
             }
-            .sheet(item: $editTarget) { target in
-                EditPantryItemView(item: target,
-                    existingLocations: Array(Set(live.map {
-                        $0.location.isEmpty ? "Pantry" : $0.location
-                    })).sorted(),
-                    onSave: { name, notes, qty, inStock, bought, expires, aisle, loc in
-                        saveEdit(id: target.id, name: name, notes: notes,
-                                 quantity: qty, inStock: inStock, boughtAt: bought,
-                                 expiresAt: expires, aisle: aisle, location: loc)
-                    })
+            Divider()
+            Button("New location…") {
+                newLocationName = ""
+                showNewLocationAlert = true
             }
         }
+        .alert("New location", isPresented: $showNewLocationAlert) {
+            TextField("Name", text: $newLocationName)
+            Button("Create") { createLocation() }
+            Button("Cancel", role: .cancel) { newLocationName = "" }
+        }
+        .sheet(item: $editTarget) { target in
+            EditPantryItemView(item: target,
+                existingLocations: Array(Set(live.map {
+                    $0.location.isEmpty ? "Pantry" : $0.location
+                })).sorted(),
+                onSave: { name, notes, qty, inStock, bought, expires, aisle, loc in
+                    saveEdit(id: target.id, name: name, notes: notes,
+                             quantity: qty, inStock: inStock, boughtAt: bought,
+                             expiresAt: expires, aisle: aisle, location: loc)
+                })
+        }
+        .onAppear { onLocationsChange?(locations) }
+        .onChange(of: locations) { _, new in onLocationsChange?(new) }
     }
 
     private var snapshots: [PantrySnapshot] {
@@ -2050,7 +2095,7 @@ struct PantryTabView: View {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         context.insert(PantryItem(householdId: "hh-demo", name: text,
-            location: selectedLocation,
+            location: activeLocation,
             barcode: barcode ?? "",
             aisle: (aisle?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? guessAisle(for: text),
             boughtAt: Date(), deviceId: currentDeviceId()))
@@ -2083,9 +2128,20 @@ struct PantryTabView: View {
         item.updatedAt = Date()
         item.deviceId = currentDeviceId()
         try? context.save()
-        if (location.isEmpty ? "Pantry" : location) != selectedLocation {
-            selectedLocation = location.isEmpty ? "Pantry" : location
+        if (location.isEmpty ? "Pantry" : location) != activeLocation {
+            selectLocation(location.isEmpty ? "Pantry" : location)
         }
+    }
+
+    /// Creates a location from the "New location…" alert: trims whitespace,
+    /// records the name so it persists in every picker even while empty,
+    /// and selects it so new items default to it.
+    private func createLocation() {
+        let text = newLocationName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        createdLocations.insert(text)
+        selectLocation(text)
+        newLocationName = ""
     }
 
     /// Barcode match-or-create: existing barcode bumps updatedAt; otherwise
@@ -2109,7 +2165,7 @@ struct PantryTabView: View {
                 existing.deviceId = did
             } else {
                 context.insert(PantryItem(householdId: "hh-demo", name: name,
-                    location: selectedLocation, barcode: text, aisle: aisle,
+                    location: activeLocation, barcode: text, aisle: aisle,
                     boughtAt: Date(), deviceId: did))
             }
             try? context.save()
