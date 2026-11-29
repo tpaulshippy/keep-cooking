@@ -232,9 +232,9 @@ public struct RecipeEditorView: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.headline.weight(.bold))
+                            .font(.body.weight(.bold))
                             .foregroundStyle(.red)
-                            .frame(width: 40, height: 40)
+                            .frame(width: 32, height: 32)
                             .background(Color.red.opacity(0.12))
                             .clipShape(Circle())
                     }
@@ -246,11 +246,12 @@ public struct RecipeEditorView: View {
                         save()
                     } label: {
                         Image(systemName: "checkmark")
-                            .font(.headline.weight(.bold))
+                            .font(.body.weight(.bold))
                             .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 32, height: 32)
                             .background(Color.blue)
                             .clipShape(Circle())
+                            .opacity(canSave ? 1 : 0.4)
                     }
                     .disabled(!canSave)
                     .accessibilityIdentifier("recipe-editor-save")
