@@ -237,6 +237,8 @@ public struct RecipeEditorView: View {
                             .frame(width: 32, height: 32)
                             .background(Color.red.opacity(0.12))
                             .clipShape(Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityIdentifier("recipe-editor-cancel")
                     .accessibilityLabel("Discard changes")
@@ -252,6 +254,8 @@ public struct RecipeEditorView: View {
                             .background(Color.blue)
                             .clipShape(Circle())
                             .opacity(canSave ? 1 : 0.4)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .disabled(!canSave)
                     .accessibilityIdentifier("recipe-editor-save")
