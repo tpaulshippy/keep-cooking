@@ -11,8 +11,8 @@ GitHub: github.com/tpaulshippy/keep-cooking · Domain: KeepCooking.app
 - **Paprika parity:** one-tap clip from web / TikTok / Instagram / YouTube (caption + link), scan cookbook pages / cards, clipboard import; full Paprika import/export
 - **Cook mode:** hands-free steps, scaling, cross-off ingredients, tap-to-start timers, keep-screen-on
 - **Organize:** categories, cookbooks, advanced + saved search, duplicate finder, favorites
-- **Shop + pantry:** aisle-sorted grocery lists, multiple lists, pantry locations + expiry, barcode scan
-- **Plan:** day / week / month meal plan, reusable menus, add-a-week-to-list, calendar feed
+- **Shop + pantry (hidden in v1.0 — incomplete):** aisle-sorted grocery lists, multiple lists, pantry locations + expiry, barcode scan — temporarily hidden in UI; API/sync remain
+- **Plan:** day / week / month meal plan, reusable menus, calendar feed (add-a-week-to-list hidden in v1.0 with Shop UI)
 - **Sync + share:** iPhone + iPad + Android + web sync, family / household sharing, cookbook sharing, offline-first, export (JSON + Markdown + HTML with Schema.org + Paprika + YAML)
 - **Permissive open source:** MIT. No AGPL network-copyleft, no Commons Clause, no personal-use-only rider. Fork it, host it, sell hosting — keep your changes private if you want
 - **Native clients:** SwiftUI iPhone + iPad, Kotlin/Compose Android, TS/Vite web SPA. No PWA wrapper, no Electron
@@ -82,7 +82,7 @@ CI (`.github/workflows/`): `contract-check` (specs + examples + seeds),
 - Sync: E2E blind sync at parity across iOS/Android/web (invite codes + Sync now); 2-device convergence, offline demo (see `apps/ios/SYNC_TEST.md`)
 - Ingest: unified URL + photo + paste-text on all three clients, parser tests
 - Library: separate recipe editor from view, nutrition panel, `isFavorite` end-to-end, duplicate finder (3 seeded dupes caught), export multi-select + select-all
-- Cook/Plan/Shop: scaling + timer + week-plan → aisle-sorted list aggregation tests
+- Cook/Plan/Shop: scaling + timer + week-plan → aisle-sorted list aggregation tests (Shop UI hidden in v1.0 — incomplete; backend `/lists` + `/pantry` remain)
 
 Demos (real simulator recordings, iOS 26.5 iPhone 16 Pro): `docs/demos/offline-launch.mp4`
 (15 seeds, kill + relaunch persists), `ingest-save.mp4` (OCR scan → parse → save),

@@ -34,6 +34,9 @@ TODO — Keep Cooking listing copy unknown.
 ### Description (4000 chars)
 TODO — Keep Cooking listing copy unknown. Cover: what the app does (cookbook-page
 scan → recipes?), offline behavior, account/sync story, data/export story.
+NOTE (v1.0 scope): v1.0 ships without Shop/Pantry surfaces — Shop + pantry UI is
+temporarily hidden as incomplete; do not promise grocery lists, pantry, expiry,
+or barcode scan in listing copy.
 
 ### Keywords (100 chars, comma-separated, no spaces needed)
 TODO — Keep Cooking keywords unknown (e.g. recipes,cookbook,scan,... — confirm within 100-char limit).

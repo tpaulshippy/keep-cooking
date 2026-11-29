@@ -7,6 +7,8 @@
 //   2. ingest-save — OCRScanView: paste text → Parse → Save (fully local).
 //   3. plan-to-list — PlanView week → "Add week to list" aggregates into an
 //      aisle-sorted ShoppingList → check-off; cook mode reachable from detail.
+//      (HIDDEN: shop+pantry incomplete — entry points gated by
+//      ShopVisibility; writers/models/sync kept.)
 //
 // Accessibility identifiers (used by KeepCookingUITests):
 //   recipe-list, recipe-detail-title, cook-button, add-to-list-button,
@@ -15,6 +17,13 @@
 
 import SwiftUI
 import SwiftData
+
+// HIDDEN: shop+pantry incomplete — single kill-switch for all shop/pantry
+// UI entry points. Models, helpers, sync (envelopes/apply) stay intact.
+// Set to true to restore shop UI when it ships. TODO(hidden).
+private enum ShopVisibility {
+    static let enabled = false
+}
 
 // MARK: - Aisle guess (local heuristic for demo aggregation)
 
@@ -460,15 +469,21 @@ struct RecipeLibraryView: View {
                 }
                 .disabled(selection.isEmpty)
                 .accessibilityIdentifier("categorize-button")
-                Button {
-                    addSelectedToShoppingList()
-                } label: {
-                    Image(systemName: "cart.badge.plus")
-                        .font(.title3)
-                        .frame(minWidth: 44, minHeight: 44)
+                // HIDDEN: shop+pantry incomplete — bulk add-to-list button
+                // hidden until shop ships. Writer addSelectedToShoppingList()
+                // stays (no contract change). TODO(hidden): restore by
+                // deleting this `if` gate.
+                if ShopVisibility.enabled {
+                    Button {
+                        addSelectedToShoppingList()
+                    } label: {
+                        Image(systemName: "cart.badge.plus")
+                            .font(.title3)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(selection.isEmpty)
+                    .accessibilityIdentifier("bulk-add-to-list-button")
                 }
-                .disabled(selection.isEmpty)
-                .accessibilityIdentifier("bulk-add-to-list-button")
                 SwiftUI.Menu {
                     Button {
                         showCookbookPicker = true
@@ -767,6 +782,8 @@ struct RecipeLibraryView: View {
         try? context.save()
     }
 
+    /// HIDDEN: shop+pantry incomplete — writer kept (no contract change),
+    /// but its only caller (bulk-add button) is gated by ShopVisibility.
     /// Aggregates the selected recipes' ingredients into the "Shopping" list
     /// (same aisle-guess + scale pipeline as plan-to-list).
     private func addSelectedToShoppingList() {
@@ -1010,11 +1027,16 @@ struct RecipeDetailView: View {
                 }
                 .accessibilityIdentifier("edit-recipe-button")
                 .accessibilityLabel("Edit recipe")
-                Button { addToList() } label: {
-                    Image(systemName: "cart.badge.plus")
+                // HIDDEN: shop+pantry incomplete — add-to-list button hidden
+                // until shop ships. Writer addToList() stays (no contract
+                // change). TODO(hidden): restore by deleting this `if` gate.
+                if ShopVisibility.enabled {
+                    Button { addToList() } label: {
+                        Image(systemName: "cart.badge.plus")
+                    }
+                    .accessibilityIdentifier("add-to-list-button")
+                    .accessibilityLabel("Add to shopping list")
                 }
-                .accessibilityIdentifier("add-to-list-button")
-                .accessibilityLabel("Add to shopping list")
                 Button { addToPlan() } label: {
                     Image(systemName: "calendar.badge.plus")
                 }
@@ -1384,6 +1406,8 @@ struct RecipeDetailView: View {
         addedMessage = "Planned \(recipe.title) for tonight"
     }
 
+    /// HIDDEN: shop+pantry incomplete — writer kept (no contract change),
+    /// but its toolbar button is gated by ShopVisibility.
     private func addToList() {
         let deviceId = currentDeviceId()
         let inputs = recipe.ingredients.map { ing in
@@ -1439,7 +1463,11 @@ struct PlanTabView: View {
                 }
                 PlanView(entries: entries, menus: menuSnapshots,
                     recipeOptions: recipeOptions,
-                    onAddWeekToList: addWeekToList,
+                    // HIDDEN: shop+pantry incomplete — week-to-list action
+                    // disabled until shop ships (nil = inert). Writer
+                    // addWeekToList() stays (no contract change).
+                    // TODO(hidden): restore by passing addWeekToList.
+                    onAddWeekToList: ShopVisibility.enabled ? addWeekToList : nil,
                     onApplyMenu: applyMenu, onAddDay: addDay,
                     onSelectEntry: selectEntry, onDeleteEntry: deleteEntry,
                     onSaveMeal: saveMeal, onSearchRecipes: { _ in })
@@ -1602,6 +1630,8 @@ struct PlanTabView: View {
         confirm = count > 0 ? "Applied \(menu.name): \(count) meals planned" : "\(menu.name) has no entries to apply"
     }
 
+    /// HIDDEN: shop+pantry incomplete — writer kept (no contract change),
+    /// but PlanView receives nil for onAddWeekToList until shop ships.
     private func addWeekToList(_ weekStart: Date) {
         let cal = Calendar.current
         let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
@@ -1642,6 +1672,9 @@ struct PlanTabView: View {
 }
 
 // MARK: - Lists tab (live aisle-sorted lists + check-off)
+// HIDDEN: shop+pantry incomplete — view kept for compat (models, snapshots,
+// toggle/addItem helpers, sync envelopes unchanged) but unreachable: no
+// drawer row, tab, or link navigates here. TODO(hidden): restore entry points.
 
 struct ListsTabView: View {
     @Environment(\.modelContext) private var context
@@ -1717,12 +1750,17 @@ struct MoreTabView: View {
                 Section("Library") {
                     NavigationLink("Export") { RecipeExportView() }
                         .accessibilityIdentifier("more-export")
-                    NavigationLink {
-                        PantryTabView()
-                    } label: {
-                        Label("Pantry", systemImage: "refrigerator")
+                    // HIDDEN: shop+pantry incomplete — Pantry entry hidden
+                    // until shop ships. PantryTabView stays (no contract
+                    // change). TODO(hidden): restore by deleting this gate.
+                    if ShopVisibility.enabled {
+                        NavigationLink {
+                            PantryTabView()
+                        } label: {
+                            Label("Pantry", systemImage: "refrigerator")
+                        }
+                        .accessibilityIdentifier("more-pantry")
                     }
-                    .accessibilityIdentifier("more-pantry")
                     NavigationLink {
                         MenusTabView()
                     } label: {
@@ -1746,6 +1784,9 @@ struct MoreTabView: View {
 }
 
 // MARK: - Pantry tab (live SwiftData → PantryView snapshots)
+// HIDDEN: shop+pantry incomplete — view kept for compat (model, snapshots,
+// addItem/insertBarcode helpers unchanged) but unreachable: entry links are
+// gated by ShopVisibility. TODO(hidden): restore entry points.
 
 struct PantryTabView: View {
     @Environment(\.modelContext) private var context

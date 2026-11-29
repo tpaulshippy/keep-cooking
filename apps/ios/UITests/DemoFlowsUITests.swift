@@ -113,33 +113,24 @@ final class DemoFlowsUITests: XCTestCase {
         sleep(2)
     }
 
-    // MARK: 3 — plan-to-list: week → aggregate → aisle-sorted check-off (+cook).
+    // MARK: 3 — plan-to-list: HIDDEN (shop incomplete) — assert no entry points.
+    // TODO(hidden): restore week → aggregate → check-off flow when shop ships.
 
     func testPlanToList() throws {
         let app = XCUIApplication()
         app.launch()
 
-        // Week plan with demo entries (Mon/Wed/Fri dinners, seeded offline).
-        // Drawer-only nav: sections switch through the drawer (no bottom bar).
+        // Shop entry points must stay hidden: no Add-week button, no Lists row.
         goDrawer(app, "drawer-plan")
-        wait(app.buttons["Add week to list"], "Add-week button missing")
+        XCTAssertFalse(app.buttons["Add week to list"].waitForExistence(timeout: 5), "Add-week button should be hidden")
         sleep(1)
-        app.buttons["Add week to list"].tap()
-        wait(id(app, "week-to-list-confirm"), "week-to-list confirmation missing")
-        sleep(2)
 
-        // Aggregated, aisle-sorted list → check off the first item.
-        // (Lists lives in the drawer; Shopping/Lists switch via drawer rows.)
-        goDrawer(app, "drawer-lists")
-        let weeklyHeader = app.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS 'Weekly shop'")).firstMatch
-        wait(weeklyHeader, "Weekly shop list missing")
-        let listsView = id(app, "lists-view")
-        wait(listsView, "lists view missing")
-        let firstItem = listsView.descendants(matching: .button).firstMatch
-        wait(firstItem, "no shoppable item")
-        firstItem.tap()
-        sleep(2)
+        // Drawer must not offer a Lists/Shopping row while hidden.
+        let hamburger = app.buttons["drawer-hamburger"]
+        XCTAssertTrue(hamburger.waitForExistence(timeout: 5), "drawer hamburger missing")
+        hamburger.tap()
+        sleep(1)
+        XCTAssertFalse(id(app, "drawer-lists").waitForExistence(timeout: 3), "drawer-lists should be hidden")
 
         // Cook mode reachable from a recipe: scaler + step pager.
         goDrawer(app, "drawer-recipes")

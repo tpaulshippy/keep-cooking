@@ -23,9 +23,10 @@
             android:targetPackage="com.keepcooking.app"
             android:targetClass="com.keepcooking.app.MainActivity" />
     </shortcut>
+    <!-- TODO(hidden): add-to-list entry hidden as incomplete — intent/data path retained. -->
     <shortcut
         android:shortcutId="add_to_list"
-        android:enabled="true"
+        android:enabled="false"
         android:icon="@mipmap/ic_launcher"
         android:shortcutShortLabel="@string/shortcut_add_to_list"
         android:shortcutLongLabel="@string/shortcut_add_to_list">

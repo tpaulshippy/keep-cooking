@@ -12,9 +12,9 @@ Framework choice: no framework — plain TypeScript + Vite. The app is form-and-
 | `/app/recipes` | Library list + search |
 | `/app/recipes/:id` | Recipe detail + delete |
 | `/app/cook/:id` | Cook mode: steps + serving scaler + timers + cross-off |
-| `/app/plan` | Plan day/week + aggregate week to list |
-| `/app/lists` | Shop lists (aisle-sorted) + pantry |
-| `/app/menus` | Menus list + apply to week + add week to list |
+| `/app/plan` | Plan day/week (week-to-list hidden for now) |
+| `/app/lists` | Hidden/incomplete — resolves to Home (shop lists + pantry) |
+| `/app/menus` | Menus list + apply to week ("add week to list" hidden for now) |
 | `/app/ingest` | Clip URL / caption / clipboard (online API, offline draft fallback) |
 | `/app/settings` | API base, enroll, push/pull, share link, export JSON + Markdown |
 
@@ -60,7 +60,8 @@ static host's SPA fallback is wired**, and the router parses
 ## Offline model
 
 All collections (recipes, plans, menus, lists, pantry) persist in
-`localStorage` (`kc.*` keys). Mutations write a `SyncEnvelope`
+`localStorage` (`kc.*` keys). The lists/pantry store + sync code stays intact
+but the shop UI is temporarily hidden (see routes table). Mutations write a `SyncEnvelope`
 `{id, updatedAt, deviceId, deleted?, entity, payload}` to the collection and
 append it to the `kc.outbox` queue. Merge is last-writer-wins on
 `updatedAt`; ties take the incoming (remote) envelope for deterministic

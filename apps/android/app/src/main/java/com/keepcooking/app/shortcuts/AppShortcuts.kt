@@ -46,6 +46,8 @@ import kotlinx.serialization.json.jsonArray
 object AppShortcuts {
     const val ACTION_ADD_RECIPE = "com.keepcooking.app.ADD_RECIPE"
     const val ACTION_START_TIMER = "com.keepcooking.app.START_TIMER"
+    // TODO(hidden): add-to-list shortcut entry hidden as incomplete — the
+    // ACTION_ADD_TO_LIST Room/outbox data path in handleShortcutAction stays.
     const val ACTION_ADD_TO_LIST = "com.keepcooking.app.ADD_TO_LIST"
     const val ACTION_NEXT_STEP = "com.keepcooking.app.NEXT_STEP"
     const val ACTION_PREV_STEP = "com.keepcooking.app.PREV_STEP"
@@ -145,6 +147,7 @@ object AppShortcuts {
                 "Timer set for $minutes minutes: $label."
             }
             ACTION_ADD_TO_LIST -> {
+                // TODO(hidden): list UI hidden as incomplete — data path retained.
                 val name = (extras[EXTRA_ITEM] as? String)?.trim().orEmpty()
                 if (name.isEmpty()) return "Tell me what to add to the list."
                 val lists = db.shoppingLists().liveLists()

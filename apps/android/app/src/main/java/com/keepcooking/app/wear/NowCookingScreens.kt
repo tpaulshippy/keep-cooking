@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 /**
  * Now-cooking companion screens — parity with iOS watch/WatchViews.swift
  * (WatchRootView: Steps / Timers / Lists tabs).
+ * TODO(hidden): Lists tab hidden as incomplete — WatchListPane + snapshot
+ * data paths below are retained.
  *
  * Phone-side data layer + Wear OS Compose stubs: these are plain Material3
  * screens reading [WatchStore]/[WidgetSnapshotStore] so they run in the phone
@@ -67,7 +69,8 @@ fun NowCookingScreen() {
     Scaffold(topBar = { TopAppBar(title = { Text("Now Cooking") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TabRow(selectedTabIndex = tab) {
-                listOf("Steps", "Timers", "Lists").forEachIndexed { i, label ->
+                // TODO(hidden): Lists tab hidden as incomplete — WatchListPane retained.
+                listOf("Steps", "Timers").forEachIndexed { i, label ->
                     Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
                 }
             }
@@ -79,6 +82,7 @@ fun NowCookingScreen() {
                     tickers = tickers,
                     scope = scope,
                 )
+                // TODO(hidden): unreachable while the Lists tab is hidden.
                 2 -> WatchListPane()
             }
         }

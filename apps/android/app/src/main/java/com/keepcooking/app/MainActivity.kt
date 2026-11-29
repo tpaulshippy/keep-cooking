@@ -21,7 +21,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Single-activity shell. Parity with iOS PhoneTabView: bottom NavigationBar
- * with the 5 tabs (Recipes / Plan / Lists / Library / More); Cook is a
+ * with the visible tabs (Recipes / Plan / Library / More — Lists hidden as
+ * incomplete, see NavGraph TODO(hidden)); Cook is a
  * recipe-launched flow, Ingest a launched destination. Also owns ACTION_SEND
  * clip intake (parity with ShareExtension) and app-shortcut dispatch
  * (parity with KeepCookingIntents).

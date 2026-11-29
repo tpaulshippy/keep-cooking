@@ -2,6 +2,10 @@
 // resolve to the same index.html — the Worker assets handler falls back
 // unknown /app/* paths to /app/index.html (documented in README) — and the
 // pathname after the base resolves the view client-side.
+//
+// NOTE(hidden): `/app/lists` (shop/pantry) is temporarily hidden — it parses
+// to home so old links/bookmarks land safely. The `lists` route name and the
+// view/store/sync code stay intact but unreachable until re-enabled.
 
 export const BASE = '/app';
 
@@ -45,7 +49,9 @@ export function parsePath(pathname: string): Route {
     return id === null ? { name: 'home', params: {} } : { name: 'cook', params: { id } };
   }
   if (a === 'plan') return { name: 'plan', params: {} };
-  if (a === 'lists') return { name: 'lists', params: {} };
+  // TODO(hidden): shop/pantry incomplete — `/app/lists` resolves home for now.
+  // Keep the `lists` RouteName + viewLists/store/sync code intact (unreachable).
+  if (a === 'lists') return { name: 'home', params: {} };
   if (a === 'menus') return { name: 'menus', params: {} };
   if (a === 'ingest') return { name: 'ingest', params: {} };
   if (a === 'settings') return { name: 'settings', params: {} };

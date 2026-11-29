@@ -590,7 +590,9 @@ fun KeepCookingNav() {
             NavigationBar {
                 val backStack by navController.currentBackStackEntryAsState()
                 val current = backStack?.destination
-                TopDestination.entries.forEach { dest ->
+                // TODO(hidden): Lists hidden as incomplete — filtered from the
+                // bottom bar; the "lists" route below redirects to Recipes.
+                TopDestination.entries.filterNot { it == TopDestination.Lists }.forEach { dest ->
                     NavigationBarItem(
                         selected = current?.hierarchy?.any { it.route == dest.route } == true,
                         onClick = {
@@ -624,7 +626,20 @@ fun KeepCookingNav() {
                 )
             }
             composable(TopDestination.Plan.route) { PlanScreen(container) }
-            composable(TopDestination.Lists.route) { ShopScreen(container) }
+            // TODO(hidden): Lists UI hidden as incomplete — route kept for
+            // compat and redirects to Recipes. Do not delete ShopScreen.kt,
+            // ShopHelpers.kt, PlanAggregation.kt, DAOs, or SyncEngine list paths.
+            composable(TopDestination.Lists.route) {
+                LaunchedEffect(Unit) {
+                    navController.navigate(TopDestination.Recipes.route) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+            }
             composable(TopDestination.Library.route) {
                 var rows by remember { mutableStateOf(listOf<LibraryRecipeRow>()) }
                 LaunchedEffect(Unit) { rows = loadLibraryRows(container) }

@@ -78,7 +78,7 @@ Unit suite (touched files it compiles): `xcodebuild test -scheme KeepCookingTest
 |---|---|---|
 | `offline-launch.mp4` | 31.8s / 1.7MB | Fresh install → Recipes lists 15 seeded recipes (Avocado Toast, Banana Bread, …) with zero backend; kill + relaunch → list persists (SwiftData offline-first). |
 | `ingest-save.mp4` | 39.3s / 1.9MB | More → Scan cookbook (OCR) → type “Cream of Mushroom / 8 oz mushrooms / 2 cups cream / Simmer 20 minutes.” → **Parse text** → editable preview (`strategy=ocr confidence=0.70`) → **Save recipe** → green “Saved OCR recipe” confirmation. 3 taps, fully local. |
-| `plan-to-list.mp4` | 49.2s / 1.5MB | Plan tab week view (Mon/Wed/Fri dinners seeded offline) → **Add week to list** → “Added 1 items to Weekly shop” → Lists tab: Weekly shop aisle-sorted (“salt · 3 tsp · spices”) → check-off → recipe detail → **Cook** → cook-mode step pager + Next. |
+| `plan-to-list.mp4` | 49.2s / 1.5MB | Plan tab week view (Mon/Wed/Fri dinners seeded offline) → **Add week to list** → “Added 1 items to Weekly shop” → Lists tab: Weekly shop aisle-sorted (“salt · 3 tsp · spices”) → check-off → recipe detail → **Cook** → cook-mode step pager + Next. **Note (v1.0): legacy recording — Shop/Lists UI is currently hidden as incomplete.** |
 
 ## Gaps / stubs (nothing faked)
 
@@ -117,7 +117,8 @@ the same flow on iOS + Android against Room/SwiftData offline-first:
    day+meal plans intact (reports skipped count); toggle OFF overwrites
    (conflicts tombstoned first, LWW via `updatedAt`).
 4. Plan tab day/week/month shows applied entries; **Add week to list**
-   aggregates menu-applied recipes into the aisle-sorted grocery list.
+   aggregates menu-applied recipes into the aisle-sorted grocery list
+   (hidden in current UI in v1.0 — Shop/Lists surfaces incomplete).
 5. Offline edit (airplane mode) → reconnect → converges via `SyncEnvelope`
    `entity: "menu"` outbox/LWW path like plans/lists (see
    `MenuPlanningTests` iOS / `MenuPlanningTest` Android for helper-unit

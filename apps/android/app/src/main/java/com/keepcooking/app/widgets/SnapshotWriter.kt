@@ -13,6 +13,8 @@ import java.time.format.DateTimeFormatter
  * Main-app helper: rebuilds the shared snapshot from Room after plan/list
  * edits and asks AppWidgetManager to refresh. Parity with iOS SnapshotWriter.
  * No network, called from a background coroutine after writes.
+ * TODO(hidden): Lists/pantry UI is hidden as incomplete — the list snapshot
+ * data path below is retained (sync/widget/watch still converge).
  */
 object SnapshotWriter {
     suspend fun refresh(context: Context, db: AppDatabase) {

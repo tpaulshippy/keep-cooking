@@ -575,11 +575,8 @@ fun PlanScreen(container: AppContainer? = null) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { addWeekToList(weekStart) },
-                enabled = container != null,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Add week to list") }
+            // TODO(hidden): "Add week to list" hidden as incomplete — the
+            // addWeekToList() Room/sync aggregation above is retained.
             aggResult?.let {
                 Spacer(Modifier.height(8.dp))
                 Card { Text(it, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium) }

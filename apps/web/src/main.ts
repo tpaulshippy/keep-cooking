@@ -110,11 +110,14 @@ function getIdentity(household: string): Promise<ActiveCredential | null> {
   return identityInflight;
 }
 
+/** TODO(hidden): shop/pantry UI is incomplete — gated off until ready.
+ *  viewLists/aggregate/lists.ts/store/sync code stays intact but unreachable. */
+const SHOW_SHOP = false;
+
 const NAV: [string, string][] = [
   ['/', 'Home'],
   ['/recipes', 'Library'],
   ['/plan', 'Plan'],
-  ['/lists', 'Shop'],
   ['/menus', 'Menus'],
   ['/ingest', 'Ingest'],
   ['/settings', 'Settings'],
@@ -234,7 +237,10 @@ function render(): void {
     case 'recipeEdit': return viewRecipeEditor(route.params.id);
     case 'cook': return viewCook(route.params.id);
     case 'plan': return viewPlan();
-    case 'lists': return viewLists();
+    // TODO(hidden): shop/pantry incomplete — route resolves home anyway, but a
+    // direct `lists` route (e.g. legacy callers) shows a placeholder notice.
+    // viewLists/store/sync stay intact but unreachable while SHOW_SHOP is off.
+    case 'lists': return SHOW_SHOP ? viewLists() : viewShopHidden();
     case 'menus': return viewMenus();
     case 'ingest': return viewIngest();
     case 'settings': return viewSettings();
@@ -246,7 +252,7 @@ function render(): void {
 function viewHome(): void {
   const recipes = visible(store.state.recipes).slice(0, 5);
   shell(`<h1>Keep Cooking</h1>
-  <p>Offline-first recipes, planning, shopping and pantry. Your data lives on this device; sync when online.</p>
+  <p>Offline-first recipes and planning. Your data lives on this device; sync when online.</p>
   <h2>Recent recipes</h2>
   <ul class="cards">${recipes.map((r) => {
     const p = r.payload as { title?: string } & Record<string, unknown>;
@@ -791,7 +797,8 @@ function viewPlan(): void {
   <label>Servings <input name="servings" type="number" min="0.25" max="100" step="0.25" value="${esc(ep?.servings ?? 4)}" /></label>
   <label>Note <input name="note" placeholder="Optional note" value="${esc(ep?.note ?? '')}" /></label>
   <button type="submit">Save (offline OK)</button>${editing ? ' <button type="button" id="cancelplan">Cancel</button>' : ''}</form>
-  <form id="weeklist"><h2>Week to shopping list</h2><button type="submit">Aggregate week into list</button></form>`);
+  // TODO(hidden): "Week to shopping list" feeds the hidden shop UI — gated off.
+  ${SHOW_SHOP ? `<form id="weeklist"><h2>Week to shopping list</h2><button type="submit">Aggregate week into list</button></form>` : ''}`);
   (document.getElementById('addplan') as HTMLFormElement).addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(e.target as HTMLFormElement);
@@ -832,7 +839,8 @@ function viewPlan(): void {
       form.scrollIntoView();
     });
   });
-  (document.getElementById('weeklist') as HTMLFormElement).addEventListener('submit', (e) => {
+  // TODO(hidden): shop feed — listener stays for when SHOW_SHOP returns.
+  (document.getElementById('weeklist') as HTMLFormElement | null)?.addEventListener('submit', (e) => {
     e.preventDefault();
     // Only this week's plans, each recipe scaled by its plan servings first.
     const lookup = (recipeId: string) => {
@@ -847,9 +855,17 @@ function viewPlan(): void {
   });
 }
 
-// ---- Shop / Pantry ----
+// ---- Shop / Pantry (hidden) ----
 interface PantryForm { name?: string; quantity?: string; location?: string; expiresAt?: string | null; lowThreshold?: string; barcode?: string; }
 interface ShopRow { id?: string; name: string; quantity?: string; aisle?: string; checked?: boolean; recipeId?: string | null; }
+
+/** Placeholder while shop/pantry is hidden — keeps the `lists` route name
+ *  working without exposing the incomplete viewLists UI. */
+function viewShopHidden(): void {
+  shell(`<h1>Shopping lists</h1>
+  <p>Shopping lists are temporarily hidden while we finish them.</p>
+  <p><a href="${href('/')}">Back to Home</a></p>`);
+}
 
 function viewLists(): void {
   const lists = visible(store.state.lists);
@@ -1063,7 +1079,7 @@ function viewMenus(): void {
     <label>Servings <input name="servings" type="number" min="0.25" max="100" step="0.25" value="4" /></label>
     <button type="submit">Add entry (offline OK)</button></form>
     <p><button type="button" data-apply="${m.id}">Apply to week</button>
-    <button type="button" data-tolist="${m.id}">Add week to list</button></p></section>`;
+    ${SHOW_SHOP ? `<button type="button" data-tolist="${m.id}">Add week to list</button>` : '<!-- TODO(hidden): "Add week to list" feeds the hidden shop UI -->'}</p></section>`;
   }).join('') || '<p>No menus yet.</p>'}
   <form id="newmenu"><h2>New menu</h2><label>Name <input name="name" required /></label>
   <button type="submit">Save</button></form>`);

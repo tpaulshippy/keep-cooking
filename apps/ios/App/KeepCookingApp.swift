@@ -1,8 +1,11 @@
 // Keep Cooking — Lane 2 iOS Foundation
 // apps/ios/App/KeepCookingApp.swift
 //
-// Adaptive shell: iPhone = TabView (Recipes / Plan / Lists / More),
+// Adaptive shell: iPhone = Paprika-inspired drawer + pill shell,
 // iPad = NavigationSplitView sidebar + detail. iOS 17+.
+//
+// NOTE: Shop + Pantry are HIDDEN (incomplete) — no drawer rows, tabs,
+// or links reference them. Cases/models/sync stay for compat.
 //
 // Rules: views never touch the network directly — they call
 // `await syncCoordinator.sync()` (SyncEngine) from .task / .refreshable.
@@ -91,7 +94,7 @@ struct PadSplitView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(PadSection.allCases, selection: $selection) { section in
+            List(PadSection.visibleCases, selection: $selection) { section in
                 NavigationLink(value: section) {
                     Label(section.title, systemImage: section.icon)
                 }
@@ -104,7 +107,9 @@ struct PadSplitView: View {
             case .plan:
                 PlanListPlaceholder()
             case .lists:
-                ListsPlaceholder()
+                // HIDDEN: shop+pantry incomplete — unreachable (not in
+                // visibleCases); placeholder keeps the switch exhaustive.
+                HiddenFeaturePlaceholder()
             case .more:
                 MorePlaceholder()
             }
@@ -124,6 +129,9 @@ struct PadSplitView: View {
 
 enum PadSection: String, Hashable, CaseIterable, Identifiable {
     case recipes, plan, lists, more
+    // HIDDEN: shop+pantry incomplete — .lists kept for switch compat only,
+    // never shown in the sidebar (see visibleCases).
+    static var visibleCases: [PadSection] { [.recipes, .plan, .more] }
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -219,6 +227,8 @@ struct PlanListPlaceholder: View {
     }
 }
 
+// HIDDEN: shop+pantry incomplete — kept for compat (PadSection switch +
+// potential future restore). Not referenced by any visible navigation.
 struct ListsPlaceholder: View {
     @Query(filter: #Predicate<ShoppingList> { !$0.tombstoned },
            sort: [SortDescriptor(\ShoppingList.updatedAt, order: .reverse)])
@@ -242,6 +252,16 @@ struct ListsPlaceholder: View {
     }
 }
 
+/// Unreachable stand-in for hidden shop/pantry destinations. Keeps
+/// `switch` statements exhaustive without advertising the feature.
+struct HiddenFeaturePlaceholder: View {
+    var body: some View {
+        ContentUnavailableView("Coming soon", systemImage: "tray",
+            description: Text("This section is not available yet."))
+            .navigationTitle("Keep Cooking")
+    }
+}
+
 struct MorePlaceholder: View {
     var body: some View {
         List {
@@ -257,11 +277,8 @@ struct MorePlaceholder: View {
                 } label: {
                     Label("Search, categories & cookbooks", systemImage: "square.stack.3d.up")
                 }
-                NavigationLink {
-                    PantryTabView()
-                } label: {
-                    Label("Pantry", systemImage: "refrigerator")
-                }
+                // HIDDEN: shop+pantry incomplete — Pantry link removed for now.
+                // TODO(hidden): restore PantryTabView() link when shop ships.
                 NavigationLink {
                     MenusTabView()
                 } label: {
@@ -818,6 +835,8 @@ enum DrawerSection: String, CaseIterable, Identifiable {
     case recipes
     case plan
     case menus
+    // HIDDEN: shop+pantry incomplete — cases kept so existing switches stay
+    // exhaustive; no drawer row, tab, or link references them.
     case lists
     case pantry
     case library
@@ -853,11 +872,12 @@ enum DrawerSection: String, CaseIterable, Identifiable {
     }
 
     /// Group label shown in the drawer above this row.
+    /// Hidden shop/pantry sections return nil so no "Shopping" header renders.
     var group: String? {
         switch self {
         case .recipes: return nil
         case .plan, .menus: return "Planner"
-        case .lists, .pantry: return "Shopping"
+        case .lists, .pantry: return nil // HIDDEN: shop+pantry incomplete
         case .library: return "Organize"
         case .export: return "Organize"
         case .settings: return nil
@@ -1078,10 +1098,10 @@ struct DrawerShellView: View {
                 PlanTabView()
             case .menus:
                 MenusTabView(onOpenDrawer: { withAnimation { drawerOpen = true } })
-            case .lists:
-                ListsTabView()
-            case .pantry:
-                PantryTabView()
+            case .lists, .pantry:
+                // HIDDEN: shop+pantry incomplete — unreachable (no drawer row);
+                // placeholder keeps the switch exhaustive without advertising.
+                HiddenFeaturePlaceholder()
             case .library:
                 LibraryHomeView()
             case .export:
@@ -1120,9 +1140,8 @@ struct DrawerShellView: View {
                     drawerGroupHeader("Planner")
                     drawerRow(.plan)
                     drawerRow(.menus)
-                    drawerGroupHeader("Shopping")
-                    drawerRow(.lists)
-                    drawerRow(.pantry)
+                    // HIDDEN: shop+pantry incomplete — no "Shopping" header,
+                    // no drawerRow(.lists) / drawerRow(.pantry) until shop ships.
                     drawerGroupHeader("Organize")
                     drawerRow(.library)
                     drawerRow(.export)
