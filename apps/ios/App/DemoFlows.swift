@@ -28,7 +28,8 @@ import SwiftData
 /// pass through for forward-compat, and inline data URLs
 /// (`data:image/...;base64,…`, written by the recipe editor photo picker)
 /// pass through so callers can detect them — render via
-/// `photoImage(forKey:)` (UIImage) since AsyncImage can't load data URLs.
+/// `RecipePhoto.image(fromStored:)` (UIImage) since AsyncImage can't load
+/// data URLs.
 private func photoURL(forKey key: String?) -> URL? {
     guard let key, !key.isEmpty,
           let url = URL(string: key),
@@ -41,18 +42,6 @@ private func photoURL(forKey key: String?) -> URL? {
         return key.hasPrefix("data:image/") ? url : nil
     }
     return url
-}
-
-/// Decodes an inline data-URL photo to a UIImage for direct render.
-/// Returns nil for remote URLs / R2 keys / garbage.
-private func photoImage(forKey key: String?) -> UIImage? {
-    guard let key, !key.isEmpty, key.hasPrefix("data:image/"),
-          let comma = key.firstIndex(of: ",")
-    else { return nil }
-    let b64 = String(key[key.index(after: comma)...])
-    guard !b64.isEmpty, let data = Data(base64Encoded: b64),
-          !data.isEmpty else { return nil }
-    return UIImage(data: data)
 }
 
 // MARK: - Recipes tab (live list → detail → cook / add-to-list)
@@ -842,7 +831,7 @@ struct RecipeLibraryView: View {
 
     private func recipeThumb(for recipe: Recipe) -> some View {
         Group {
-            if let ui = photoImage(forKey: recipe.photoThumb) {
+            if let ui = RecipePhoto.image(fromStored: recipe.photoThumb) {
                 Image(uiImage: ui)
                     .resizable().scaledToFill()
                     .frame(width: 52, height: 52)
@@ -1072,7 +1061,7 @@ struct RecipeDetailView: View {
 
     @ViewBuilder
     private var heroHeader: some View {
-        if let ui = photoImage(forKey: recipe.photoThumb) {
+        if let ui = RecipePhoto.image(fromStored: recipe.photoThumb) {
             Image(uiImage: ui)
                 .resizable().scaledToFill()
                 .frame(height: 180).clipped()

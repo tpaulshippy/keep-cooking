@@ -454,6 +454,16 @@ public struct RecipeEditorView: View {
             RecipeCameraPicker { image in
                 photoError = nil
                 photoLoading = true
+                // Same 12MB source guard as the library path: estimate
+                // source bytes from a max-quality JPEG encode and reject
+                // before processing (the camera gives a decoded UIImage,
+                // so there are no raw transfer bytes to check).
+                if let src = image.jpegData(compressionQuality: 1.0),
+                   !RecipePhoto.sourceBytesOK(src) {
+                    photoError = "Photo too large (over 12 MB.)"
+                    photoLoading = false
+                    return
+                }
                 applyPickedImage(image)
             }
         }
@@ -520,7 +530,10 @@ public struct RecipeEditorView: View {
         if let d = draftPhotoOriginal?.trimmingCharacters(in: .whitespacesAndNewlines),
            !d.isEmpty { return d }
         let url = photoUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !url.isEmpty { return url }
+        // Only a renderable URL wins: a non-renderable field (e.g. a raw
+        // R2 key seeded from the stored thumb) falls through so a
+        // renderable stored original still previews.
+        if !url.isEmpty, Self.isRenderablePhotoKey(url) { return url }
         if !photoRemoved {
             if let s = recipe.photoThumb?.trimmingCharacters(in: .whitespacesAndNewlines),
                !s.isEmpty { return s }
@@ -970,7 +983,12 @@ public struct RecipeEditorView: View {
         // API change). Remove Nils all three. Otherwise the URL field
         // drives the thumb (clearing it removes all three); untouched
         // stored originals survive so a title-only edit never drops them.
-        if photoRemoved {
+        // A renderable URL typed after Remove is a replacement, not a
+        // removal: only keep the removal when the URL field is empty or
+        // non-renderable, so preview and save agree.
+        let photoRawForRemoval = photoUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveRemoved = photoRemoved && !Self.isRenderablePhotoKey(photoRawForRemoval)
+        if effectiveRemoved {
             recipe.photoThumb = nil
             recipe.photoOriginal = nil
             recipe.photoLarge1024 = nil
@@ -1126,7 +1144,9 @@ enum RecipePhoto {
         guard let u = URL(string: s),
               let scheme = u.scheme?.lowercased()
         else { return false }
-        return scheme == "http" || scheme == "https" || scheme == "data"
+        // Non-image data URLs (data:text/..., data:application/...) are
+        // not renderable: the preview only decodes data:image/.
+        return scheme == "http" || scheme == "https"
     }
 
     /// True for inline data URLs produced by this pipeline.
@@ -1173,16 +1193,31 @@ enum RecipePhoto {
         return drawn.jpegData(compressionQuality: quality)
     }
 
-    /// Square center-crop to `edge` x `edge` JPEG. Re-encode strips EXIF.
+    /// Square center-crop to `edge` x `edge` JPEG. The source is first
+    /// normalized through an orientation-aware renderer (drawing a
+    /// UIImage respects its EXIF orientation; raw cgImage pixels do not),
+    /// so portrait/rotated photos crop the visible frame. Re-encode
+    /// strips EXIF.
     static func squareThumbJPEG(_ image: UIImage, edge: CGFloat, quality: CGFloat) -> Data? {
-        let w = image.size.width, h = image.size.height
+        // Flatten orientation: draw (orientation-aware) into a .up image
+        // so the cgImage crop below operates in visible-frame coordinates.
+        let flat: UIImage = {
+            guard image.imageOrientation != .up else { return image }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
+            return renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: image.size))
+            }
+        }()
+        let w = flat.size.width, h = flat.size.height
         guard w > 0, h > 0 else { return nil }
         let side = min(w, h)
         let crop = CGRect(
             x: (w - side) / 2, y: (h - side) / 2,
             width: side, height: side)
-        guard let cg = image.cgImage?.cropping(to: crop.applying(
-            CGAffineTransform(scaleX: image.scale, y: image.scale)))
+        guard let cg = flat.cgImage?.cropping(to: crop.applying(
+            CGAffineTransform(scaleX: flat.scale, y: flat.scale)))
         else { return nil }
         let cropped = UIImage(cgImage: cg, scale: 1,
             orientation: .up)
