@@ -1,0 +1,16 @@
+docs/appstore/checklist.md
+  h_6bbd00fe0a456a 4-5,9-10,25,27-28,64-70
+docs/appstore/listing.md
+  h_6bbd00fe0a456a 59,68,83,94-97,117-122,133-135,146-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8fbb3530137f25fd7ec84cb7fddfc71c5f9032ad",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
