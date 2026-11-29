@@ -1,0 +1,24 @@
+apps/ios/Config/Info-App.plist
+  h_6bbd00fe0a456a 45
+apps/ios/project.yml
+  h_6bbd00fe0a456a 131-135
+docs/appstore/data-collection.md
+  h_6bbd00fe0a456a 26,46-49,58-60
+docs/appstore/privacy-policy.md
+  h_6bbd00fe0a456a 37-38,100-102
+docs/appstore/visuals.md
+  h_6bbd00fe0a456a 7,10-11,30-35,46-48,80-83,145-146,158-160,172-174
+sites/marketing/public/support.html
+  h_6bbd00fe0a456a 54,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "39d122e15ff5680b096fe8c33542437b2889bbee",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
