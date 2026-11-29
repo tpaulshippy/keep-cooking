@@ -1646,7 +1646,13 @@ struct ListsTabView: View {
     private var liveLists: [ShoppingList] { lists.filter { !$0.tombstoned } }
 
     private var selectedList: ShoppingList? {
-        if let id = selectedListId { return liveLists.first(where: { $0.id == id }) }
+        // Fall back to the most recent live list when the shared selection
+        // points at a tombstoned/missing id (sync can tombstone the focused
+        // list) — matches the pill's fallback so header and content agree.
+        if let id = selectedListId,
+           let hit = liveLists.first(where: { $0.id == id }) {
+            return hit
+        }
         return liveLists.first
     }
 
@@ -1695,6 +1701,14 @@ struct ListsTabView: View {
                                  name: name, notes: notes, quantity: qty,
                                  aisle: aisle, toListId: newListId)
                     })
+            }
+            // Clear a stale shared selection (e.g. the focused list was
+            // tombstoned by sync) so the binding never points at a dead id.
+            .onChange(of: liveLists.map(\.id)) {
+                if let id = selectedListId,
+                   !liveLists.contains(where: { $0.id == id }) {
+                    selectedListId = nil
+                }
             }
     }
 

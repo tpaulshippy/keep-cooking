@@ -720,6 +720,7 @@ public struct ShopListsView: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
                     }
+                    .accessibilityLabel("Clear search")
                     .accessibilityIdentifier("shopping-search-clear")
                 }
             }
