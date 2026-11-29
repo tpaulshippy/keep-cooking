@@ -1661,20 +1661,20 @@ struct ListsTabView: View {
         // list picker pill (the single header). EditGroceryItemView brings
         // its own NavigationStack inside its sheet; no NavigationLinks here
         // depend on a local stack.
-        Group {
-            if liveLists.isEmpty {
-                ContentUnavailableView("No lists yet", systemImage: "cart",
-                    description: Text("Add a week to a list from the Plan tab."))
-            } else {
-                VStack(spacing: 0) {
-                    if let msg = confirmMessage {
-                        HStack {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                            Text(msg).font(.subheadline)
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityIdentifier("lists-confirm")
-                    }
+        VStack(spacing: 0) {
+            if let msg = confirmMessage {
+                HStack {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text(msg).font(.subheadline)
+                }
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("lists-confirm")
+            }
+            Group {
+                if liveLists.isEmpty {
+                    ContentUnavailableView("No lists yet", systemImage: "cart",
+                        description: Text("Add a week to a list from the Plan tab."))
+                } else {
                     ShopListsView(lists: focusedSnapshots, onToggle: toggle,
                         onAddItem: addItem, onEditItem: openEdit,
                         onBarcode: { listId, code in

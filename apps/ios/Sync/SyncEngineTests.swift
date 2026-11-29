@@ -756,7 +756,8 @@ final class ShopTombstonePersistenceTests: XCTestCase {
             return XCTFail("inserted list not found")
         }
         fetched.tombstoned = true
-        fetched.updatedAt = Date().addingTimeInterval(1)
+        let bump = Date().addingTimeInterval(1)
+        fetched.updatedAt = bump
         try context.save()
         guard let refetched = try context.fetch(
             FetchDescriptor<ShoppingList>(predicate: #Predicate { $0.id == id })).first
@@ -764,6 +765,7 @@ final class ShopTombstonePersistenceTests: XCTestCase {
             return XCTFail("tombstoned list not found")
         }
         XCTAssertTrue(refetched.tombstoned)
+        XCTAssertEqual(refetched.updatedAt, bump)
     }
 
     func testPantryItemTombstonePersists() throws {
@@ -779,7 +781,8 @@ final class ShopTombstonePersistenceTests: XCTestCase {
             return XCTFail("inserted pantry item not found")
         }
         fetched.tombstoned = true
-        fetched.updatedAt = Date().addingTimeInterval(1)
+        let bump = Date().addingTimeInterval(1)
+        fetched.updatedAt = bump
         try context.save()
         guard let refetched = try context.fetch(
             FetchDescriptor<PantryItem>(predicate: #Predicate { $0.id == id })).first
@@ -787,6 +790,7 @@ final class ShopTombstonePersistenceTests: XCTestCase {
             return XCTFail("tombstoned pantry item not found")
         }
         XCTAssertTrue(refetched.tombstoned)
+        XCTAssertEqual(refetched.updatedAt, bump)
     }
 
     func testListItemRemovalPropagatesByAbsence() throws {

@@ -592,6 +592,8 @@ public struct ShopListsView: View {
     @State private var searchText = ""
     @State private var filter: GroceryFilter = .all
     @State private var sort: GrocerySort = .aisle
+    @State private var pendingListDelete: ShoppingListSnapshot?
+    @State private var pendingItemDelete: PendingItemDelete?
 
     public init(lists: [ShoppingListSnapshot],
                 onToggle: ((String, String) -> Void)? = nil,
@@ -631,6 +633,44 @@ public struct ShopListsView: View {
             }
         }
         .safeAreaPadding(.bottom, 8)
+        .confirmationDialog(
+            pendingListDelete.map { "Delete \"\($0.name)\"?" } ?? "Delete this list?",
+            isPresented: Binding(
+                get: { pendingListDelete != nil },
+                set: { if !$0 { pendingListDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let target = pendingListDelete {
+                    onDeleteList?(target.id)
+                }
+                pendingListDelete = nil
+            }
+            .accessibilityIdentifier("shop-confirm-delete")
+            Button("Cancel", role: .cancel) { pendingListDelete = nil }
+        } message: {
+            Text(pendingListDelete.map { "This removes \"\($0.name)\" and its items." } ?? "")
+        }
+        .confirmationDialog(
+            pendingItemDelete.map { "Delete \"\($0.name)\"?" } ?? "Delete this item?",
+            isPresented: Binding(
+                get: { pendingItemDelete != nil },
+                set: { if !$0 { pendingItemDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let target = pendingItemDelete {
+                    onDeleteItem?(target.listId, target.itemId)
+                }
+                pendingItemDelete = nil
+            }
+            .accessibilityIdentifier("shop-confirm-delete")
+            Button("Cancel", role: .cancel) { pendingItemDelete = nil }
+        } message: {
+            Text(pendingItemDelete.map { "This removes \"\($0.name)\" from the list." } ?? "")
+        }
         .sheet(item: Binding(
             get: { showScannerFor.map { ScannerID(id: $0) } },
             set: { showScannerFor = $0?.id }
@@ -783,6 +823,13 @@ public struct ShopListsView: View {
         var id: String
     }
 
+    private struct PendingItemDelete: Identifiable {
+        var listId: String
+        var itemId: String
+        var name: String
+        var id: String { itemId }
+    }
+
     // MARK: Sections
 
     private func listProgressSection(for list: ShoppingListSnapshot) -> some View {
@@ -797,7 +844,7 @@ public struct ShopListsView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                     if onDeleteList != nil {
                         Button(role: .destructive) {
-                            onDeleteList?(list.id)
+                            pendingListDelete = list
                         } label: {
                             Image(systemName: "trash")
                         }
@@ -856,10 +903,10 @@ public struct ShopListsView: View {
             .buttonStyle(.plain)
         }
         .accessibilityIdentifier("shop-item-row-\(item.id)")
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if onDeleteItem != nil {
                 Button(role: .destructive) {
-                    onDeleteItem?(listId, item.id)
+                    pendingItemDelete = PendingItemDelete(listId: listId, itemId: item.id, name: item.name)
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
@@ -869,7 +916,7 @@ public struct ShopListsView: View {
         .contextMenu {
             if onDeleteItem != nil {
                 Button("Delete", role: .destructive) {
-                    onDeleteItem?(listId, item.id)
+                    pendingItemDelete = PendingItemDelete(listId: listId, itemId: item.id, name: item.name)
                 }
             }
         }
@@ -1026,6 +1073,7 @@ public struct PantryView: View {
     @State private var pickedAisle: String?
     @State private var pickedBarcode: String?
     @State private var searchText = ""
+    @State private var pendingPantryDelete: PantrySnapshot?
 
     public init(items: [PantrySnapshot], onBarcode: ((String) -> Void)? = nil,
                 onDelete: ((String) -> Void)? = nil) {
@@ -1104,6 +1152,25 @@ public struct PantryView: View {
         }
         .sheet(isPresented: $showScanner) {
             BarcodeScannerStub { code in onBarcode?(code) }
+        }
+        .confirmationDialog(
+            pendingPantryDelete.map { "Delete \"\($0.name)\"?" } ?? "Delete this item?",
+            isPresented: Binding(
+                get: { pendingPantryDelete != nil },
+                set: { if !$0 { pendingPantryDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let target = pendingPantryDelete {
+                    onDelete?(target.id)
+                }
+                pendingPantryDelete = nil
+            }
+            .accessibilityIdentifier("shop-confirm-delete")
+            Button("Cancel", role: .cancel) { pendingPantryDelete = nil }
+        } message: {
+            Text(pendingPantryDelete.map { "This removes \"\($0.name)\" from the pantry." } ?? "")
         }
     }
 
@@ -1199,10 +1266,10 @@ public struct PantryView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("pantry-item-row-\(item.id)")
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if onDelete != nil {
                 Button(role: .destructive) {
-                    onDelete?(item.id)
+                    pendingPantryDelete = item
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
@@ -1212,7 +1279,7 @@ public struct PantryView: View {
         .contextMenu {
             if onDelete != nil {
                 Button("Delete", role: .destructive) {
-                    onDelete?(item.id)
+                    pendingPantryDelete = item
                 }
             }
         }

@@ -93,6 +93,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -279,6 +281,11 @@ private fun ListsContentRoom(container: AppContainer) {
     var deletingList by remember { mutableStateOf<ShoppingListEntity?>(null) }
     var listSwitcherExpanded by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    // Serializes list-item read-modify-enqueue sections (delete/toggle/add)
+    // so rapid mutations can't interleave: each critical section re-reads the
+    // parent + child set, bumps, reloads, and enqueues atomically, preventing
+    // a stale child set from resurrecting a concurrently deleted item.
+    val listMutex = remember { Mutex() }
 
     fun reportError(message: String) {
         Log.e("ShopScreen", message)
@@ -342,6 +349,7 @@ private fun ListsContentRoom(container: AppContainer) {
 
     fun toggle(listId: String, item: ListItemEntity) {
         scope.launch {
+            listMutex.withLock {
             runCatching {
                 val now = System.currentTimeMillis()
                 val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
@@ -355,6 +363,7 @@ private fun ListsContentRoom(container: AppContainer) {
                 enqueueList(listId)
                 refreshSnapshot()
             }.onFailure { reportError("Couldn't update \"${item.name}\" (${it.message}).") }
+            }
         }
     }
 
@@ -362,6 +371,7 @@ private fun ListsContentRoom(container: AppContainer) {
         val text = drafts[list.id].orEmpty().trim()
         if (text.isEmpty()) return
         scope.launch {
+            listMutex.withLock {
             runCatching {
                 val now = System.currentTimeMillis()
                 val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
@@ -381,6 +391,7 @@ private fun ListsContentRoom(container: AppContainer) {
                 enqueueList(list.id)
                 refreshSnapshot()
             }.onFailure { reportError("Couldn't add item (${it.message}).") }
+            }
         }
     }
 
@@ -452,6 +463,7 @@ private fun ListsContentRoom(container: AppContainer) {
 
     fun deleteItem(listId: String, item: ListItemEntity) {
         scope.launch {
+            listMutex.withLock {
             runCatching {
                 val now = System.currentTimeMillis()
                 val did = deviceId.ifEmpty { container.syncEngine.deviceId() }
@@ -465,6 +477,7 @@ private fun ListsContentRoom(container: AppContainer) {
                 enqueueList(listId)
                 refreshSnapshot()
             }.onFailure { reportError("Couldn't delete \"${item.name}\" (${it.message}).") }
+            }
         }
     }
 
