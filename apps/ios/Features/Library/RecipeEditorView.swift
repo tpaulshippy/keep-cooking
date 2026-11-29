@@ -232,11 +232,15 @@ public struct RecipeEditorView: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.body.weight(.bold))
-                            .foregroundStyle(.red)
-                            .frame(width: 32, height: 32)
-                            .background(Color.red.opacity(0.12))
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color(red: 0xE5 / 255, green: 0x73 / 255, blue: 0x73 / 255))
+                            .frame(width: 36, height: 36)
+                            .background(Color(.secondarySystemFill))
                             .clipShape(Circle())
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.primary.opacity(0.16), lineWidth: 0.75)
+                            )
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -248,11 +252,15 @@ public struct RecipeEditorView: View {
                         save()
                     } label: {
                         Image(systemName: "checkmark")
-                            .font(.body.weight(.bold))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(Color.blue)
+                            .frame(width: 36, height: 36)
+                            .background(Color(red: 0x5B / 255, green: 0x9B / 255, blue: 0xD5 / 255))
                             .clipShape(Circle())
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.white.opacity(0.35), lineWidth: 1)
+                            )
                             .opacity(canSave ? 1 : 0.4)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
