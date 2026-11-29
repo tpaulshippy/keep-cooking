@@ -1,0 +1,16 @@
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 1649-1655,1705-1712
+apps/ios/Features/Shop/ShopViews.swift
+  h_6bbd00fe0a456a 723
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "336336eda8ee09a7837ba033557f6da56166de32",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
