@@ -256,6 +256,8 @@ public struct RecipeEditorView: View {
             .accessibilityLabel("Discard changes")
             Text("Edit Recipe")
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("recipe-editor-title")
                 .frame(maxWidth: .infinity)
             Button {
                 save()

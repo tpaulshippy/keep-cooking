@@ -205,9 +205,10 @@ final class DemoFlowsUITests: XCTestCase {
         nutritionField.typeText("220 kcal test nutrition")
         sleep(1)
 
-        // Dismiss the keyboard (nav-bar tap, ocr-test pattern) so Save is tappable.
+        // Dismiss the keyboard (custom header title tap, ocr-test pattern)
+        // so Save is tappable.
         if app.keyboards.count > 0 {
-            app.navigationBars.staticTexts["Edit Recipe"].tap()
+            id(app, "recipe-editor-title").tap()
             sleep(1)
         }
         let save = app.buttons["recipe-editor-save"]
