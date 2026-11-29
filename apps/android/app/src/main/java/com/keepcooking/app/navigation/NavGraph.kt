@@ -486,9 +486,13 @@ internal suspend fun saveRecipeEdit(
     )
     // Blank and null both mean "no photo": normalize both sides before
     // comparing, or a blank-vs-null no-op change would drop the server's
-    // large rendition.
+    // large rendition. Remove clears both original and thumb, so the thumb
+    // must be compared too — otherwise clearing a thumb when the original is
+    // already blank/null would wrongly preserve a stale large1024.
     val normalizedDraftOriginal = draft.photoOriginal?.ifBlank { null }
     val normalizedExistingOriginal = existing.photoOriginal?.ifBlank { null }
+    val normalizedDraftThumb = draft.photoThumb?.ifBlank { null }
+    val normalizedExistingThumb = existing.photoThumb?.ifBlank { null }
     db.recipes().upsert(
         existing.copy(
             title = draft.title.ifBlank { existing.title },
@@ -501,7 +505,9 @@ internal suspend fun saveRecipeEdit(
             sourceUrl = draft.sourceUrl,
             categoriesJson = JsonArray(cats.map { JsonPrimitive(it) }).toString(),
             photoOriginal = normalizedDraftOriginal,
-            photoLarge1024 = if (normalizedDraftOriginal != normalizedExistingOriginal) {
+            photoLarge1024 = if (normalizedDraftOriginal != normalizedExistingOriginal ||
+                normalizedDraftThumb != normalizedExistingThumb
+            ) {
                 null
             } else {
                 existing.photoLarge1024

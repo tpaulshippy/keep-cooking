@@ -312,6 +312,22 @@ private fun newCameraImageUri(context: Context): Uri? = runCatching {
     FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }.getOrNull()
 
+/**
+ * Deletes a camera temp capture. Best-effort: tries the ContentResolver row
+ * first (FileProvider URIs), then the backing `cacheDir/camera/<name>` file.
+ * Gallery/media URIs must never be passed here — only FileProvider temps we
+ * created via [newCameraImageUri].
+ */
+private fun deleteCameraTempUri(context: Context, uri: Uri?) {
+    if (uri == null) return
+    runCatching { context.contentResolver.delete(uri, null, null) }
+    runCatching {
+        val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: return@runCatching
+        File(File(context.cacheDir, "camera"), name).delete()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeEditorScreen(
@@ -348,7 +364,7 @@ fun RecipeEditorScreen(
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     /** Downscales [uri] on IO and stores the renditions as data URLs in the draft. */
-    fun ingestPhotoUri(uri: Uri) {
+    fun ingestPhotoUri(uri: Uri, tempCleanupUri: Uri? = null) {
         // Cancel any in-flight decode and claim the next generation first so
         // only this ingest's completion can land.
         photoJob?.cancel()
@@ -360,27 +376,41 @@ fun RecipeEditorScreen(
             try {
                 // ContentResolver size probe + decode both run on IO — never
                 // on the UI thread. The too-large case keeps its distinct
-                // error via the flag.
+                // error via the flag. Decoder/bitmap throws (corrupt file,
+                // recycled frame, OOM-adjacent IllegalArgument) map to the
+                // same "couldn't read" path instead of an uncaught launch
+                // failure with no error and a stuck photoProcessing.
                 var tooLarge = false
+                var decodeFailed = false
                 var pair: EditorPhotoData? = null
-                withContext(Dispatchers.IO) {
-                    if (isPhotoSourceTooLarge(context, uri)) {
-                        tooLarge = true
-                    } else {
-                        pair = processRecipePhoto(context, uri)
+                try {
+                    withContext(Dispatchers.IO) {
+                        if (isPhotoSourceTooLarge(context, uri)) {
+                            tooLarge = true
+                        } else {
+                            pair = processRecipePhoto(context, uri)
+                        }
                     }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    decodeFailed = true
                 }
                 if (gen != photoGen) return@launch
                 val ready = pair
                 when {
                     tooLarge -> error = "That photo is too large (over 12MB)."
-                    ready == null -> error = "Couldn't read that photo — try another."
+                    decodeFailed || ready == null -> error = "Couldn't read that photo — try another."
                     else -> {
                         error = null
                         draft = draft?.copy(photoOriginal = ready.original, photoThumb = ready.thumb)
                     }
                 }
             } finally {
+                // Camera temps are single-use: drop the file once the decode
+                // finished, failed, or went stale/cancelled so cacheDir/camera
+                // never accumulates captures. Gallery URIs pass null here and
+                // are never deleted.
+                deleteCameraTempUri(context, tempCleanupUri)
                 if (gen == photoGen) photoProcessing = false
             }
         }
@@ -391,11 +421,17 @@ fun RecipeEditorScreen(
     // Full-size capture into a FileProvider temp URI (no CAMERA runtime grant:
     // the capture is delegated to the camera app, which owns the permission).
     // Devices without a camera app surface a distinct error on launch.
+    // The temp file is single-use: deleted on cancel/failure here, and after
+    // the decode (success/stale/cancelled) inside ingestPhotoUri.
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture(),
     ) { success ->
+        val temp = pendingCameraUri
+        pendingCameraUri = null
         if (success) {
-            pendingCameraUri?.let { ingestPhotoUri(it) }
+            if (temp != null) ingestPhotoUri(temp, tempCleanupUri = temp)
+        } else {
+            deleteCameraTempUri(context, temp)
         }
     }
 
@@ -1073,6 +1109,8 @@ fun RecipeEditorScreen(
                                 runCatching { cameraLauncher.launch(uri) }
                                     .onFailure {
                                         error = "No camera app available on this device."
+                                        pendingCameraUri = null
+                                        deleteCameraTempUri(context, uri)
                                     }
                             }
                         },
