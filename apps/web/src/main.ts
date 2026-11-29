@@ -37,6 +37,11 @@ let editingPlanId: string | null = null;
 /** Pantry item being edited (null = the pantry form creates a new item). */
 let editingPantryId: string | null = null;
 
+/** Recipe-editor generation: incremented on every viewRecipeEditor mount so
+ *  in-flight async photo conversions can ignore stale completions after the
+ *  user navigates to another page (which rebuilds #app via shell()). */
+let editorGeneration = 0;
+
 /** Nutrition panel open state; viewRecipeDetail re-renders on every ingredient
  *  or step edit, so the user's collapse choice lives here (default expanded). */
 let nutritionOpen = true;
@@ -639,13 +644,26 @@ function viewRecipeEditor(editId: string | null): void {
   // `draftPhoto` is set only by the picker (downscaled data URLs, never the
   // stored payload); `photoRemoved` is set only by Remove. Stored photoKeys
   // show through until either happens, and a title-only save leaves them
-  // untouched (draft-only). Save is never disabled for photo state — the
-  // button stays enabled; only a Loading state could disable it.
+  // untouched (draft-only). While a picked file is being downscaled
+  // (`photoProcessing`), Save (ed-save) is disabled so the save cannot race
+  // the conversion and omit the image; late/stale conversions after
+  // navigation are ignored (generation + element-existence guards below).
+  const editorGen = ++editorGeneration;
   let draftPhoto: { original: string; large1024: string; thumb: string } | null = null;
   let photoRemoved = false;
+  let photoProcessing = false;
+  let photoRequest = 0;
   const storedPhoto = editorPhotos(p);
   const hasStoredPhoto = storedPhoto.count > 0;
   const hasPhoto = (): boolean => !photoRemoved && (draftPhoto !== null || hasStoredPhoto);
+
+  /** Toggle Save while a photo conversion is in flight. No-ops when the
+   *  editor DOM is gone (stale callback after navigation). */
+  const setPhotoProcessing = (active: boolean): void => {
+    photoProcessing = active;
+    const btn = document.getElementById('ed-save') as HTMLButtonElement | null;
+    if (btn) btn.disabled = active;
+  };
 
   /** Copy the photo error into both #ed-err and the row status line. */
   const setPhotoError = (msg: string): void => {
@@ -700,13 +718,26 @@ function viewRecipeEditor(editId: string | null): void {
 
   const onPhotoPicked = async (file: File | undefined): Promise<void> => {
     if (!file) return;
+    const gen = editorGen;
+    const req = ++photoRequest;
+    setPhotoProcessing(true);
     try {
-      draftPhoto = await downscalePhoto(file);
+      const converted = await downscalePhoto(file);
+      // Stale guard: ignore late callbacks after navigation (new editor
+      // generation or torn-down DOM) or after a newer pick superseded this
+      // request, so we never dereference — or paint into — the wrong page.
+      if (gen !== editorGeneration || req !== photoRequest) return;
+      if (!document.getElementById('ed-save')) return;
+      draftPhoto = converted;
       photoRemoved = false;
       clearPhotoError();
       paintPhoto();
     } catch (e) {
+      if (gen !== editorGeneration || req !== photoRequest) return;
+      if (!document.getElementById('ed-save')) return;
       setPhotoError(e instanceof Error ? e.message : "Couldn't process that photo \u2014 try another.");
+    } finally {
+      if (gen === editorGeneration && req === photoRequest) setPhotoProcessing(false);
     }
   };
   (document.getElementById('recipe-editor-photo-library') as HTMLInputElement).addEventListener('change', (e) => {
@@ -731,6 +762,9 @@ function viewRecipeEditor(editId: string | null): void {
   });
 
   document.getElementById('ed-save')!.addEventListener('click', () => {
+    // A photo conversion is still running: Save stayed disabled, but guard
+    // here too (keyboard/assistive activation) so the save cannot omit it.
+    if (photoProcessing) return;
     const err = document.getElementById('ed-err')!;
     const title = (document.getElementById('ed-title') as HTMLInputElement).value.trim();
     if (!title) {
@@ -769,10 +803,13 @@ function viewRecipeEditor(editId: string | null): void {
       nutritionText: (document.getElementById('ed-nut') as HTMLTextAreaElement).value,
       // Photo (draft-only): a picked draft persists verbatim as data URLs
       // so the sync envelope carries the bytes with no backend changes;
-      // Remove clears all three fields to empty strings; an untouched
-      // stored photo is omitted so title-only edits never drop it.
+      // Remove clears photoKeys AND legacy photo fields (photo, photoUrl,
+      // imageUrl, photos): patchPayload merges over the stored payload, so
+      // clearing photoKeys alone would leave a legacy URL behind and the
+      // editor would redisplay the old photo. An untouched stored photo is
+      // omitted so title-only edits never drop it.
       ...(photoRemoved
-        ? { photoKeys: { original: '', large1024: '', thumb: '' } }
+        ? { photoKeys: { original: '', large1024: '', thumb: '' }, photo: '', photoUrl: '', imageUrl: '', photos: [] }
         : draftPhoto ? { photoKeys: { ...draftPhoto } } : {}),
       ingredients: textToIngredients(
         (document.getElementById('ed-ings') as HTMLTextAreaElement).value, prevIngredients),
