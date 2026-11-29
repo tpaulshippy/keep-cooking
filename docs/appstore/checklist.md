@@ -1,13 +1,13 @@
 # Keep Cooking — Submission Checklist (v1.0)
 
 > Portal + build steps in order. Bundle/prefix values from
-> `apps/ios/project.yml` + `apps/ios/scripts/asc.py`. `YOUR_TEAM_ID` and all
-> TODOs require Apple Developer portal access.
+> `apps/ios/project.yml` + `apps/ios/scripts/asc.py`. Remaining unchecked
+> items require Apple Developer portal access.
 
 ## 0. Pre-reqs (one time)
 
-- [ ] Apple Developer Program membership active; record Team ID → replace
-  `YOUR_TEAM_ID` (`DEVELOPMENT_TEAM`) in `apps/ios/project.yml`.
+- [ ] Apple Developer Program membership active; verify `DEVELOPMENT_TEAM`
+  in `apps/ios/project.yml` is `KRF39C6NC9` (matches the portal Team ID).
 - [ ] Install ASC helper deps: `pip install PyJWT`; set `ASC_KEY_ID`,
   `ASC_ISSUER_ID`, `ASC_KEY_PATH` (see `apps/ios/scripts/asc.py` header).
 - [ ] Decide: keep legacy `org.smidgen.app` prefix (no re-provisioning) vs
@@ -22,8 +22,10 @@
 
 - [ ] `python3 apps/ios/scripts/asc.py apps` → confirm no existing
   `org.smidgen.app` record collision.
-- [ ] `asc.py create-app` (name "Keep Cooking", SKU `keep-cooking`,
+- [ ] `asc.py create-app` (name "Keep Cooking Recipes", SKU `keep-cooking`,
   primary locale en-US) — or create in the web UI with identical values.
+  (Store name is the longer form; binary/display name stays "Keep Cooking".
+  `asc.py` still defaults to the short name — pass the full store name.)
 - [ ] Fill listing.md fields: name "Keep Cooking Recipes", subtitle,
   description, keywords (≤ 100 chars), support
   (`https://keepcooking.app/support`) / marketing (GitHub) / privacy
@@ -59,10 +61,13 @@
 
 ## 5. Store assets
 
-- [ ] Screenshots: iPhone 6.9" (1290×2796 portrait PNG; Apple scales down)
-  + iPad 13" (Universal app: `TARGETED_DEVICE_FAMILY 1,2` → iPad shots
-  required). 6-frame shot list TODO once UI frozen; stage under
-  `apps/ios/screenshots/`. (App Preview video: skipped for 1.0.)
+- [ ] Screenshots: verify staged sets under `apps/ios/screenshots/` — six
+  6.9"-class frames at 1320×2868 (`01`, `02a`–`02c`, `03`, `04`), six 6.5"
+  downscales at 1242×2688 in `6.5in/`, + iPad 13"
+  `05-ipad-recipes-split.png` at 2064×2752 (Universal app:
+  `TARGETED_DEVICE_FAMILY 1,2` → iPad shots required). Still missing:
+  cook-mode portrait frame (see `docs/appstore/visuals.md`).
+  (App Preview video: skipped for 1.0.)
 - [ ] Age rating: run the questionnaire; expected 4+; paste answers into
   listing.md.
 - [ ] App Privacy: enter data-collection.md answers; screenshot the label.
