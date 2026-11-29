@@ -1,0 +1,20 @@
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 1674-1677,1679-1683,1687-1690,1977-1980,1982-1986
+apps/ios/Features/Shop/BarcodeScannerStub.swift
+  h_6bbd00fe0a456a 155,185-186,192-196
+apps/ios/Features/Shop/ShopViews.swift
+  h_6bbd00fe0a456a 617,619-653,655-666,671-673,675-685,688-693,695-697,700-724,726-734,737-739,745-746
+apps/ios/Smidgen.xcodeproj/project.pbxproj
+  h_6bbd00fe0a456a 75,224,320,759
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e9ef97800bed5ff1873c369522d747997ac3649",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
