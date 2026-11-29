@@ -640,12 +640,12 @@ public struct ShopListsView: View {
 
     private var filledListsView: some View {
         VStack(spacing: 0) {
-            // Search + Purchased filter + Sort By (sticky controls).
+            // Add-item row(s) + Purchased filter + Sort By (sticky top bar).
             VStack(spacing: 8) {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search", text: $searchText)
-                        .submitLabel(.search)
+                ForEach(lists) { list in
+                    if onAddItem != nil || onBarcode != nil {
+                        addRow(for: list)
+                    }
                 }
                 HStack {
                     Picker("Purchased", selection: $filter) {
@@ -699,51 +699,72 @@ public struct ShopListsView: View {
                         }
                     } else if list.items.isEmpty {
                         Section {
-                            Text(onAddItem == nil ? "Nothing here yet." : "Nothing here yet — add the first item below.")
+                            Text(onAddItem == nil ? "Nothing here yet." : "Nothing here yet — add the first item above.")
                                 .foregroundStyle(.secondary)
-                        }
-                    }
-                    if onAddItem != nil || onBarcode != nil {
-                        Section {
-                            HStack {
-                                SuggestField(text: draftBinding(for: list.id),
-                                             placeholder: "Add item",
-                                             localCandidates: localSuggestNames,
-                                             onPick: { name, aisle, barcode in
-                                    pickedMeta[list.id] = (name, aisle, barcode)
-                                },
-                                             onSubmit: { name, aisle, barcode in
-                                    submitDraft(for: list.id, name: name,
-                                                aisle: aisle, barcode: barcode)
-                                })
-                                .accessibilityIdentifier("add-item-field-\(list.id)")
-                                if onBarcode != nil {
-                                    Button {
-                                        showScannerFor = list.id
-                                    } label: {
-                                        Image(systemName: "barcode.viewfinder")
-                                    }
-                                    .accessibilityIdentifier("list-scan-button-\(list.id)")
-                                }
-                                Button("Add") {
-                                    let draft = draftText(for: list.id)
-                                    if let m = pickedMeta[list.id], m.name == draft {
-                                        submitDraft(for: list.id, name: draft,
-                                                    aisle: m.aisle, barcode: m.barcode)
-                                    } else {
-                                        submitDraft(for: list.id)
-                                    }
-                                }
-                                    .buttonStyle(.bordered)
-                                    .disabled(draftText(for: list.id)
-                                        .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            }
                         }
                     }
                 }
             }
-            // Bottom scroll inset so the last rows clear the floating tab bar.
-            .contentMargins(.bottom, 48, for: .scrollContent)
+            .accessibilityIdentifier("lists-view")
+            // Sticky bottom panel: search pins above the home indicator.
+            Divider()
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search", text: $searchText)
+                    .submitLabel(.search)
+                    .accessibilityIdentifier("shopping-search-field")
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Clear search")
+                    .accessibilityIdentifier("shopping-search-clear")
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .background(Color(.secondarySystemBackground))
+        }
+    }
+
+    /// Add-item row for one list (sticky top bar). Forwards picked
+    /// suggestion metadata on submit; the scan button needs onBarcode.
+    private func addRow(for list: ShoppingListSnapshot) -> some View {
+        HStack {
+            SuggestField(text: draftBinding(for: list.id),
+                         placeholder: "Add item",
+                         localCandidates: localSuggestNames,
+                         onPick: { name, aisle, barcode in
+                pickedMeta[list.id] = (name, aisle, barcode)
+            },
+                         onSubmit: { name, aisle, barcode in
+                submitDraft(for: list.id, name: name,
+                            aisle: aisle, barcode: barcode)
+            })
+            .accessibilityIdentifier("add-item-field-\(list.id)")
+            if onBarcode != nil {
+                Button {
+                    showScannerFor = list.id
+                } label: {
+                    Image(systemName: "barcode.viewfinder")
+                }
+                .accessibilityIdentifier("list-scan-button-\(list.id)")
+            }
+            Button("Add") {
+                let draft = draftText(for: list.id)
+                if let m = pickedMeta[list.id], m.name == draft {
+                    submitDraft(for: list.id, name: draft,
+                                aisle: m.aisle, barcode: m.barcode)
+                } else {
+                    submitDraft(for: list.id)
+                }
+            }
+                .buttonStyle(.bordered)
+                .disabled(draftText(for: list.id)
+                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 
@@ -781,6 +802,7 @@ public struct ShopListsView: View {
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("list-item-toggle")
             Button {
                 onEditItem?(listId, item)
             } label: {
