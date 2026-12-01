@@ -92,4 +92,84 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         let url = URL(fileURLWithPath: "/tmp/recipe-editor-ios.png")
         try data.write(to: url)
     }
+
+    /// Regression + PR screenshots for the MainTabs toolbar/favorites work:
+    /// the detail toolbar exposes a tappable "..." More menu (Share +
+    /// Delete, no dead system overflow), there is no duplicate floating
+    /// pin, and the Favorites filter matches the isFavorite flag set by
+    /// the toolbar heart (not a "Favorites" category).
+    func testMoreMenuFavorites() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let list = id(app, "recipe-list")
+        XCTAssertTrue(list.waitForExistence(timeout: 30), "seeded recipe list missing")
+
+        let seedTitle = "Weeknight Miso Salmon"
+        let searchField = id(app, "library-search-field")
+        if searchField.waitForExistence(timeout: 10) {
+            searchField.tap()
+            searchField.typeText("Miso")
+            if app.keyboards.buttons["Search"].waitForExistence(timeout: 5) {
+                app.keyboards.buttons["Search"].tap()
+            }
+        }
+        var seedCell = app.cells.containing(.staticText, identifier: seedTitle).firstMatch
+        if !seedCell.waitForExistence(timeout: 10) {
+            for _ in 0..<12 where !seedCell.isHittable {
+                list.swipeUp()
+                seedCell = app.cells.containing(.staticText, identifier: seedTitle).firstMatch
+            }
+        }
+        XCTAssertTrue(seedCell.waitForExistence(timeout: 10), "seeded recipe '\(seedTitle)' missing")
+        seedCell.tap()
+
+        let detail = id(app, "recipe-detail-title")
+        XCTAssertTrue(detail.waitForExistence(timeout: 30), "recipe detail missing")
+
+        // Toolbar "..." opens with Share + Delete rows (tappable, not dead).
+        let more = id(app, "more-actions-button")
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "More actions button missing")
+        more.tap()
+        XCTAssertTrue(app.buttons["Share recipe"].waitForExistence(timeout: 10), "Share row missing in More menu")
+        XCTAssertTrue(app.buttons["Delete recipe"].waitForExistence(timeout: 10), "Delete row missing in More menu")
+        shot(app, "more-menu")
+        more.tap() // dismiss
+
+        // No duplicate floating pin — timer is the only floating button.
+        XCTAssertTrue(id(app, "floating-timer-button").waitForExistence(timeout: 10), "floating timer missing")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pin favorite'")).count, 0,
+            "duplicate floating pin still present")
+        shot(app, "detail")
+
+        // Favorite via the toolbar heart (idempotent across reruns).
+        if app.buttons["Add to favorites"].waitForExistence(timeout: 5) {
+            app.buttons["Add to favorites"].tap()
+        }
+        XCTAssertTrue(app.buttons["Remove from favorites"].waitForExistence(timeout: 10), "favorite toggle did not stick")
+
+        // Back to the list, filter to Favorites: the seed must appear.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(id(app, "recipe-list").waitForExistence(timeout: 30), "recipe list missing after back")
+        let pill = id(app, "filter-pill")
+        XCTAssertTrue(pill.waitForExistence(timeout: 10), "filter pill missing")
+        pill.tap()
+        let favRow = id(app, "filter-row-favorites")
+        XCTAssertTrue(favRow.waitForExistence(timeout: 10), "Favorites filter row missing")
+        favRow.tap()
+        app.buttons["Done"].tap()
+        let favCell = app.cells.containing(.staticText, identifier: seedTitle).firstMatch
+        XCTAssertTrue(favCell.waitForExistence(timeout: 10), "favorited recipe missing under Favorites filter")
+        shot(app, "favorites")
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        sleep(1)
+        let s = app.screenshot()
+        let attachment = XCTAttachment(screenshot: s)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        try? s.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/\(name).png"))
+    }
 }
