@@ -128,7 +128,11 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         XCTAssertTrue(detail.waitForExistence(timeout: 30), "recipe detail missing")
 
         // Toolbar "..." opens with Share + Delete rows (tappable, not dead).
-        let more = id(app, "more-actions-button")
+        // NOTE: SwiftUI renders a Menu-in-toolbar as a system "More" button
+        // and drops custom identifiers/labels, so target it by the nav bar.
+        let navBar = app.navigationBars.firstMatch
+        XCTAssertTrue(navBar.waitForExistence(timeout: 10), "detail nav bar missing")
+        let more = navBar.buttons["More"]
         if !more.waitForExistence(timeout: 15) {
             print("TEST-DIAG: toolbar dump:\n\(app.debugDescription)")
         }
