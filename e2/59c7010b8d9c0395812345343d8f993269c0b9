@@ -1,0 +1,16 @@
+apps/ios/App/MainTabs.swift
+  h_6bbd00fe0a456a 51,150-152,167
+docs/appstore/checklist.md
+  h_6bbd00fe0a456a 76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e259c7010b8d9c0395812345343d8f993269c0b9",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
