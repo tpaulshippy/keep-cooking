@@ -129,7 +129,13 @@ final class RecipeEditorScreenshotTests: XCTestCase {
 
         // Toolbar "..." opens with Share + Delete rows (tappable, not dead).
         let more = id(app, "more-actions-button")
-        XCTAssertTrue(more.waitForExistence(timeout: 10), "More actions button missing")
+        if !more.waitForExistence(timeout: 15) {
+            print("TEST-DIAG: toolbar dump:\n\(app.debugDescription)")
+        }
+        XCTAssertTrue(more.exists, "More actions button missing")
+        // Sanity: sibling toolbar controls exist (proves the bar rendered).
+        XCTAssertTrue(id(app, "edit-recipe-button").exists, "Edit toolbar button missing")
+        XCTAssertTrue(id(app, "add-to-list-button").exists, "Add-to-list toolbar button missing")
         more.tap()
         XCTAssertTrue(app.buttons["Share recipe"].waitForExistence(timeout: 10), "Share row missing in More menu")
         XCTAssertTrue(app.buttons["Delete recipe"].waitForExistence(timeout: 10), "Delete row missing in More menu")
