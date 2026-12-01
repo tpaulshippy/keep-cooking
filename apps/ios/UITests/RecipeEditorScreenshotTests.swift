@@ -146,7 +146,8 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         let deleteCandidates = [app.buttons["Delete recipe"], app.menuItems["Delete recipe"]]
         let shareRow = shareCandidates.first(where: { $0.waitForExistence(timeout: 5) })
         if shareRow == nil {
-            print("TEST-DIAG: menu dump:\n\(app.debugDescription)")
+            // print() lands in the runner logs; mirror to /tmp for diagnosis.
+            try? app.debugDescription.write(toFile: "/tmp/more-menu-dump.txt", atomically: true, encoding: .utf8)
         }
         XCTAssertNotNil(shareRow, "Share row missing in More menu")
         XCTAssertTrue(deleteCandidates.contains(where: { $0.exists }), "Delete row missing in More menu")
