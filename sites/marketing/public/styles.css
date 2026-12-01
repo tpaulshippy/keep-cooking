@@ -182,23 +182,23 @@ footer a { color: var(--brand); }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg: #101815;
+    --bg: #1C1917;
     --ink: #f2ede0;
     --brand: #fb923c;
     --brand-ink: #1c1917;
     --accent: #4ade80;
-    --card: #16211d;
-    --line: #2c3d37;
-    --muted: #b9c4ba;
+    --card: #292524;
+    --line: #45322b;
+    --muted: #c9bfae;
   }
-  .eyebrow { color: #f0b573; } /* ~8:1 on dark bg, >=4.5 in both modes */
-  .site-header { background: rgba(16, 24, 21, .96); }
+  .eyebrow { color: #f0b573; } /* ~9.6:1 on warm charcoal bg, >=4.5 in both modes */
+  .site-header { background: rgba(28, 25, 23, .96); }
   .proof-stats { background: #c2410c; color: #fff7ed; }
   .hero-shot img {
     border-color: var(--line);
     box-shadow: 0 24px 60px -24px rgba(0, 0, 0, .8);
   }
   .hosting-commands {
-    background: #0b120f; color: #f2ede0; border: 1px solid var(--line);
+    background: #1C1917; color: #f2ede0; border: 1px solid var(--line);
   }
 }
