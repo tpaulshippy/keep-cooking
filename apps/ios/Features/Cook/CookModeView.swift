@@ -42,9 +42,11 @@ public struct CookModeView: View {
     private let steps: [StepSnapshot]
     @State private var session: CookSession
     @State private var scheduledIds: [String] = []
+    @State private var notificationsDenied = false
     @State private var targetServings: Double
     @State private var ingredientsExpanded = true
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
     // Reconciled: VoiceCookManager owns read-aloud + listening state
     // (same UserDefaults keys: cook.readAloudEnabled default true,
     // cook.listeningEnabled default false).
@@ -117,12 +119,18 @@ public struct CookModeView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) { Text(title).font(.headline) }
-        }
         .onAppear {
             KeepAwake.enable()
             session.loadTimers(from: steps.map { $0.text })
+            // Notification auth prompt lands on entering Cook mode (one-time;
+            // flagged in CookActivityStub) so background timer alerts are not
+            // silent. The denied check chains off the authorization
+            // completion (no race with the fire-and-forget request) and is
+            // assigned for both outcomes; denial surfaces a Settings link
+            // in the timers card.
+            CookActivityStub.ensureNotificationAuthorization { denied in
+                Task { @MainActor in notificationsDenied = denied }
+            }
             // Mark the session active so Shortcuts nav intents accept
             // handoffs while Cook mode can consume them (cleared below).
             UserDefaults.standard.set(true, forKey: Self.sessionActiveKey)
@@ -153,6 +161,16 @@ public struct CookModeView: View {
             // Manager's stopListening also persists listeningEnabled off,
             // fixing the stale-flag bug (was: stopped input, left flag true).
             voiceManager.stopListening()
+        }
+        .onChange(of: scenePhase) {
+            // Returning from Settings (placard link) foregrounds without a
+            // new onAppear: refresh here so enabling alerts clears the
+            // placard without re-entering Cook mode.
+            if scenePhase == .active {
+                CookActivityStub.refreshNotificationDeniedStatus { denied in
+                    Task { @MainActor in notificationsDenied = denied }
+                }
+            }
         }
         .onChange(of: session.stepIndex) {
             // Re-read on every step change (pager swipe, dots, Back/Next/Finish).
@@ -430,6 +448,9 @@ public struct CookModeView: View {
                         .clipShape(Capsule())
                 }
             }
+            if notificationsDenied {
+                notificationsDeniedPlacard
+            }
             if session.timers.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "timer")
@@ -488,6 +509,33 @@ public struct CookModeView: View {
         .padding()
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    /// Shown when notification alerts were denied: timers still log, but no
+    /// background alert will fire until the user enables them in Settings.
+    private var notificationsDeniedPlacard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "bell.slash.fill")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+            Text("Notifications off — timers won't alert")
+                .font(.subheadline).bold()
+                .multilineTextAlignment(.leading)
+            Spacer()
+            Button("Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
+            .frame(minHeight: 44)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(.tertiarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityLabel("Notifications off — enable in Settings")
     }
 
     // MARK: - Keep-awake pill (visible)

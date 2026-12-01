@@ -53,23 +53,43 @@
 
 ## 4. TestFlight build
 
+- [x] Content rights declared `DOES_NOT_USE_THIRD_PARTY_CONTENT`
+  (owner decision 2026-12-01; replaces "counsel pending" for v1.0).
+- [x] Age rating answered via API (all None/No + sharedLocation/dating false)
+  → `FOUR_PLUS` (Brazil `L`).
+- [x] `usesIdfa=false` set on v1.0 version.
+- [x] **Build attach blocked — RESOLVED 2026-12-01.** New Build 94
+  (`02507f72-…`, VALID) uploaded with corrected audience
+  (`APP_STORE_ELIGIBLE`) and attached to v1.0 via API (`204`;
+  verified: version build relationship = 94 VALID). Add for Review is
+  enabled in Connect. Builds ≤93 remain `INTERNAL_ONLY` (unusable for
+  submission — do not select).
+  Root cause was Xcode Cloud workflow "Default" (`E6F80D73-…`, product
+  Smidgen) Archive action `buildDistributionAudience: INTERNAL_ONLY`
+  (fixed in workflow UI before the 94 build).
+- [ ] Re-capture screenshots from an eligible build (current sets show
+  pre-fix UI: "1 items" banner, duplicate cook title) + reorder story to
+  `01 → 02b → 02c → 03 → 04 → 06`; re-upload 6.9"/medium/iPad sets.
 - [ ] `apps/ios/scripts/archive-testflight.sh` (scheme `KeepCooking`,
   project `Smidgen.xcodeproj`) → upload; `ci_pre_xcodebuild.sh` stamps
   `CFBundleVersion` from `$CI_BUILD_NUMBER` — never re-upload a build number.
+  (Fallback for future builds — Build 94 is already attached; use this when
+  a new build number is needed.)
 - [ ] Confirm iOS 17.0+ install on iPhone + iPad; smoke the review-notes
   §2 script (offline seeds, clip, OCR, plan→list, 2-device E2E).
 
 ## 5. Store assets
 
 - [ ] Screenshots: verify staged sets under `apps/ios/screenshots/` — six
-  6.9"-class frames at 1320×2868 (`01`, `02a`–`02c`, `03`, `04`), six 6.5"
-  downscales at 1242×2688 in `6.5in/`, + iPad 13"
+  6.9"-class frames at 1320×2868 (`01`, `02b`, `02c`, `03`, `04`, `06`;
+  `02a` superseded by `02b`/`02c` per story; `06` cook-mode frame exists),
+  six 6.5" downscales at 1242×2688 in `6.5in/`, + iPad 13"
   `05-ipad-recipes-split.png` at 2064×2752 (Universal app:
-  `TARGETED_DEVICE_FAMILY 1,2` → iPad shots required). Still missing:
-  cook-mode portrait frame (see `docs/appstore/visuals.md`).
+  `TARGETED_DEVICE_FAMILY 1,2` → iPad shots required). Story order
+  `01 → 02b → 02c → 03 → 04 → 06`.
   (App Preview video: skipped for 1.0.)
-- [ ] Age rating: run the questionnaire; expected 4+; paste answers into
-  listing.md.
+- [ ] Age rating: answers recorded in listing.md (`FOUR_PLUS` via API
+  2026-12-01); re-run the questionnaire only if the content answers change.
 - [ ] App Privacy: enter data-collection.md answers; screenshot the label.
 - [ ] Export compliance: `ITSAppUsesNonExemptEncryption=false` is set — answer
   accordingly (standard HTTPS + AES-GCM/Ed25519 only); re-confirm if crypto

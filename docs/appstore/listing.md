@@ -149,10 +149,11 @@ and update this section; do not lower the bar without evidence.
   owner-gated. Shared-link retrieval (`/s/<id>`) is not exposed in v1.0.
 - The app makes **no claim of rights** to third-party recipes and operates
   no public catalog or redistribution channel.
-- **Owner legal review pending:** counsel has NOT signed off on the
-  scanned-cookbook-text position. Do not represent otherwise in Connect —
-  the honest answer is the product position above plus this pending line.
-  Record counsel's final statement here once obtained.
+- **Connect declaration (owner decision, recorded 2026-12-01):**
+  `DOES_NOT_USE_THIRD_PARTY_CONTENT` declared on v1.0 — this owner decision
+  supersedes the earlier "counsel pending" line for v1.0. The honest
+  position remains the product posture above: 15 original seeds only, no
+  public surface to moderate.
 
 ## Version / build / release
 
