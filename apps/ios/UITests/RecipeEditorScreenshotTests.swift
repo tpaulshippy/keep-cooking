@@ -141,8 +141,15 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         XCTAssertTrue(id(app, "edit-recipe-button").exists, "Edit toolbar button missing")
         XCTAssertTrue(id(app, "add-to-list-button").exists, "Add-to-list toolbar button missing")
         more.tap()
-        XCTAssertTrue(app.buttons["Share recipe"].waitForExistence(timeout: 10), "Share row missing in More menu")
-        XCTAssertTrue(app.buttons["Delete recipe"].waitForExistence(timeout: 10), "Delete row missing in More menu")
+        // Menu rows can surface as buttons or menuItems depending on OS.
+        let shareCandidates = [app.buttons["Share recipe"], app.menuItems["Share recipe"]]
+        let deleteCandidates = [app.buttons["Delete recipe"], app.menuItems["Delete recipe"]]
+        let shareRow = shareCandidates.first(where: { $0.waitForExistence(timeout: 5) })
+        if shareRow == nil {
+            print("TEST-DIAG: menu dump:\n\(app.debugDescription)")
+        }
+        XCTAssertNotNil(shareRow, "Share row missing in More menu")
+        XCTAssertTrue(deleteCandidates.contains(where: { $0.exists }), "Delete row missing in More menu")
         shot(app, "more-menu")
         more.tap() // dismiss
 
