@@ -18,9 +18,9 @@
   ],
   "householdId": "hh-demo",
   "photoKeys": {
-    "original": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=1024&q=80",
+    "original": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=1600&q=80",
     "large1024": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=1024&q=80",
-    "thumb": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=1024&q=80"
+    "thumb": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=256&h=256&q=70"
   },
   "ingredients": [
     {
@@ -66,6 +66,24 @@
       "unit": "tsp",
       "display": "1 tsp",
       "position": 4,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000009"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000009-ing6",
+      "name": "eggs",
+      "quantity": 2,
+      "unit": "",
+      "display": "2",
+      "position": 5,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000009"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000009-ing7",
+      "name": "vanilla extract",
+      "quantity": 1,
+      "unit": "tsp",
+      "display": "1 tsp",
+      "position": 6,
       "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000009"
     }
   ],

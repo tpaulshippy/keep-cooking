@@ -79,6 +79,14 @@ export function seedRecordsToSql(records: SeedRecord[]): string {
     out.push(
       `INSERT INTO recipes (id, household_id, title, description, servings, prep_minutes, cook_minutes, rating, source, source_url, categories, photo_original, photo_large1024, photo_thumb, updated_at, device_id, deleted) VALUES (${sqlStr(r.id)}, ${sqlStr(r.householdId ?? 'hh-demo')}, ${sqlStr(r.title)}, ${sqlStr(r.description ?? '')}, ${r.servings ?? 4}, ${r.prepMinutes ?? 'NULL'}, ${r.cookMinutes ?? 'NULL'}, ${r.rating ?? 'NULL'}, ${sqlStr(r.source ?? 'Seed')}, ${sqlStr(r.sourceUrl ?? '')}, ${sqlStr(JSON.stringify(r.categories ?? []))}, ${sqlStr(r.photoKeys?.original ?? '')}, ${sqlStr(r.photoKeys?.large1024 ?? '')}, ${sqlStr(r.photoKeys?.thumb ?? '')}, ${sqlStr(r.updatedAt)}, ${sqlStr(r.deviceId ?? 'seed')}, 0) ON CONFLICT(id) DO NOTHING;`,
     );
+  }
+  // Photo healing for demo DBs seeded before photos existed: refresh stale
+  // relative R2 keys to the hotlinked seed photos. The LIKE guard preserves
+  // user-uploaded absolute URLs — only old-form `photos/...` keys update.
+  for (const r of records) {
+    out.push(
+      `UPDATE recipes SET photo_original = ${sqlStr(r.photoKeys?.original ?? '')}, photo_large1024 = ${sqlStr(r.photoKeys?.large1024 ?? '')}, photo_thumb = ${sqlStr(r.photoKeys?.thumb ?? '')} WHERE id = ${sqlStr(r.id)} AND photo_original LIKE 'photos/%';`,
+    );
     for (const g of r.ingredients ?? []) {
       out.push(
         `INSERT INTO ingredients (id, recipe_id, name, quantity, unit, display, position) VALUES (${sqlStr(g.id)}, ${sqlStr(r.id)}, ${sqlStr(g.name)}, ${g.quantity ?? 'NULL'}, ${sqlStr(g.unit ?? '')}, ${sqlStr(g.display ?? '')}, ${g.position ?? 0}) ON CONFLICT(id) DO NOTHING;`,

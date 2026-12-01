@@ -199,18 +199,33 @@ public struct ClipClient: Sendable {
 
 // MARK: - Brand accent (visual identity)
 
-// Ember `#C2410C` (dark-mode `#FB923C`) drawn from the app icon, shared with
+// Ember `#C2410C` (dark-mode `#EA580C`) drawn from the app icon, shared with
 // Android (`Color.kt` Tomato), web (`--accent`), and marketing (`--brand`).
-// Backed by the `AccentColor` asset; falls back to orange if missing.
-// Lives here (not a new file) so the app, Share extension, and widgets targets
-// all compile it — `project.yml` lists sources explicitly, and a new file
-// would need `xcodegen generate` to join the pbxproj.
+// Backed by the `AccentColor` asset in the app target; targets without the
+// asset catalog (Share extension) fall back to the literal ember values.
+// Lives here (not a new file) so the app and Share extension targets both
+// compile it — `project.yml` lists sources explicitly, and a new file
+// would need `xcodegen generate` to join the pbxproj. (The widgets target
+// does not compile this file and must not reference `Brand`.)
 #if canImport(SwiftUI)
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 enum Brand {
     /// The app-wide accent. Prefer this over `Color.accentColor` / `.blue`
     /// so iOS matches Android + web + marketing.
-    static var accent: Color { Color("AccentColor") }
+    static var accent: Color {
+        #if canImport(UIKit)
+        // Named UIColors stay dynamic (light/dark resolve per-view), so this
+        // prefers the asset and only the asset-less Share extension hits the
+        // literal fallback.
+        if let ui = UIColor(named: "AccentColor") { return Color(uiColor: ui) }
+        return Color(red: 0.761, green: 0.255, blue: 0.047)
+        #else
+        return Color("AccentColor")
+        #endif
+    }
 }
 #endif

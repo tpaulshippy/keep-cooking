@@ -16,6 +16,7 @@ public struct IngestStepsHeader: View {
     /// centered on the circles at any Dynamic Type size. Scaled so the
     /// numerals inside never overflow the circles.
     @ScaledMetric private var circleSize: CGFloat = 22
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(current: Int) {
         self.current = max(0, min(current, steps.count - 1))
@@ -31,7 +32,9 @@ public struct IngestStepsHeader: View {
                         .overlay(
                             Text("\(i + 1)")
                                 .font(.caption2.bold())
-                                .foregroundStyle(i <= current ? .white : .secondary)
+                                // White numerals pass on the light-mode ember
+                                // but not the lighter dark-mode accent.
+                                .foregroundStyle(i <= current ? (colorScheme == .dark ? Color.black : .white) : .secondary)
                         )
                     Text(steps[i])
                         .font(.caption2)

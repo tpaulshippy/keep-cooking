@@ -18,9 +18,9 @@
   ],
   "householdId": "hh-demo",
   "photoKeys": {
-    "original": "https://images.unsplash.com/photo-1546793665-c74683f339c1?auto=format&fit=crop&w=1024&q=80",
+    "original": "https://images.unsplash.com/photo-1546793665-c74683f339c1?auto=format&fit=crop&w=1600&q=80",
     "large1024": "https://images.unsplash.com/photo-1546793665-c74683f339c1?auto=format&fit=crop&w=1024&q=80",
-    "thumb": "https://images.unsplash.com/photo-1546793665-c74683f339c1?auto=format&fit=crop&w=1024&q=80"
+    "thumb": "https://images.unsplash.com/photo-1546793665-c74683f339c1?auto=format&fit=crop&w=256&h=256&q=70"
   },
   "ingredients": [
     {
@@ -66,6 +66,15 @@
       "unit": "tsp",
       "display": "1/4 tsp",
       "position": 4,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000006"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000006-ing6",
+      "name": "lemon",
+      "quantity": 0.5,
+      "unit": "",
+      "display": "1/2, cut into wedges",
+      "position": 5,
       "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000006"
     }
   ],

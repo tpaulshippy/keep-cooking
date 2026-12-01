@@ -102,6 +102,30 @@ class SeedLoader(
         if (wantSteps.isNotEmpty() && db.steps().forRecipe(id).size < wantSteps.size) {
             db.steps().upsertAll(wantSteps)
         }
+        // Photo healing (brand lane): installs seeded before photos existed
+        // keep stale relative R2 keys (`photos/...`). Refresh them from the
+        // seed — but never touch absolute/data URLs (user-picked photos).
+        val existing = db.recipes().byId(id)
+        val photos = root.jsonObject["photoKeys"]?.jsonObject
+        if (existing != null && photos != null && isLegacySeedPhotoKey(existing.photoOriginal)) {
+            db.recipes().upsert(
+                existing.copy(
+                    photoOriginal = photos.string("original"),
+                    photoLarge1024 = photos.string("large1024"),
+                    photoThumb = photos.string("thumb"),
+                )
+            )
+        }
+    }
+
+    /** Old-form seed photo: a non-empty relative key. Absolute/data URIs are user photos. */
+    private fun isLegacySeedPhotoKey(value: String?): Boolean {
+        val v = value?.trim().orEmpty()
+        if (v.isEmpty()) return false
+        val lower = v.lowercase()
+        return !lower.startsWith("http://") && !lower.startsWith("https://") &&
+            !lower.startsWith("data:") && !lower.startsWith("content://") &&
+            !lower.startsWith("file://") && !lower.startsWith("android.resource://")
     }
 
     private fun seedIngredients(root: JsonObject, id: String, now: Long, seedDeviceId: String): List<IngredientEntity> =

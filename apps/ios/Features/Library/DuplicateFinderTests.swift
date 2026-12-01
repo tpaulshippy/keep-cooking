@@ -2,18 +2,15 @@
 // apps/ios/Features/Library/DuplicateFinderTests.swift
 //
 // XCTest suite for DuplicateFinder (pure Foundation — no SwiftData).
-// Covers: all 3 seeded dupes caught, no false-positive cluster across
-// distinct seeds, merge keeps best photo + unions ingredients.
+// Covers: title-Jaccard, abbreviation, and explicit-reference signals fire;
+// no false-positive cluster across distinct seeds; merge keeps best photo +
+// unions ingredients.
 //
-// Seeded dupes (packages/contracts/seed):
-//   recipe-13 "dup of 09"             -> dupe of recipe-09 (explicit reference)
-//   recipe-14 "Miso Salmon Weeknight" -> dupe of recipe-01 (title Jaccard)
-//   recipe-15 "Choc Chip Cookies"      -> dupe of recipe-09 (abbrev expansion)
-//
-// NOTE: all 15 frozen seeds share byte-identical stub content (1x salt +
-// "Cook and serve."), so the content signal deliberately requires >= 6
-// content tokens per side and never fires on the seeds — 13 is caught by
-// the reference signal, 14/15 by title signals. Distinct seeds must not cluster.
+// NOTE: the duplicate signals are exercised with synthetic stub pairs, not
+// the frozen seeds: packages/contracts/seed/*.json holds 15 distinct recipes
+// and must never cluster (see testDistinctSeedsDoNotCluster). The content
+// signal deliberately requires >= 6 content tokens per side so degenerate
+// stubs never merge on content alone.
 
 import XCTest
 
@@ -40,7 +37,8 @@ final class StubRecipe: DuplicableRecipe {
 }
 
 /// The 15 frozen seeds, reduced to finder inputs (ids + titles match
-/// packages/contracts/seed/*.json exactly).
+/// packages/contracts/seed/*.json exactly). All 15 are distinct recipes —
+/// none may cluster.
 func seedStubRecipes() -> [StubRecipe] {
     [
         StubRecipe("..000001", "Weeknight Miso Salmon", cats: ["dinner", "fish"],
@@ -57,34 +55,35 @@ func seedStubRecipes() -> [StubRecipe] {
         StubRecipe("..000010", "Banana Bread"),
         StubRecipe("..000011", "Garlic Butter Pasta"),
         StubRecipe("..000012", "Greek Grain Bowl"),
-        StubRecipe("..000013", "dup of 09", ings: ["1 tsp salt"], steps: ["Cook and serve."]),
-        StubRecipe("..000014", "Miso Salmon Weeknight"),
-        StubRecipe("..000015", "Choc Chip Cookies"),
+        StubRecipe("..000013", "Lemon Herb Roast Chicken"),
+        StubRecipe("..000014", "Vegetable Stir Fry"),
+        StubRecipe("..000015", "Rainbow Buddha Bowl"),
     ]
 }
 
 final class DuplicateFinderTests: XCTestCase {
-    func testCatchesAllThreeSeededDupes() {
-        let groups = findDuplicateGroups(seedStubRecipes())
-        let clustered = Set(groups.flatMap { $0.map { $0.recipeId } })
-        XCTAssertTrue(clustered.contains("..000013"), "seed 13 'dup of 09' must be flagged (reference signal)")
-        XCTAssertTrue(clustered.contains("..000014"), "seed 14 'Miso Salmon Weeknight' must cluster with seed 01")
-        XCTAssertTrue(clustered.contains("..000015"), "seed 15 'Choc Chip Cookies' must cluster with seed 09")
-        // Each dupe must share a group with its original.
+    func testCatchesTitleJaccardAbbrevAndReferenceDupes() {
+        // Synthetic dupe pairs (the frozen seeds are all distinct): token
+        // reorder, abbreviation expansion, and explicit import references.
+        let a = StubRecipe("t-01", "Weeknight Miso Salmon")
+        let b = StubRecipe("t-02", "Miso Salmon Weeknight")
+        let c = StubRecipe("t-03", "Chocolate Chip Cookies")
+        let d = StubRecipe("t-04", "Choc Chip Cookies")
+        let e = StubRecipe("t-09", "Salsa Verde")
+        let f = StubRecipe("t-10", "dup of salsa")
+        let groups = findDuplicateGroups([a, b, c, d, e, f])
         func groupOf(_ id: String) -> Set<String> {
             Set(groups.first(where: { $0.contains(where: { $0.recipeId == id }) })?.map { $0.recipeId } ?? [])
         }
-        XCTAssertTrue(groupOf("..000014").contains("..000001"))
-        XCTAssertTrue(groupOf("..000015").contains("..000009"))
-        XCTAssertTrue(groupOf("..000013").contains("..000009"))
+        XCTAssertEqual(groupOf("t-02"), ["t-01", "t-02"])
+        XCTAssertEqual(groupOf("t-04"), ["t-03", "t-04"])
+        XCTAssertEqual(groupOf("t-10"), ["t-09", "t-10"])
     }
 
     func testDistinctSeedsDoNotCluster() {
-        // Distinct mains must never land in the same group.
-        let mains = seedStubRecipes().filter { ["..000002", "..000003", "..000004", "..000006", "..000007",
-                                                "..000008", "..000010", "..000011", "..000012"].contains($0.recipeId) }
-        let groups = findDuplicateGroups(mains)
-        XCTAssertTrue(groups.isEmpty, "distinct recipes must not cluster, got \(groups)")
+        // All 15 frozen seeds are distinct recipes: none may cluster.
+        let groups = findDuplicateGroups(seedStubRecipes())
+        XCTAssertTrue(groups.isEmpty, "distinct seeds must not cluster, got \(groups)")
     }
 
     func testSelfNeverMatches() {

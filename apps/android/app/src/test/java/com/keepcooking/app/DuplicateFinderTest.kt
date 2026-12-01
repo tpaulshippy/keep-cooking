@@ -33,28 +33,30 @@ class DuplicateFinderTest {
         Stub("..000010", "Banana Bread"),
         Stub("..000011", "Garlic Butter Pasta"),
         Stub("..000012", "Greek Grain Bowl"),
-        Stub("..000013", "dup of 09"),
-        Stub("..000014", "Miso Salmon Weeknight"),
-        Stub("..000015", "Choc Chip Cookies"),
+        Stub("..000013", "Lemon Herb Roast Chicken"),
+        Stub("..000014", "Vegetable Stir Fry"),
+        Stub("..000015", "Rainbow Buddha Bowl"),
     )
 
-    @Test fun `catches all three seeded dupes`() {
-        val groups = findDuplicateGroups(seeds())
-        val clustered = groups.flatMap { it.map { r -> r.recipeId } }.toSet()
-        assertTrue(clustered.contains("..000013"))
-        assertTrue(clustered.contains("..000014"))
-        assertTrue(clustered.contains("..000015"))
+    @Test fun `catches title-jaccard abbrev and reference dupes`() {
+        // Synthetic dupe pairs (the frozen seeds are all distinct): token
+        // reorder, abbreviation expansion, and explicit import references.
+        val a = Stub("t-01", "Weeknight Miso Salmon")
+        val b = Stub("t-02", "Miso Salmon Weeknight")
+        val c = Stub("t-03", "Chocolate Chip Cookies")
+        val d = Stub("t-04", "Choc Chip Cookies")
+        val e = Stub("t-09", "Salsa Verde")
+        val f = Stub("t-10", "dup of salsa")
+        val groups = findDuplicateGroups(listOf(a, b, c, d, e, f))
         fun groupOf(id: String) = groups.firstOrNull { g -> g.any { it.recipeId == id } }?.map { it.recipeId }?.toSet() ?: emptySet()
-        assertTrue(groupOf("..000014").contains("..000001"))
-        assertTrue(groupOf("..000015").contains("..000009"))
-        assertTrue(groupOf("..000013").contains("..000009"))
+        assertEquals(setOf("t-01", "t-02"), groupOf("t-02"))
+        assertEquals(setOf("t-03", "t-04"), groupOf("t-04"))
+        assertEquals(setOf("t-09", "t-10"), groupOf("t-10"))
     }
 
     @Test fun `distinct seeds do not cluster`() {
-        val mains = seeds().filter {
-            it.recipeId in setOf("..000002", "..000003", "..000004", "..000006", "..000007", "..000008", "..000010", "..000011", "..000012")
-        }
-        assertTrue(findDuplicateGroups(mains).isEmpty())
+        // All 15 frozen seeds are distinct recipes: none may cluster.
+        assertTrue(findDuplicateGroups(seeds()).isEmpty())
     }
 
     @Test fun `self never matches`() {

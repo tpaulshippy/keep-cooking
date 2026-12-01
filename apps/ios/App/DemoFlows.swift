@@ -105,6 +105,7 @@ enum LibraryAddDestination: Hashable {
 
 struct RecipeLibraryView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.colorScheme) private var colorScheme
     /// Shell quick-add "Create New Recipe" trigger: the drawer shell owns
     /// the single + menu, so blank-recipe creation is requested through
     /// this binding and consumed here (insert + navigate to detail).
@@ -822,7 +823,9 @@ struct RecipeLibraryView: View {
                 .font(.subheadline.weight(selected ? .semibold : .regular))
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(selected ? Brand.accent : Color(.secondarySystemBackground))
-                .foregroundStyle(selected ? .white : .primary)
+                // White-on-ember passes in light mode but not on the lighter
+                // dark-mode accent — use near-black text in dark appearance.
+                .foregroundStyle(selected ? (colorScheme == .dark ? Color.black : .white) : .primary)
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)

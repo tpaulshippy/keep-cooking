@@ -102,7 +102,16 @@ public final class SeedLoader {
             guard let data = try? Data(contentsOf: url),
                   let dto = try? JSONDecoder().decode(SeedRecipeDTO.self, from: data)
             else { skipped += 1; continue }
-            if (try? context.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == dto.id })))?.isEmpty == false {
+            if let existing = (try? context.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == dto.id })))?.first {
+                // Photo healing (brand lane): installs seeded before photos
+                // existed keep stale relative R2 keys (`photos/...`). Refresh
+                // them from the seed — but never touch absolute/data URLs,
+                // which are user-picked photos.
+                if isLegacySeedPhotoKey(existing.photoOriginal) {
+                    existing.photoOriginal = dto.photoKeys?.original
+                    existing.photoLarge1024 = dto.photoKeys?.large1024
+                    existing.photoThumb = dto.photoKeys?.thumb
+                }
                 skipped += 1
                 continue
             }
@@ -131,6 +140,17 @@ public final class SeedLoader {
     }
 
     // MARK: - Private
+
+    /// Old-form seed photo: a non-empty relative R2 key (`photos/...`).
+    /// Absolute `http(s)` and `data:` URLs are user photos — never heal those.
+    private func isLegacySeedPhotoKey(_ value: String?) -> Bool {
+        guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !v.isEmpty else { return false }
+        let lower = v.lowercased()
+        return !lower.hasPrefix("http://") && !lower.hasPrefix("https://")
+            && !lower.hasPrefix("data:") && !lower.hasPrefix("content://")
+            && !lower.hasPrefix("file://")
+    }
 
     private func insert(dto: SeedRecipeDTO, into context: ModelContext) {
         let updatedAt = dto.updatedAt.flatMap { iso.date(from: $0) } ?? Date()

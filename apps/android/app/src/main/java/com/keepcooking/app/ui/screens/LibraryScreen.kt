@@ -38,6 +38,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -651,8 +652,8 @@ fun RecipeDetailScreen(
                         model = thumbUrl,
                         contentDescription = "Recipe photo",
                         contentScale = ContentScale.Crop,
-                        placeholder = rememberVectorPainter(Icons.Filled.Image),
-                        error = rememberVectorPainter(Icons.Filled.Image),
+                        placeholder = rememberVectorPainter(Icons.Filled.Restaurant),
+                        error = rememberVectorPainter(Icons.Filled.Restaurant),
                         onError = {
                             if (resolveGen == 0) {
                                 invalidateSignedPhoto(photoThumb, photoCache)
@@ -666,13 +667,13 @@ fun RecipeDetailScreen(
                     Box(
                         modifier = Modifier.fillMaxWidth().height(200.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         androidx.compose.material3.Icon(
-                            Icons.Filled.Image,
+                            Icons.Filled.Restaurant,
                             contentDescription = "Loading photo",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(48.dp),
                         )
                     }

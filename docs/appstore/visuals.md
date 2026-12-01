@@ -64,7 +64,7 @@ App Store Connect (2026) screenshot slots that apply to us:
 | iPad Pro 13" | 2064×2752 or 2048×2732 portrait | `05-ipad-recipes-split.png` at **2064×2752** ✅ | none for the slot; add 1–2 more iPad frames if time |
 | Apple Watch (only if watch is a separate listed product) | 45mm 396×484 / 49mm 410×502 | none (no `watch/screenshots/` dir yet) | only needed if we distribute the watch app with its own listing; otherwise skip |
 
-Current `apps/ios/screenshots/` (7 files, all real device captures):
+Current `apps/ios/screenshots/` (8 files, all real device captures):
 
 | File | Size | Shows |
 |---|---|---|
@@ -78,8 +78,9 @@ Current `apps/ios/screenshots/` (7 files, all real device captures):
 | `06-cook-mode.png` | 1320×2868 | **NEW 2026-11-30:** cook-mode step pager (fills the missing story frame) |
 
 Done 2026-11-29: the 6.5" slot is filled with batch `sips -z 2688 1242`
-downscales of all 6 6.9" frames in `apps/ios/screenshots/6.5in/` (same
-basenames, verified 1242×2688, originals untouched). Note: 1320×2868 and
+downscales of the 6.9" frames in `apps/ios/screenshots/6.5in/` (same
+basenames, verified 1242×2688, originals untouched; 7 files as of the
+2026-11-30 brand lane). Note: 1320×2868 and
 1242×2688 have slightly different ratios, so `sips -z` stretches rather
 than preserving aspect — documented here as a slight resize, not a
 same-aspect downscale; re-capture natively if text looks soft. iPad slot is
@@ -100,8 +101,7 @@ Order for the product page (uses existing captures 1:1 where possible):
 2. **Ingest: paste → review → saved** — `02a` + `02b` + `02c` (pick two;
    review + saved tell the story fastest). Caption: "Paste text, check the
    parse, save — no account, no waiting."
-3. **Cook mode** — ⚠️ MISSING. No cook-mode screenshot exists yet.
-   Capture: recipe detail → Cook → step pager mid-flow (portrait 1320×2868).
+3. **Cook mode** — `06-cook-mode.png` (captured 2026-11-30).
    Caption: "Big-text steps, timers, hands-free."
 4. **Plan week → Add to list** — `03-plan-to-list-confirm.png`.
    Caption: "Plan the week, build the list in one tap."

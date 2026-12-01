@@ -18,9 +18,9 @@
   ],
   "householdId": "hh-demo",
   "photoKeys": {
-    "original": "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=1024&q=80",
+    "original": "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=1600&q=80",
     "large1024": "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=1024&q=80",
-    "thumb": "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=1024&q=80"
+    "thumb": "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=256&h=256&q=70"
   },
   "ingredients": [
     {
@@ -66,6 +66,15 @@
       "unit": "tsp",
       "display": "1/2 tsp",
       "position": 4,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000010"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000010-ing6",
+      "name": "butter",
+      "quantity": 0.3333333333333333,
+      "unit": "cup",
+      "display": "1/3 cup, melted",
+      "position": 5,
       "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000010"
     }
   ],

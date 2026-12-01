@@ -38,7 +38,7 @@ check("OG tags", index.includes("og:image") && index.includes("og-image.png")
 // Dark mode: prefers-color-scheme block present, eyebrow tuned in both modes
 const css = readFileSync(join(pub, "styles.css"), "utf8");
 check("dark mode block present", css.includes("@media (prefers-color-scheme: dark)"));
-check("eyebrow color in light mode", /\.eyebrow\s*\{[^}]*color:\s*#8f4d15/.test(css));
+check("eyebrow color in light mode", /\.eyebrow\s*\{[^}]*color:\s*#9a3412/.test(css));
 const darkBlock = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
 check("eyebrow color in dark mode", /\.eyebrow\s*\{[^}]*color:\s*#[0-9a-f]{6}/i.test(darkBlock));
 check("alt text on all images", !/<img\b(?![^>]*\salt=)/.test(index)
