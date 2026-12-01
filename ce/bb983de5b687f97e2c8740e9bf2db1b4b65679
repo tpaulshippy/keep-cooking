@@ -1,0 +1,14 @@
+sites/marketing/public/styles.css
+  h_6bbd00fe0a456a 185,190-192,194-195,202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cebb983de5b687f97e2c8740e9bf2db1b4b65679",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
