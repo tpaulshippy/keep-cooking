@@ -1,0 +1,16 @@
+apps/android/app/src/main/java/com/keepcooking/app/ui/theme/Color.kt
+  h_6bbd00fe0a456a 34-38
+docs/appstore/visuals.md
+  h_6bbd00fe0a456a 190,192,194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b802058b85de44609322821a9315ec8ed0b2d6f0",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
