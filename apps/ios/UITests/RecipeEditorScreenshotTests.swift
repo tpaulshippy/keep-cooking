@@ -139,6 +139,8 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         XCTAssertTrue(id(app, "edit-recipe-button").exists, "Edit toolbar button missing")
         XCTAssertTrue(id(app, "add-to-list-button").exists, "Add-to-list toolbar button missing")
         more.tap()
+        sleep(2)
+        try? app.debugDescription.write(toFile: "/tmp/more-menu-dump.txt", atomically: true, encoding: .utf8)
         XCTAssertTrue(app.buttons["Share recipe"].waitForExistence(timeout: 10), "Share row missing in More popover")
         XCTAssertTrue(app.buttons["Delete recipe"].waitForExistence(timeout: 10), "Delete row missing in More popover")
         shot(app, "more-menu")
