@@ -146,12 +146,19 @@ final class DemoFlowsUITests: XCTestCase {
         wait(weeklyHeader, "Weekly shop list missing")
         let listsView = id(app, "lists-view")
         wait(listsView, "lists view missing")
-        // Item toggles carry "list-item-toggle" (top add-row chrome also
-        // lives inside lists-view, so plain firstMatch would hit that).
-        let firstItem = listsView.descendants(matching: .button)
-            .matching(identifier: "list-item-toggle").firstMatch
-        wait(firstItem, "no shoppable item")
-        firstItem.tap()
+        // Tap the first item's toggle circle by position: the
+        // "list-item-toggle" identifier does not surface in the live
+        // hierarchy (all item toggles report an empty identifier), so anchor
+        // on the first item's known label ("avocado" — first row of the
+        // seeded week) and tap where its toggle circle renders, left of
+        // center. The "13 of 14 left" assertion below proves the tap landed.
+        let firstName = app.staticTexts.containing(
+            NSPredicate(format: "label == 'avocado'")).firstMatch
+        wait(firstName, "first aggregated item missing")
+        firstName.coordinate(withNormalizedOffset: CGVector(dx: -0.35, dy: 0.5)).tap()
+        wait(app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS '13 of 14 left'")).firstMatch,
+            "check-off did not register")
         sleep(2)
 
         // Cook mode reachable from a recipe: scaler + step pager.

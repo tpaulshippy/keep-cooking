@@ -1,8 +1,14 @@
 # PASS 2 — Screen recordings of the real Keep Cooking app
 
 Three MP4s of the REAL running app (no mockups), driven deterministically by
-a new XCUITest target while `simctl recordVideo` captures the simulator.
-Branch: `xcode-full`. Only `apps/ios/**` + `docs/demos/**` touched.
+XCUITest while `simctl recordVideo` captures the simulator.
+
+Recorded 2026-11-30 (brand lane refresh): iPhone 16 Pro Max simulator
+`Shot-16PM-69`, **iOS 26.5** (`0255F807-08F3-4D48-AA2D-4CD2A4A93CD0`),
+**dark mode**, 1320×2868, H.264/yuv420p + faststart. Fresh `xcodebuild test`
+runs of `DemoFlowsUITests/testOfflineLaunch`, `testIngestSave`,
+`testPlanToList` (all passed). Only `apps/ios/**` (one test-infra fix,
+below) + `docs/demos/**` touched.
 
 ## Device & OS
 
@@ -72,13 +78,30 @@ ffmpeg -i IN.mp4 -c:v libx264 -crf 23 -preset medium -pix_fmt yuv420p \
 Unit suite (touched files it compiles): `xcodebuild test -scheme KeepCookingTests
 -destination 'platform=iOS Simulator,name=KeepCooking26'` → **all passed**.
 
-## What each video shows
+## What each video shows (2026-11-30 refresh, dark mode)
 
 | File | Dur / size | Beats |
 |---|---|---|
-| `offline-launch.mp4` | 31.8s / 1.7MB | Fresh install → Recipes lists 15 seeded recipes (Avocado Toast, Banana Bread, …) with zero backend; kill + relaunch → list persists (SwiftData offline-first). |
-| `ingest-save.mp4` | 39.3s / 1.9MB | More → Scan cookbook (OCR) → type “Cream of Mushroom / 8 oz mushrooms / 2 cups cream / Simmer 20 minutes.” → **Parse text** → editable preview (`strategy=ocr confidence=0.70`) → **Save recipe** → green “Saved OCR recipe” confirmation. 3 taps, fully local. |
-| `plan-to-list.mp4` | 49.2s / 1.5MB | Plan tab week view (Mon/Wed/Fri dinners seeded offline) → **Add week to list** → “Added 1 items to Weekly shop” → Lists tab: Weekly shop aisle-sorted (“salt · 3 tsp · spices”) → check-off → recipe detail → **Cook** → cook-mode step pager + Next. |
+| `offline-launch.mp4` | 10.7s / 0.4MB | Fresh install → drawer-shell Recipes lists 15 seeded recipes with food photos (ember tint, dark mode); kill + relaunch → list persists (SwiftData offline-first). Springboard/install dead air trimmed (see below). |
+| `ingest-save.mp4` | 33.8s / 1.6MB | + → Scan cookbook (OCR) → type “Cream of Mushroom / 8 oz mushrooms / 2 cups cream / Simmer 20 minutes.” → **Parse text** → editable preview → **Save recipe** → green “Saved …” confirmation. Fully local. Springboard head trimmed. |
+| `ingest-save-preview-30s.mp4` | 29.1s / 1.5MB | Window ending on the saved confirmation (≤30s App Store preview slot), H.264/yuv420p + faststart. |
+| `plan-to-list.mp4` | 37.0s / 1.7MB | Drawer → Plan week (seeded dinners) → **Add week to list** → “Added N items” → Shopping: aisle-sorted Weekly shop (PRODUCE/BAKERY/MEAT/DAIRY…) → check-off → recipe detail → Directions → **Start Cooking** → cook-mode step pager + Next. Springboard head/tail trimmed. |
+
+Trims are dead-air only (springboard, install transitions, test teardown):
+no in-app beats are cut or reordered.
+
+## Test-infra fix found while recording
+
+`testPlanToList` failed on `no shoppable item`: the `lists-view`
+identifier is set twice (wrapper in `DemoFlows.swift` + inner `List` in
+`ShopViews.swift`), so `firstMatch` can land on an element with an empty
+subtree — and the row toggles' own identifier does not surface in the live
+hierarchy at all. Fixed by removing the redundant outer tag and tapping the
+first item's toggle by position relative to its known label, with a
+`"13 of 14 left"` assertion proving the tap landed. App behavior unchanged;
+the UI was always correct.
+
+## Older notes (pre-brand recordings, kept for method)
 
 ## Gaps / stubs (nothing faked)
 
@@ -88,15 +111,13 @@ Unit suite (touched files it compiles): `xcodebuild test -scheme KeepCookingTest
   local (paste → `OCR blockadeSplitter` → save into SwiftData). Wired into the
   app via More tab; both dead-end views remain reachable for when the backend
   exists.
-- **Seeds are minimal stubs.** Every `packages/contracts/seed/recipe-*.json`
-  carries a single `salt 1 tsp` ingredient, so the week aggregation correctly
-  merges 3 plans into one “salt · 3 tsp” line (summed quantities + aisle guess
-  `spices` prove the real `aggregateWeekToList` ran). Richer seeds will make
-  this video prettier; the pipeline is honest.
-- **Cook timers not exercised.** Seeds contain no timed steps, so the Timers
-  section shows “No timers found”; the video reaches cook mode, pages steps,
-  and the scaler UI is present. Pantry/barcode and webcal subscribe are not
-  recorded (stub sheets / no Calendar in sim).
+- **Seeds are full recipes (2026-11-30 refresh).** Every
+  `packages/contracts/seed/recipe-*.json` carries real ingredients, steps,
+  timers, and a hotlinked food photo (see `seed/ATTRIBUTION.md`), so the week
+  aggregation merges 3 planned dinners into a real aisle-sorted list and cook
+  mode pages timed steps. The pipeline is honest end to end.
+- Pantry/barcode and webcal subscribe are not recorded (stub sheets / no
+  Calendar in sim).
 - iOS 18.5 recording was impossible (installd/widgetkit, above); 18.5 build
   verified green. The stray `KeepCooking26` simulator is intentional test infra.
 

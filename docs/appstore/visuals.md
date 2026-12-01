@@ -118,13 +118,13 @@ iOS 26.5 — see `docs/demos/NOTES.md` for the honest 18.5 deviation note):
 
 | File | Length | Size | Story beat |
 |---|---|---|---|
-| `offline-launch.mp4` | ~32s | 1.7 MB | Fresh install → 15 seeded recipes, kill + relaunch persists |
-| `ingest-save.mp4` | ~39s | 1.9 MB | Scan/OCR path: type → Parse → Save, fully local |
-| `plan-to-list.mp4` | ~49s | 1.5 MB | Plan week → Add week to list → aisle-sorted list → Cook |
+| `offline-launch.mp4` | ~11s | 0.4 MB | Fresh install → 15 seeded recipes with photos (dark, ember), kill + relaunch persists |
+| `ingest-save.mp4` | ~34s | 1.6 MB | Scan/OCR path: type → Parse → Save, fully local (dark, ember) |
+| `plan-to-list.mp4` | ~37s | 1.7 MB | Plan week → Add week to list → aisle-sorted list → check-off → Cook (dark, ember) |
 
 Reuse plan: `ingest-save` is the strongest 30-second preview (visible
-transformation, happy ending). Trimmed 2026-11-29 to
-`docs/demos/ingest-save-preview-30s.mp4` (**29.41s**, H.264/yuv420p,
+transformation, happy ending). Trimmed 2026-11-29 (re-cut 2026-11-30 from the refreshed capture) to
+`docs/demos/ingest-save-preview-30s.mp4` (**29.13s**, H.264/yuv420p,
 moov-before-mdat faststart, stream-copy from the original — original
 `ingest-save.mp4` kept untouched). Upload the `-preview-30s` file to the
 preview slot; keep `offline-launch` as backup. All three are H.264/yuv420p + faststart
