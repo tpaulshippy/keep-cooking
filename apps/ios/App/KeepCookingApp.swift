@@ -34,6 +34,7 @@ struct KeepCookingApp: App {
     var body: some Scene {
         WindowGroup {
             AdaptiveShell()
+                .tint(Brand.accent)
         }
         // Offline-first store: local SwiftData is the source of truth.
         // CloudKit mirror arrives later via CloudKitMirrorStub (SyncEngine).
@@ -1479,7 +1480,7 @@ struct DrawerShellView: View {
                 if active {
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Brand.accent)
                         .accessibilityHidden(true)
                 }
             }
@@ -1490,7 +1491,7 @@ struct DrawerShellView: View {
             .contentShape(Rectangle())
             .background(
                 active
-                    ? Color.accentColor.opacity(0.15)
+                    ? Brand.accent.opacity(0.15)
                     : Color.clear,
                 in: RoundedRectangle(cornerRadius: 12)
             )

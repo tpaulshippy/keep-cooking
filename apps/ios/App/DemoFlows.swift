@@ -339,7 +339,7 @@ struct RecipeLibraryView: View {
                 Image(systemName: selection.contains(recipe.id)
                     ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(selection.contains(recipe.id) ? Color.accentColor : .secondary)
+                    .foregroundStyle(selection.contains(recipe.id) ? Brand.accent : .secondary)
                     .frame(minWidth: 44, minHeight: 44)
             }
             recipeThumb(for: recipe)
@@ -821,7 +821,7 @@ struct RecipeLibraryView: View {
             Text(title)
                 .font(.subheadline.weight(selected ? .semibold : .regular))
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(selected ? Color.accentColor : Color(.secondarySystemBackground))
+                .background(selected ? Brand.accent : Color(.secondarySystemBackground))
                 .foregroundStyle(selected ? .white : .primary)
                 .clipShape(Capsule())
         }
@@ -844,7 +844,7 @@ struct RecipeLibraryView: View {
                     default:
                         Image(systemName: "fork.knife.circle.fill")
                             .resizable().scaledToFit().padding(8)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color("AccentColor"))
                     }
                 }
                 .frame(width: 52, height: 52)
@@ -853,9 +853,9 @@ struct RecipeLibraryView: View {
                 Image(systemName: "fork.knife.circle.fill")
                     .resizable().scaledToFit().padding(8)
                     .frame(width: 52, height: 52)
-                    .background(Color.orange.opacity(0.15))
+                    .background(Color("AccentColor").opacity(0.15))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color("AccentColor"))
             }
         }
     }
@@ -1083,7 +1083,7 @@ struct RecipeDetailView: View {
 
     private var placeholderHero: some View {
         ZStack {
-            LinearGradient(colors: [.orange, .red.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [Color(red: 0.91, green: 0.35, blue: 0.11), Color(red: 0.60, green: 0.20, blue: 0.07)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .frame(height: 180)
             Image(systemName: "fork.knife.circle.fill")
                 .font(.system(size: 48))
@@ -1200,7 +1200,7 @@ struct RecipeDetailView: View {
             HStack {
                 Button("Reset servings") { servings = recipe.servings }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(Brand.accent)
                 Spacer()
                 Text("Serves \(servingsDisplay)")
                     .font(.subheadline)
@@ -1267,8 +1267,8 @@ struct RecipeDetailView: View {
                     Text("\(idx + 1)")
                         .font(.headline)
                         .frame(width: 32, height: 32)
-                        .background(Color.accentColor.opacity(0.15))
-                        .foregroundStyle(Color.accentColor)
+                        .background(Brand.accent.opacity(0.15))
+                        .foregroundStyle(Brand.accent)
                         .clipShape(Circle())
                     VStack(alignment: .leading, spacing: 4) {
                         Text(step.text)
@@ -1276,7 +1276,7 @@ struct RecipeDetailView: View {
                         if let hint = timerHint(for: step.text) {
                             Label(hint, systemImage: "timer")
                                 .font(.caption)
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(Brand.accent)
                         }
                     }
                 }
@@ -1294,7 +1294,7 @@ struct RecipeDetailView: View {
                     .font(.title2)
                     .frame(width: 56, height: 56)
                     .background(Color(.systemBackground))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Brand.accent)
                     .clipShape(Circle())
                     .shadow(radius: 4)
             }

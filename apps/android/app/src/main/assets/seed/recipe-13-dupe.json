@@ -17,9 +17,9 @@
   ],
   "householdId": "hh-demo",
   "photoKeys": {
-    "original": "photos/0190c8a1-7a2e-7b3c-9d1e-000000000013/original.jpg",
-    "large1024": "photos/0190c8a1-7a2e-7b3c-9d1e-000000000013/1024.jpg",
-    "thumb": "photos/0190c8a1-7a2e-7b3c-9d1e-000000000013/thumb.jpg"
+    "original": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=1024&q=80",
+    "large1024": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=1024&q=80",
+    "thumb": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=1024&q=80"
   },
   "ingredients": [
     {

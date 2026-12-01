@@ -196,3 +196,21 @@ public struct ClipClient: Sendable {
         )
     }
 }
+
+// MARK: - Brand accent (visual identity)
+
+// Ember `#C2410C` (dark-mode `#FB923C`) drawn from the app icon, shared with
+// Android (`Color.kt` Tomato), web (`--accent`), and marketing (`--brand`).
+// Backed by the `AccentColor` asset; falls back to orange if missing.
+// Lives here (not a new file) so the app, Share extension, and widgets targets
+// all compile it — `project.yml` lists sources explicitly, and a new file
+// would need `xcodegen generate` to join the pbxproj.
+#if canImport(SwiftUI)
+import SwiftUI
+
+enum Brand {
+    /// The app-wide accent. Prefer this over `Color.accentColor` / `.blue`
+    /// so iOS matches Android + web + marketing.
+    static var accent: Color { Color("AccentColor") }
+}
+#endif

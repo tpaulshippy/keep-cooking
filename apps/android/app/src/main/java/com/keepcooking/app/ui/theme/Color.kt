@@ -4,7 +4,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// Keep Cooking palette — warm kitchen neutrals, parity with iOS theme.
+// Keep Cooking palette — warm kitchen neutrals, drawn from the iOS app
+// icon (ember-orange pan/pot on cream, basil garnish, charcoal outline).
+// Light primary Ember #C2410C / dark accent #FB923C; bg Cream #FFFFFBEB;
+// secondary Basil #15803D; text Charcoal #1C1917. Parity: web styles.css,
+// marketing styles.css, iOS AccentColor.
 val Tomato = Color(0xFFC2410C)
 val TomatoDark = Color(0xFF9A3412)
 val Basil = Color(0xFF15803D)

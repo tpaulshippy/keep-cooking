@@ -1,9 +1,9 @@
 :root {
   --bg: #faf7ef;
   --ink: #1c2420;
-  --brand: #1a3c34;
-  --brand-ink: #f5efe0;
-  --accent: #c96f2e;
+  --brand: #c2410c;
+  --brand-ink: #fff7ed;
+  --accent: #15803d;
   --card: #fffdf7;
   --line: #e2d9c3;
   --muted: #5a625d;
@@ -65,7 +65,7 @@ h2 { font-size: clamp(1.6rem, 3.4vw, 2.3rem); line-height: 1.15; color: var(--br
 .section-lede { font-size: 1.2rem; color: var(--muted); max-width: 44rem; }
 .eyebrow {
   text-transform: uppercase; letter-spacing: .12em; font-size: .8rem;
-  font-weight: 700; color: #8f4d15; margin: 0;
+  font-weight: 700; color: #9a3412; margin: 0;
 }
 .lede { font-size: 1.25rem; max-width: 36rem; }
 
@@ -95,7 +95,7 @@ h2 { font-size: clamp(1.6rem, 3.4vw, 2.3rem); line-height: 1.15; color: var(--br
 .hero-shot img {
   max-width: min(300px, 70vw); height: auto; border-radius: 24px;
   border: 1px solid var(--line);
-  box-shadow: 0 24px 60px -24px rgba(26, 60, 52, .45);
+  box-shadow: 0 24px 60px -24px rgba(194, 65, 12, .45);
 }
 .hero-shot figcaption { color: var(--muted); font-size: .9rem; margin-top: .6rem; }
 
@@ -184,16 +184,16 @@ footer a { color: var(--brand); }
     color-scheme: dark;
     --bg: #101815;
     --ink: #f2ede0;
-    --brand: #7fbfa9;
-    --brand-ink: #10201b;
-    --accent: #e09a52;
+    --brand: #fb923c;
+    --brand-ink: #1c1917;
+    --accent: #4ade80;
     --card: #16211d;
     --line: #2c3d37;
     --muted: #b9c4ba;
   }
   .eyebrow { color: #f0b573; } /* ~8:1 on dark bg, >=4.5 in both modes */
   .site-header { background: rgba(16, 24, 21, .96); }
-  .proof-stats { background: #1a3c34; color: #f5efe0; }
+  .proof-stats { background: #c2410c; color: #fff7ed; }
   .hero-shot img {
     border-color: var(--line);
     box-shadow: 0 24px 60px -24px rgba(0, 0, 0, .8);

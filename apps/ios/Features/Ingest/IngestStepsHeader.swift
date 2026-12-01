@@ -26,7 +26,7 @@ public struct IngestStepsHeader: View {
             ForEach(steps.indices, id: \.self) { i in
                 VStack(spacing: 4) {
                     Circle()
-                        .fill(i <= current ? Color.accentColor : Color.secondary.opacity(0.25))
+                        .fill(i <= current ? Brand.accent : Color.secondary.opacity(0.25))
                         .frame(width: circleSize, height: circleSize)
                         .overlay(
                             Text("\(i + 1)")

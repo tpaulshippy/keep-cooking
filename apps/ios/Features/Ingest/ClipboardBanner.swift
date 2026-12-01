@@ -42,7 +42,7 @@ public struct ClipboardBanner: View {
 
     public var body: some View {
         HStack {
-            Image(systemName: "link.badge.plus").foregroundStyle(.blue)
+            Image(systemName: "link.badge.plus").foregroundStyle(Brand.accent)
             VStack(alignment: .leading) {
                 Text("Clip this link?").font(.subheadline.bold())
                 if let u = detectedURL {
