@@ -1,0 +1,24 @@
+apps/ios/App/MainTabs.swift
+  h_6bbd00fe0a456a 1-2,4-6,18,50-51,150,165,1018-1031,1033-1034,1296-1298,1300-1307,1309-1310
+apps/ios/App/MenusPaprikaViews.swift
+  h_6bbd00fe0a456a 120
+apps/ios/Features/Library/LibrarySearchTests.swift
+  h_6bbd00fe0a456a 3
+apps/ios/Features/Plan/MenuPlanning.swift
+  h_6bbd00fe0a456a 8
+apps/ios/Smidgen.xcodeproj/project.pbxproj
+  h_6bbd00fe0a456a 93,165,377,769
+docs/appstore/checklist.md
+  h_6bbd00fe0a456a 61,64,70-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e796aaaeb8fb78e5ada2e379485d300cdf9dbbc",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
