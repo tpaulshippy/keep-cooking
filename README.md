@@ -13,7 +13,7 @@ GitHub: github.com/tpaulshippy/keep-cooking · Domain: KeepCooking.app
 
 ## Why this exists
 
-Paprika is beloved and abandoned-adjacent: paid, closed-source, single-maintainer, no API, no family sync that just works. The open alternatives are AGPL/source-available (can't embed in a business without copyleft risk), Docker-compose homelab projects (great until you're on hotel Wi-Fi), or Apple-only / subscription-locked.
+Paprika is beloved but closed-source, built by a tiny team (Hindsight Labs), with no API and no family sync that just works. The open alternatives are AGPL/source-available (can't embed in a business without copyleft risk), Docker-compose homelab projects (great until you're on hotel Wi-Fi), or Apple-only / subscription-locked.
 
 Keep Cooking is the boring alternative:
 
