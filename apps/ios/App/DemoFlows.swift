@@ -1698,6 +1698,10 @@ struct ListsTabView: View {
                     ContentUnavailableView("No lists yet", systemImage: "cart",
                         description: Text("Add a week to a list from the Plan tab."))
                 } else {
+                    // No identifier here: ShopListsView already tags its inner
+                    // List "lists-view". A second identical tag on this wrapper
+                    // duplicates the identifier across the subtree and breaks
+                    // `firstMatch` scoping in the UI tests.
                     ShopListsView(lists: focusedSnapshots, onToggle: toggle,
                         onAddItem: addItem, onEditItem: openEdit,
                         onBarcode: { listId, code in
@@ -1707,7 +1711,6 @@ struct ListsTabView: View {
                         recipeNames: recipeNameMap,
                         onDeleteList: deleteList,
                         onDeleteItem: deleteItem)
-                        .accessibilityIdentifier("lists-view")
                 }
             }
         }

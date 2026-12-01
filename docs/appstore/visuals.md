@@ -118,19 +118,18 @@ iOS 26.5 — see `docs/demos/NOTES.md` for the honest 18.5 deviation note):
 
 | File | Length | Size | Story beat |
 |---|---|---|---|
-| `offline-launch.mp4` | ~32s | 1.7 MB | Fresh install → 15 seeded recipes, kill + relaunch persists |
-| `ingest-save.mp4` | ~39s | 1.9 MB | Scan/OCR path: type → Parse → Save, fully local |
-| `plan-to-list.mp4` | ~49s | 1.5 MB | Plan week → Add week to list → aisle-sorted list → Cook |
+| `offline-launch.mp4` | ~11s | 0.4 MB | Fresh install → 15 seeded recipes with photos (dark, ember), kill + relaunch persists |
+| `ingest-save.mp4` | ~34s | 1.6 MB | Scan/OCR path: type → Parse → Save, fully local (dark, ember) |
+| `plan-to-list.mp4` | ~37s | 1.7 MB | Plan week → Add week to list → aisle-sorted list → check-off → Cook (dark, ember) |
 
 Reuse plan: `ingest-save` is the strongest 30-second preview (visible
-transformation, happy ending). Trimmed 2026-11-29 to
-`docs/demos/ingest-save-preview-30s.mp4` (**29.41s**, H.264/yuv420p,
+transformation, happy ending). Trimmed 2026-11-29 (re-cut 2026-11-30 from the refreshed capture) to
+`docs/demos/ingest-save-preview-30s.mp4` (**29.13s**, H.264/yuv420p,
 moov-before-mdat faststart, stream-copy from the original — original
 `ingest-save.mp4` kept untouched). Upload the `-preview-30s` file to the
 preview slot; keep `offline-launch` as backup. All three are H.264/yuv420p + faststart
-already, so they upload as-is. Note: seeds are minimal (`salt 1 tsp`),
-so on-screen quantities look thin — richer seeds will make any re-record
-prettier, current files are honest.
+already, so they upload as-is. The recordings show the photo-rich final
+seeds (real ingredients, ember tint, dark mode) — no stub content on screen.
 
 ## 6. Dark mode / tint — status: OK
 
@@ -192,6 +191,6 @@ exactly** (see table in §1). iPad 20/29/40-point variants are absent from
 - [x] 6.5" iPhone set (7 frames, 1242×2688 — `sips -z 2688 1242` downscales in `apps/ios/screenshots/6.5in/`, same basenames; originals untouched)
 - [x] Cook-mode portrait frame — captured 2026-11-30 as `apps/ios/screenshots/06-cook-mode.png` (1320x2868 + `6.5in/` downscale) via a temporary XCUITest screenshot run (first seeded recipe > Directions > Start Cooking; temp test removed after capture)
 - [x] Dark-mode eyeball pass, list/detail/cook — done 2026-11-30 (brand lane): those three frames captured in dark mode (`docs/brand/shots/dark-*.png`), all legible, ember tint intact. Ingest-review + plan/list dark frames remain unverified (see follow-ups).
-- [x] Preview video: `ingest-save-preview-30s.mp4` (29.41s ≤ 30s, faststart) — `ffmpeg -y -ss 0 -t 29 -i docs/demos/ingest-save.mp4 -c copy <out> && ffmpeg -i <out> -c copy -movflags +faststart -f mp4 <final>`; verified with `ffprobe`
+- [x] Preview video: `ingest-save-preview-30s.mp4` (29.13s ≤ 30s, faststart) — window of `ingest-save.mp4` ending on the saved confirmation, `-c copy -movflags +faststart`; verified with `ffprobe`
 - [ ] TestFlight upload + Connect screenshot assignment — MANUAL (no certs/sim here): `xcodebuild -exportArchive` / Xcode Organizer upload, then assign 6.9" + 6.5" + iPad sets and the 30s preview in App Store Connect
 - [ ] (1.1, non-blocking) Widget canvas captures; watch captures if listed
