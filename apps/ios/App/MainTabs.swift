@@ -48,7 +48,7 @@ private func photoURL(forKey key: String?) -> URL? {
 /// Top-pill filter sections. All/Favorites/Uncategorized/Trash are real
 /// SwiftData-backed filters; Most Recent sorts by updatedAt; Top Rated
 /// filters rating >= 4. Favorites matches the isFavorite flag set by
-/// the toolbar heart.
+/// the toolbar heart, plus the legacy "Favorites" text category.
 enum LibrarySection: String, CaseIterable, Hashable {
     case all, recent, topRated, favorites, uncategorized, trash
 
@@ -147,7 +147,9 @@ struct RecipeLibraryView: View {
         case .topRated:
             return recipes.filter { ($0.rating ?? 0) >= 4 }
         case .favorites:
-            return recipes.filter { $0.isFavorite }
+            // Flag first; legacy "Favorites" text category still counts so
+            // recipes tagged that way before the heart existed don't vanish.
+            return recipes.filter { $0.isFavorite || $0.categories.contains { $0.lowercased() == "favorites" } }
         case .uncategorized:
             return recipes.filter { $0.categories.isEmpty }
         case .trash:
@@ -162,7 +164,7 @@ struct RecipeLibraryView: View {
         case .topRated:
             return recipes.filter { ($0.rating ?? 0) >= 4 }.count
         case .favorites:
-            return recipes.filter { $0.isFavorite }.count
+            return recipes.filter { $0.isFavorite || $0.categories.contains { $0.lowercased() == "favorites" } }.count
         case .uncategorized:
             return recipes.filter { $0.categories.isEmpty }.count
         case .trash:

@@ -73,7 +73,7 @@
 - [ ] `apps/ios/scripts/archive-testflight.sh` (scheme `KeepCooking`,
   project `Smidgen.xcodeproj`) → upload; `ci_pre_xcodebuild.sh` stamps
   `CFBundleVersion` from `$CI_BUILD_NUMBER` — never re-upload a build number.
-  (Fallback for future builds — Build 94 is already attached; use this when
+  (Fallback for future builds — Build 95 is already attached; use this when
   a new build number is needed.)
 - [ ] Confirm iOS 17.0+ install on iPhone + iPad; smoke the review-notes
   §2 script (offline seeds, clip, OCR, plan→list, 2-device E2E).
