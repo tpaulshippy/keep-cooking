@@ -19,7 +19,7 @@ Keep Cooking is the boring alternative:
 
 - **MIT, truly permissive** — fork it, host it, sell hosting, keep changes private.
 - **Native, not wrapped** — SwiftUI iPhone + iPad, Kotlin/Compose Android, TS/Vite web. Share Sheet, widgets, Shortcuts, Watch, offline-first everywhere.
-- **No Docker, no VPS** — one Cloudflare Worker + D1 + R2, fits in the free tier (100k req/day, 5GB D1, 10GB R2). Deploy with `wrangler deploy`.
+- **No Docker, no VPS** — one Cloudflare Worker + D1 + R2, fits in the free tier (100k req/day, 5GB D1, 10GB R2). Deploy with `npm run deploy --prefix api`.
 - **Paprika parity where it matters** — one-tap web/TikTok/Instagram/YouTube clip, cookbook scan, full Paprika import/export, meal plan → grocery list → cook mode.
 
 ## Goals
