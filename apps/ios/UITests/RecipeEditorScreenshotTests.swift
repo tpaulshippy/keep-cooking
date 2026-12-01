@@ -177,7 +177,8 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         let favRow = id(app, "filter-row-favorites")
         XCTAssertTrue(favRow.waitForExistence(timeout: 10), "Favorites filter row missing")
         favRow.tap()
-        app.buttons["Done"].tap()
+        // Selecting a row applies the filter and dismisses the sheet.
+        XCTAssertFalse(favRow.waitForExistence(timeout: 3), "filter sheet did not dismiss after selection")
         let favCell = app.cells.containing(.staticText, identifier: seedTitle).firstMatch
         XCTAssertTrue(favCell.waitForExistence(timeout: 10), "favorited recipe missing under Favorites filter")
         shot(app, "favorites")
