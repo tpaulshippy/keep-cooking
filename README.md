@@ -11,17 +11,6 @@
 
 GitHub: github.com/tpaulshippy/keep-cooking · Domain: KeepCooking.app
 
-## Watch it cook
-
-Real simulator recordings (iOS 26.5, iPhone 16 Pro — no mockups). Full notes + honest gaps: [`docs/demos/NOTES.md`](docs/demos/NOTES.md).
-
-| Offline-first launch | Scan → save | Plan → shop → cook |
-|---|---|---|
-| <video src="docs/demos/offline-launch.mp4" controls width="250"></video> | <video src="docs/demos/ingest-save.mp4" controls width="250"></video> | <video src="docs/demos/plan-to-list.mp4" controls width="250"></video> |
-| Fresh install shows 15 seeded recipes, kill + relaunch persists. | OCR-scan a cookbook page → parse → save in 3 taps, fully local. | Week plan → aisle-sorted grocery list → check-off → cook mode. |
-
-*Videos not playing in your viewer? Open them directly: [offline-launch.mp4](docs/demos/offline-launch.mp4) · [ingest-save.mp4](docs/demos/ingest-save.mp4) · [plan-to-list.mp4](docs/demos/plan-to-list.mp4).*
-
 ## Why this exists
 
 Paprika is beloved and abandoned-adjacent: paid, closed-source, single-maintainer, no API, no family sync that just works. The open alternatives are AGPL/source-available (can't embed in a business without copyleft risk), Docker-compose homelab projects (great until you're on hotel Wi-Fi), or Apple-only / subscription-locked.
