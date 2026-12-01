@@ -64,7 +64,7 @@
 
 - `NSMicrophoneUsageDescription`: "Listen for hands-free cook commands while
   the recipe is on screen." `NSSpeechRecognitionUsageDescription`:
-  "Recognize cook commands like Next step on-device."
+  "Recognize hands-free cook commands such as Next step while Cook mode is on."
 - Continuous listening (`SFSpeechRecognizer` + `AVAudioEngine`, on-device
   first with Apple-server fallback) is active **only** in Cook mode, only
   while the recipe is frontmost, only after explicit enable

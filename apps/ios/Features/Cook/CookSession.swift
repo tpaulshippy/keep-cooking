@@ -172,17 +172,37 @@ public enum CookActivityStub {
         endLiveActivityStub()
     }
 
-    /// One-time notification authorization for timer alerts. Fire-and-forget:
-    /// safe to call from sync `schedule` (flagged so the prompt appears at
-    /// most once per launch). CookModeView also calls this on appear so the
-    /// prompt lands on entering Cook mode rather than mid-tap.
-    private static var notificationAuthRequested = false
-
-    public static func ensureNotificationAuthorization() {
-        guard !notificationAuthRequested else { return }
+    /// One-time notification authorization for timer alerts, reporting
+    /// whether alerts are currently denied. Fire-and-forget safe: the
+    /// completion runs off the requestAuthorization callback (not
+    /// alongside it), so a first denial can't slip past a concurrent
+    /// settings read. Flagged so the prompt appears at most once per
+    /// launch; later calls just re-report the live status. CookModeView
+    /// calls this on appear (and on foregrounding) so the prompt lands on
+    /// entering Cook mode rather than mid-tap, and assigns the denied
+    /// state for both outcomes.
+    public static func ensureNotificationAuthorization(completion: ((Bool) -> Void)? = nil) {
+        if notificationAuthRequested {
+            refreshNotificationDeniedStatus(completion: { completion?($0) })
+            return
+        }
         notificationAuthRequested = true
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+            refreshNotificationDeniedStatus(completion: { completion?($0) })
+        }
     }
+
+    /// Reports whether notification alerts are currently denied.
+    /// `UNUserNotificationCenter` is unavailable in the host-less
+    /// KeepCookingTests bundle, so this (like the authorization prompt)
+    /// is verified by code inspection, not unit tests.
+    public static func refreshNotificationDeniedStatus(completion: @escaping (Bool) -> Void) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            completion(settings.authorizationStatus == .denied)
+        }
+    }
+
+    private static var notificationAuthRequested = false
 
     // MARK: Live Activity seam (stub — logged no-op)
 

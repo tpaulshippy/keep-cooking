@@ -6,7 +6,6 @@
 import SwiftUI
 import UIKit
 import Foundation
-import UserNotifications
 
 /// Cook mode for one recipe. Caller passes live SwiftData values as plain
 /// snapshots so this view stays store-agnostic (works with @Query or previews).
@@ -47,6 +46,7 @@ public struct CookModeView: View {
     @State private var targetServings: Double
     @State private var ingredientsExpanded = true
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
     // Reconciled: VoiceCookManager owns read-aloud + listening state
     // (same UserDefaults keys: cook.readAloudEnabled default true,
     // cook.listeningEnabled default false).
@@ -124,12 +124,12 @@ public struct CookModeView: View {
             session.loadTimers(from: steps.map { $0.text })
             // Notification auth prompt lands on entering Cook mode (one-time;
             // flagged in CookActivityStub) so background timer alerts are not
-            // silent. Denial surfaces a Settings link in the timers card.
-            CookActivityStub.ensureNotificationAuthorization()
-            UNUserNotificationCenter.current().getNotificationSettings { settings in
-                if settings.authorizationStatus == .denied {
-                    Task { @MainActor in notificationsDenied = true }
-                }
+            // silent. The denied check chains off the authorization
+            // completion (no race with the fire-and-forget request) and is
+            // assigned for both outcomes; denial surfaces a Settings link
+            // in the timers card.
+            CookActivityStub.ensureNotificationAuthorization { denied in
+                Task { @MainActor in notificationsDenied = denied }
             }
             // Mark the session active so Shortcuts nav intents accept
             // handoffs while Cook mode can consume them (cleared below).
@@ -161,6 +161,16 @@ public struct CookModeView: View {
             // Manager's stopListening also persists listeningEnabled off,
             // fixing the stale-flag bug (was: stopped input, left flag true).
             voiceManager.stopListening()
+        }
+        .onChange(of: scenePhase) {
+            // Returning from Settings (placard link) foregrounds without a
+            // new onAppear: refresh here so enabling alerts clears the
+            // placard without re-entering Cook mode.
+            if scenePhase == .active {
+                CookActivityStub.refreshNotificationDeniedStatus { denied in
+                    Task { @MainActor in notificationsDenied = denied }
+                }
+            }
         }
         .onChange(of: session.stepIndex) {
             // Re-read on every step change (pager swipe, dots, Back/Next/Finish).

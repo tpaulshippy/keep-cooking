@@ -57,7 +57,7 @@ and no cross-app tracking. Your recipes belong to you.
 - **Microphone** ("Listen for hands-free cook commands while the recipe is on
   screen."): continuous listening in cook mode only, only while the recipe is
   frontmost and you enabled it. Optional; the app works without it.
-- **Speech Recognition** ("Recognize cook commands like Next step on-device."):
+- **Speech Recognition** ("Recognize hands-free cook commands such as Next step while Cook mode is on."):
   transcribes cook commands ("next", "repeat", "cross off basil", "start
   timer"). Prefers on-device; falls back to Apple's servers when the on-device
   model is unavailable. Optional.

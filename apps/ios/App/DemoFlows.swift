@@ -2550,9 +2550,13 @@ struct SettingsView: View {
         healthResult = "Server saved — tap Sync now after joining your household."
     }
 
-    /// Acceptable custom-server values: blank (built-in) or an https:// URL.
-    /// Plain http:// is rejected (no ATS exception is declared, so it would
-    /// just fail). Returns an error message, else nil.
+    /// Acceptable custom-server values: blank (built-in), an https:// URL,
+    /// or http:// for local dev hosts only (localhost / 127.0.0.1 /
+    /// *.local — iOS App Transport Security permits cleartext to
+    /// localhost, and reviewers point the Custom server Test flow at a
+    /// local backend). Plain http:// elsewhere is rejected (no ATS
+    /// exception is declared, so it would just fail). Returns an error
+    /// message, else nil.
     private func validateCustomServer(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
@@ -2562,8 +2566,10 @@ struct SettingsView: View {
         else {
             return "That server URL does not look valid — keeping current server."
         }
-        guard url.scheme?.lowercased() == "https" else {
-            return "Server must use HTTPS."
+        let scheme = url.scheme?.lowercased() ?? ""
+        let isLocalDev = host == "localhost" || host == "127.0.0.1" || host.hasSuffix(".local")
+        guard scheme == "https" || (scheme == "http" && isLocalDev) else {
+            return "Server must use HTTPS (http:// is only allowed for localhost / 127.0.0.1 / *.local dev servers)."
         }
         return nil
     }
@@ -2692,17 +2698,20 @@ struct SettingsView: View {
         while hint.hasSuffix("/") && hint.count > 1 { hint = String(hint.dropLast()) }
         guard let hintURL = URL(string: hint),
               let scheme = hintURL.scheme?.lowercased(),
-              hintURL.host?.isEmpty == false,
+              let host = hintURL.host?.lowercased(),
               URL(string: hint + "/health") != nil
         else {
             hintHealthResult = "Invalid server URL — keeping current server."
             return
         }
-        // SECURITY: only accept HTTPS hints (no ATS exception is declared,
-        // so cleartext http:// would just fail and could leak household
-        // data on the wire).
-        guard scheme == "https" else {
-            hintHealthResult = "Invite server must use HTTPS — keeping current server."
+        // SECURITY: only accept HTTPS hints, except explicitly local dev
+        // targets (localhost / 127.0.0.1 / *.local — the Custom server Test
+        // flow points at a local backend, and ATS permits localhost
+        // cleartext). Require HTTPS so a cleartext http:// hint can't leak
+        // household data on the wire.
+        let isLocalDev = host == "localhost" || host == "127.0.0.1" || host.hasSuffix(".local")
+        guard scheme == "https" || (scheme == "http" && isLocalDev) else {
+            hintHealthResult = "Invite server must use HTTPS (http:// is only allowed for localhost / 127.0.0.1 / *.local dev servers) — keeping current server."
             return
         }
         let healthURL = URL(string: hint + "/health")!
