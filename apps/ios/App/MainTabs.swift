@@ -977,16 +977,16 @@ struct RecipeDetailView: View {
                     }
                     .padding(.horizontal)
                     .padding(.top, 12)
-                    // Clearance so the floating action cluster never
+                    // Clearance so the floating action never
                     // covers the last step / ingredient.
                     .padding(.bottom, 110)
                 }
             }
+            .accessibilityIdentifier("recipe-detail-title")
             floatingActions
         }
         .navigationTitle(recipe.title)
         .navigationBarTitleDisplayMode(.inline)
-        .accessibilityIdentifier("recipe-detail-title")
         .sheet(isPresented: $showEditor, onDismiss: {
             // The editor may save a different serving count; resync the
             // detail's scaling target so the meta row and ingredient
