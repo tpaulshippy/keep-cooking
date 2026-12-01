@@ -1,0 +1,14 @@
+apps/ios/App/MainTabs.swift
+  h_6bbd00fe0a456a 980,985
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "88ab9df93906f2c799e8b73858b81d7f16561b2f",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
