@@ -92,4 +92,105 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         let url = URL(fileURLWithPath: "/tmp/recipe-editor-ios.png")
         try data.write(to: url)
     }
+
+    /// Regression + PR screenshots for the MainTabs toolbar/favorites work:
+    /// the detail toolbar exposes a tappable "..." More menu (Share +
+    /// Delete, no dead system overflow), there is no duplicate floating
+    /// pin, and the Favorites filter matches the isFavorite flag set by
+    /// the toolbar heart (not a "Favorites" category).
+    func testMoreMenuFavorites() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let list = id(app, "recipe-list")
+        XCTAssertTrue(list.waitForExistence(timeout: 30), "seeded recipe list missing")
+
+        let seedTitle = "Weeknight Miso Salmon"
+        let searchField = id(app, "library-search-field")
+        if searchField.waitForExistence(timeout: 10) {
+            searchField.tap()
+            searchField.typeText("Miso")
+            if app.keyboards.buttons["Search"].waitForExistence(timeout: 5) {
+                app.keyboards.buttons["Search"].tap()
+            }
+        }
+        var seedCell = app.cells.containing(.staticText, identifier: seedTitle).firstMatch
+        if !seedCell.waitForExistence(timeout: 10) {
+            for _ in 0..<12 where !seedCell.isHittable {
+                list.swipeUp()
+                seedCell = app.cells.containing(.staticText, identifier: seedTitle).firstMatch
+            }
+        }
+        XCTAssertTrue(seedCell.waitForExistence(timeout: 10), "seeded recipe '\(seedTitle)' missing")
+        seedCell.tap()
+
+        let detail = id(app, "recipe-detail-title")
+        XCTAssertTrue(detail.waitForExistence(timeout: 30), "recipe detail missing")
+
+        // Toolbar "..." is a real Button + popover presenting the actions
+        // directly (a SwiftUI Menu here gets double-wrapped: one tap opens
+        // a popover holding a single "More" submenu row — verified by dump).
+        let navBar = app.navigationBars.firstMatch
+        XCTAssertTrue(navBar.waitForExistence(timeout: 10), "detail nav bar missing")
+        var more = id(app, "more-actions-button")
+        if !more.waitForExistence(timeout: 10) { more = navBar.buttons["More actions"] }
+        XCTAssertTrue(more.exists, "More actions button missing")
+        // Sanity: sibling toolbar controls exist (proves the bar rendered).
+        XCTAssertTrue(id(app, "edit-recipe-button").exists, "Edit toolbar button missing")
+        XCTAssertTrue(id(app, "add-to-list-button").exists, "Add-to-list toolbar button missing")
+        more.tap()
+        sleep(2)
+        if !app.buttons["Share recipe"].exists {
+            // print() lands in the runner logs; mirror to /tmp for diagnosis.
+            try? app.debugDescription.write(toFile: "/tmp/more-menu-dump.txt", atomically: true, encoding: .utf8)
+        }
+        XCTAssertTrue(app.buttons["Share recipe"].waitForExistence(timeout: 10), "Share row missing in More popover")
+        XCTAssertTrue(app.buttons["Add to tonight's plan"].exists, "Plan row missing in More popover")
+        XCTAssertTrue(app.buttons["Delete recipe"].waitForExistence(timeout: 10), "Delete row missing in More popover")
+        shot(app, "more-menu")
+        // Delete row arms the confirmation dialog; Cancel leaves the recipe.
+        app.buttons["Delete recipe"].tap()
+        XCTAssertTrue(id(app, "confirm-delete-recipe-button").waitForExistence(timeout: 10), "delete confirm missing")
+        app.buttons["Cancel"].tap()
+        // Dismiss the popover by tapping the detail title, then continue.
+        app.staticTexts["Weeknight Miso Salmon"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["Share recipe"].waitForExistence(timeout: 3), "More popover did not dismiss")
+
+        // No duplicate floating pin — timer is the only floating button.
+        XCTAssertTrue(id(app, "floating-timer-button").waitForExistence(timeout: 10), "floating timer missing")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pin favorite'")).count, 0,
+            "duplicate floating pin still present")
+        shot(app, "detail")
+
+        // Favorite via the toolbar heart (idempotent across reruns).
+        if app.buttons["Add to favorites"].waitForExistence(timeout: 5) {
+            app.buttons["Add to favorites"].tap()
+        }
+        XCTAssertTrue(app.buttons["Remove from favorites"].waitForExistence(timeout: 10), "favorite toggle did not stick")
+
+        // Back to the list, filter to Favorites: the seed must appear.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(id(app, "recipe-list").waitForExistence(timeout: 30), "recipe list missing after back")
+        let pill = id(app, "filter-pill")
+        XCTAssertTrue(pill.waitForExistence(timeout: 10), "filter pill missing")
+        pill.tap()
+        let favRow = id(app, "filter-row-favorites")
+        XCTAssertTrue(favRow.waitForExistence(timeout: 10), "Favorites filter row missing")
+        favRow.tap()
+        // Selecting a row applies the filter and dismisses the sheet.
+        XCTAssertFalse(favRow.waitForExistence(timeout: 3), "filter sheet did not dismiss after selection")
+        let favCell = app.cells.containing(.staticText, identifier: seedTitle).firstMatch
+        XCTAssertTrue(favCell.waitForExistence(timeout: 10), "favorited recipe missing under Favorites filter")
+        shot(app, "favorites")
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        sleep(1)
+        let s = app.screenshot()
+        let attachment = XCTAttachment(screenshot: s)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        try? s.pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/\(name).png"))
+    }
 }

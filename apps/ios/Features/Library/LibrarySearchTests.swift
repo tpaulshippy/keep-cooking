@@ -1,6 +1,6 @@
 // Keep Cooking — Library search tests (pure Foundation — no SwiftData, no UI)
 //
-// Covers the shared engine behind the Recipes tab list (DemoFlows.swift
+// Covers the shared engine behind the Recipes tab list (MainTabs.swift
 // `filtered` delegates here via AdvancedFilter + filterRecipes):
 //   1. Free-text query matches across title/ingredients/steps (AND tokens).
 //   2. Single-category chip narrows to that category (case-insensitive).
