@@ -1007,20 +1007,17 @@ struct RecipeDetailView: View {
                 }
                 .accessibilityIdentifier("add-to-list-button")
                 .accessibilityLabel("Add to shopping list")
-                Button { addToPlan() } label: {
-                    Image(systemName: "calendar.badge.plus")
-                }
-                .accessibilityLabel("Add to tonight's plan")
+                // NOTE: max FOUR trailing items. iOS collapses any 5th
+                // trailing item into a system "More" overflow whose tap does
+                // nothing useful (verified via UITest dumps: the overflow
+                // holds our item as a nested row needing extra taps, and a
+                // Menu-in-toolbar gets double-wrapped the same way). So the
+                // plan action lives in the popover, not the bar.
                 Button { toggleFavorite() } label: {
                     Image(systemName: isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(isFavorite ? .red : .primary)
                 }
                 .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
-                // NOTE: this must stay a Button + popover, NOT a SwiftUI Menu.
-                // A Menu inside ToolbarItemGroup gets double-wrapped by the
-                // system: one tap opens a popover holding a single "More"
-                // submenu row instead of the actions (verified via UITest
-                // hierarchy dump). The popover presents the rows directly.
                 Button { showMore = true } label: {
                     Image(systemName: "ellipsis")
                         .frame(minWidth: 44, minHeight: 44)
@@ -1030,6 +1027,14 @@ struct RecipeDetailView: View {
                 .accessibilityLabel("More actions")
                 .popover(isPresented: $showMore) {
                     VStack(alignment: .leading, spacing: 4) {
+                        Button { addToPlan() } label: {
+                            Label("Add to tonight's plan", systemImage: "calendar.badge.plus")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, 8)
+                        .accessibilityLabel("Add to tonight's plan")
                         ShareLink(item: shareText) {
                             Label("Share recipe", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity, alignment: .leading)
