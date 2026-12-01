@@ -1028,15 +1028,7 @@ struct RecipeDetailView: View {
                 }
                 .accessibilityIdentifier("more-actions-button")
                 .accessibilityLabel("More actions")
-                .popover(isPresented: $showMore, onDismiss: {
-                    // Presenting the delete confirmation while the popover
-                    // is still dismissing can drop it, so Delete arms a
-                    // pending flag and the dialog fires after dismissal.
-                    if pendingDelete {
-                        pendingDelete = false
-                        showDeleteConfirm = true
-                    }
-                }) {
+                .popover(isPresented: $showMore) {
                     VStack(alignment: .leading, spacing: 4) {
                         Button { addToPlan(); showMore = false } label: {
                             Label("Add to tonight's plan", systemImage: "calendar.badge.plus")
@@ -1081,6 +1073,14 @@ struct RecipeDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This moves \(recipe.title) to Trash and removes its planned meals. You can restore it from Trash.")
+        }
+        // Delete arms pendingDelete and closes the popover; the dialog
+        // fires here once dismissal lands so it can't be dropped mid-flight.
+        .onChange(of: showMore) {
+            if !showMore && pendingDelete {
+                pendingDelete = false
+                showDeleteConfirm = true
+            }
         }
     }
 
