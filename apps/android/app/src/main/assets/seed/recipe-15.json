@@ -67,6 +67,33 @@
       "display": "1 cup",
       "position": 4,
       "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing6",
+      "name": "olive oil",
+      "quantity": 1,
+      "unit": "tbsp",
+      "display": "1 tbsp",
+      "position": 5,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing7",
+      "name": "salt",
+      "quantity": 0.5,
+      "unit": "tsp",
+      "display": "1/2 tsp",
+      "position": 6,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing8",
+      "name": "lemon juice",
+      "quantity": 1,
+      "unit": "tbsp",
+      "display": "1 tbsp",
+      "position": 7,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
     }
   ],
   "steps": [

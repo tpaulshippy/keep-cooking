@@ -76,6 +76,24 @@
       "display": "1 tbsp, grated",
       "position": 5,
       "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing7",
+      "name": "cooking oil",
+      "quantity": 1,
+      "unit": "tbsp",
+      "display": "1 tbsp",
+      "position": 6,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing8",
+      "name": "steamed rice",
+      "quantity": 2,
+      "unit": "cups",
+      "display": "2 cups, cooked",
+      "position": 7,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
     }
   ],
   "steps": [

@@ -115,4 +115,37 @@ class DuplicateFinderTest {
         val target = Stub("t-bread", "Bread")
         assertTrue(isDuplicatePair(Stub("r-dup", "dup of Bread"), target))
     }
+
+    @Test fun `edit similarity signal`() {
+        // Typo'd title: token Jaccard falls below threshold but normalized
+        // edit similarity stays high, so the pair must still match.
+        val a = Stub("e-01", "Spaghetti Bolognese")
+        val b = Stub("e-02", "Spagheti Bolognese")
+        assertTrue(jaccard(titleTokens(a.title), titleTokens(b.title)) < 0.5)
+        assertTrue(levenshteinSimilarity(normalizedTitle(a.title), normalizedTitle(b.title)) >= 0.8)
+        assertTrue(isDuplicatePair(a, b))
+        assertFalse(isDuplicatePair(Stub("e-03", "Spaghetti Bolognese"), Stub("e-04", "Chicken Tikka Masala")))
+    }
+
+    @Test fun `content signal`() {
+        // Same rich content, unrelated titles: only the content signal fires.
+        val ings = listOf("flour", "sugar", "eggs", "butter", "salt", "milk")
+        val steps = listOf("mix well and bake until golden brown delicious")
+        val a = Stub("c-01", "Alpha Dish", ingredientNames = ings, stepTexts = steps)
+        val b = Stub("c-02", "Beta Meal", ingredientNames = ings, stepTexts = steps)
+        assertEquals(0.0, jaccard(titleTokens(a.title), titleTokens(b.title)), 1e-9)
+        assertTrue(isDuplicatePair(a, b))
+        // Degenerate stubs (< 6 content tokens/side) never merge on content.
+        assertFalse(isDuplicatePair(Stub("c-03", "Gamma Dish"), Stub("c-04", "Delta Meal")))
+    }
+
+    @Test fun `copy marker signal`() {
+        // Importer copy markers agree after stripping (the exact-reference
+        // rule also matches this form); title Jaccard stays below threshold.
+        val a = Stub("m-01", "Salsa")
+        val b = Stub("m-02", "Copy of Salsa")
+        assertEquals(strippedCopyTitle(a.title), strippedCopyTitle(b.title))
+        assertFalse(strippedCopyTitle(a.title).isEmpty())
+        assertTrue(isDuplicatePair(a, b))
+    }
 }

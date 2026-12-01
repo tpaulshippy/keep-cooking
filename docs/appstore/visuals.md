@@ -35,7 +35,7 @@ present, all pixel sizes correct (checked with `sips` — see table below).
   calling the icon set complete.
 - **Covers the classic sizes** the brief asked about: 1024 (marketing),
   180 (60pt @3x), 167 (83.5 @2x iPad Pro), 152 (76 @2x iPad) — all present.
-- Branded `AccentColor` asset added (ember `#C2410C` / dark `#FB923C`,
+- Branded `AccentColor` asset added (ember `#C2410C` / dark `#EA580C`,
   from the app icon): selection, chips, and fallbacks now tint on-brand.
   No iOS 18 dark / tinted / clear icon variants yet — the icon renders
   the same in all modes today. Add tinted variants later for polish, not
@@ -139,7 +139,7 @@ prettier, current files are honest.
   `.separator`, `Color.accentColor`); `MenusPaprikaViews` has explicit
   `colorScheme == .dark` branches (black cards-on-black in dark mode).
 - Branded `AccentColor` asset (`App/Assets.xcassets/AccentColor.colorset`):
-  ember `#C2410C` light / `#FB923C` dark, drawn from the app icon —
+  ember `#C2410C` light / `#EA580C` dark (3.4:1 white-text contrast on fills), drawn from the app icon —
   tint is now the brand, consistent with Android + web + marketing.
   Views use `Color.accentColor` / `Color("AccentColor")`; the recipe hero
   fallback is an ember gradient. Consistent in both modes; no forced-light screens.

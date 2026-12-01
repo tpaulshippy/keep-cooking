@@ -148,4 +148,44 @@ final class DuplicateFinderTests: XCTestCase {
         // Non-matching reference must not fire.
         XCTAssertFalse(isDuplicatePair(StubRecipe("..000099", "dup of 42"), target))
     }
+
+    func testEditSimilaritySignal() {
+        // Typo'd title: token Jaccard falls below threshold (1 shared of 3
+        // distinct tokens) but normalized edit similarity stays high, so the
+        // pair must still match — and only via the edit signal.
+        let a = StubRecipe("e-01", "Spaghetti Bolognese")
+        let b = StubRecipe("e-02", "Spagheti Bolognese")
+        XCTAssertLessThan(jaccard(titleTokens(a.title), titleTokens(b.title)), 0.5)
+        XCTAssertGreaterThanOrEqual(
+            levenshteinSimilarity(normalizedTitle(a.title), normalizedTitle(b.title)), 0.8)
+        XCTAssertTrue(isDuplicatePair(a, b))
+        // Clearly different titles must not pair on edit similarity.
+        XCTAssertFalse(isDuplicatePair(
+            StubRecipe("e-03", "Spaghetti Bolognese"),
+            StubRecipe("e-04", "Chicken Tikka Masala")))
+    }
+
+    func testContentSignal() {
+        // Same rich content, unrelated titles: only the content signal fires.
+        let ings = ["flour", "sugar", "eggs", "butter", "salt", "milk"]
+        let steps = ["mix well and bake until golden brown delicious"]
+        let a = StubRecipe("c-01", "Alpha Dish", ings: ings, steps: steps)
+        let b = StubRecipe("c-02", "Beta Meal", ings: ings, steps: steps)
+        XCTAssertEqual(jaccard(titleTokens(a.title), titleTokens(b.title)), 0)
+        XCTAssertTrue(isDuplicatePair(a, b))
+        // Degenerate stubs (< 6 content tokens/side) never merge on content.
+        XCTAssertFalse(isDuplicatePair(
+            StubRecipe("c-03", "Gamma Dish"),
+            StubRecipe("c-04", "Delta Meal")))
+    }
+
+    func testCopyMarkerSignal() {
+        // Importer copy markers agree after stripping (the reference rule
+        // also matches this form); title Jaccard stays below threshold.
+        let a = StubRecipe("m-01", "Salsa")
+        let b = StubRecipe("m-02", "Copy of Salsa")
+        XCTAssertEqual(strippedCopyTitle(a.title), strippedCopyTitle(b.title))
+        XCTAssertFalse(strippedCopyTitle(a.title).isEmpty)
+        XCTAssertTrue(isDuplicatePair(a, b))
+    }
 }

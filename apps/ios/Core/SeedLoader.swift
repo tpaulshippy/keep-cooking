@@ -103,15 +103,25 @@ public final class SeedLoader {
                   let dto = try? JSONDecoder().decode(SeedRecipeDTO.self, from: data)
             else { skipped += 1; continue }
             if let existing = (try? context.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == dto.id })))?.first {
-                // Photo healing (brand lane): installs seeded before photos
-                // existed keep stale relative R2 keys (`photos/...`). Refresh
-                // them from the seed — but never touch absolute/data URLs,
-                // which are user-picked photos.
+                // Healing (brand lane): installs seeded before photos
+                // existed keep stale relative R2 keys (`photos/...`), and
+                // installs seeded before the ingredient gaps were filled
+                // miss seed rows. Refresh them from the seed — but never
+                // touch absolute/data URLs (user-picked photos) or rows the
+                // user edited. Bumping updatedAt routes the healed row
+                // through the sync LWW path so a stale remote envelope can't
+                // undo it.
+                var healed = false
                 if isLegacySeedPhotoKey(existing.photoOriginal) {
                     existing.photoOriginal = dto.photoKeys?.original
                     existing.photoLarge1024 = dto.photoKeys?.large1024
                     existing.photoThumb = dto.photoKeys?.thumb
+                    healed = true
                 }
+                if healSeedChildren(dto: dto, existing: existing, into: context) {
+                    healed = true
+                }
+                if healed { existing.updatedAt = Date() }
                 skipped += 1
                 continue
             }
@@ -152,6 +162,66 @@ public final class SeedLoader {
             && !lower.hasPrefix("file://")
     }
 
+    /// Idempotent child reconciliation: untouched legacy stubs (a single
+    /// salt ingredient + a single "Cook and serve." step) are replaced with
+    /// the seed's full child set; otherwise only seed children whose ids are
+    /// absent are inserted (pure additions like the filled-in egg/vanilla
+    /// rows — user edits to existing rows are never overwritten). Returns
+    /// true when anything changed.
+    private func healSeedChildren(dto: SeedRecipeDTO, existing: Recipe, into context: ModelContext) -> Bool {
+        let ings = existing.ingredients
+        let steps = existing.steps
+        let isLegacyStub = ings.count == 1 && steps.count == 1
+            && (ings.first?.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "salt")
+            && (steps.first?.text.trimmingCharacters(in: .whitespacesAndNewlines) == "Cook and serve.")
+        let updatedAt = dto.updatedAt.flatMap { iso.date(from: $0) } ?? Date()
+        let deviceId = dto.deviceId ?? "seed"
+        if isLegacyStub {
+            for old in ings { context.delete(old) }
+            for old in steps { context.delete(old) }
+            existing.ingredients.removeAll()
+            existing.steps.removeAll()
+            insertChildren(dto: dto, recipe: existing, recipeId: dto.id,
+                           updatedAt: updatedAt, deviceId: deviceId, into: context)
+            return true
+        }
+        var changed = false
+        let knownIngIds = Set(ings.map { $0.id })
+        for ing in dto.ingredients ?? [] where !knownIngIds.contains(ing.id) {
+            let m = Ingredient(
+                id: ing.id,
+                recipeId: dto.id,
+                name: ing.name,
+                quantity: ing.quantity,
+                unit: ing.unit ?? "",
+                display: ing.display ?? "",
+                position: ing.position ?? 0,
+                updatedAt: updatedAt,
+                deviceId: deviceId
+            )
+            m.recipe = existing
+            context.insert(m)
+            changed = true
+        }
+        let knownStepIds = Set(steps.map { $0.id })
+        for st in dto.steps ?? [] where !knownStepIds.contains(st.id) {
+            let timers = (st.timers ?? []).map { StepTimer(seconds: $0.seconds, label: $0.label) }
+            let m = Step(
+                id: st.id,
+                recipeId: dto.id,
+                position: st.position ?? 0,
+                text: st.text,
+                timers: timers,
+                updatedAt: updatedAt,
+                deviceId: deviceId
+            )
+            m.recipe = existing
+            context.insert(m)
+            changed = true
+        }
+        return changed
+    }
+
     private func insert(dto: SeedRecipeDTO, into context: ModelContext) {
         let updatedAt = dto.updatedAt.flatMap { iso.date(from: $0) } ?? Date()
         let recipe = Recipe(
@@ -174,17 +244,24 @@ public final class SeedLoader {
             tombstoned: dto.deleted ?? false
         )
         context.insert(recipe)
+        insertChildren(dto: dto, recipe: recipe, recipeId: dto.id,
+                       updatedAt: updatedAt, deviceId: dto.deviceId ?? "seed", into: context)
+    }
+
+    /// Shared child-row insertion for fresh inserts and stub replacement.
+    private func insertChildren(dto: SeedRecipeDTO, recipe: Recipe, recipeId: String,
+                                updatedAt: Date, deviceId: String, into context: ModelContext) {
         for ing in dto.ingredients ?? [] {
             let m = Ingredient(
                 id: ing.id,
-                recipeId: dto.id,
+                recipeId: recipeId,
                 name: ing.name,
                 quantity: ing.quantity,
                 unit: ing.unit ?? "",
                 display: ing.display ?? "",
                 position: ing.position ?? 0,
                 updatedAt: updatedAt,
-                deviceId: dto.deviceId ?? "seed"
+                deviceId: deviceId
             )
             m.recipe = recipe
             context.insert(m)
@@ -193,12 +270,12 @@ public final class SeedLoader {
             let timers = (st.timers ?? []).map { StepTimer(seconds: $0.seconds, label: $0.label) }
             let m = Step(
                 id: st.id,
-                recipeId: dto.id,
+                recipeId: recipeId,
                 position: st.position ?? 0,
                 text: st.text,
                 timers: timers,
                 updatedAt: updatedAt,
-                deviceId: dto.deviceId ?? "seed"
+                deviceId: deviceId
             )
             m.recipe = recipe
             context.insert(m)
