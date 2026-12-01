@@ -1,0 +1,26 @@
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 2553-2559,2569-2572,2701,2707-2714
+apps/ios/Features/Cook/CookModeView.swift
+  h_6bbd00fe0a456a 49,127-132,165-174
+apps/ios/Features/Cook/CookSession.swift
+  h_6bbd00fe0a456a 175-188,190-192,195-206
+docs/appstore/checklist.md
+  h_6bbd00fe0a456a 76-77,84-86,88-89,91-92
+docs/appstore/listing.md
+  h_6bbd00fe0a456a 152-156
+docs/appstore/privacy-policy.md
+  h_6bbd00fe0a456a 60
+docs/appstore/review-notes.md
+  h_6bbd00fe0a456a 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be2abf4d56c4f29e9a9b8c4b5fd66988fb64c10b",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
