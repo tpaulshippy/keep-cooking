@@ -1,0 +1,14 @@
+apps/android/app/src/test/java/com/keepcooking/app/DuplicateFinderTest.kt
+  h_6bbd00fe0a456a 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d855cfc828c286027c453f699acab831605dd462",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
