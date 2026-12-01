@@ -187,11 +187,11 @@ exactly** (see table in §1). iPad 20/29/40-point variants are absent from
 
 - [x] 1024 marketing icon, no alpha
 - [x] All iphone/ipad icon PNGs present at exact sizes
-- [x] 6.9" iPhone screenshots (6 frames, 1320×2868)
+- [x] 6.9" iPhone screenshots (7 frames, 1320×2868)
 - [x] iPad 13" screenshot (2064×2752)
-- [x] 6.5" iPhone set (6 frames, 1242×2688 — `sips -z 2688 1242` downscales in `apps/ios/screenshots/6.5in/`, same basenames; originals untouched)
+- [x] 6.5" iPhone set (7 frames, 1242×2688 — `sips -z 2688 1242` downscales in `apps/ios/screenshots/6.5in/`, same basenames; originals untouched)
 - [x] Cook-mode portrait frame — captured 2026-11-30 as `apps/ios/screenshots/06-cook-mode.png` (1320x2868 + `6.5in/` downscale) via a temporary XCUITest screenshot run (first seeded recipe > Directions > Start Cooking; temp test removed after capture)
-- [x] Dark-mode eyeball pass — done 2026-11-30 (brand lane): list, detail hero, and cook pager captured in dark mode (`docs/brand/shots/dark-*.png`), all legible, ember tint intact; no code change needed
+- [x] Dark-mode eyeball pass, list/detail/cook — done 2026-11-30 (brand lane): those three frames captured in dark mode (`docs/brand/shots/dark-*.png`), all legible, ember tint intact. Ingest-review + plan/list dark frames remain unverified (see follow-ups).
 - [x] Preview video: `ingest-save-preview-30s.mp4` (29.41s ≤ 30s, faststart) — `ffmpeg -y -ss 0 -t 29 -i docs/demos/ingest-save.mp4 -c copy <out> && ffmpeg -i <out> -c copy -movflags +faststart -f mp4 <final>`; verified with `ffprobe`
 - [ ] TestFlight upload + Connect screenshot assignment — MANUAL (no certs/sim here): `xcodebuild -exportArchive` / Xcode Organizer upload, then assign 6.9" + 6.5" + iPad sets and the 30s preview in App Store Connect
 - [ ] (1.1, non-blocking) Widget canvas captures; watch captures if listed

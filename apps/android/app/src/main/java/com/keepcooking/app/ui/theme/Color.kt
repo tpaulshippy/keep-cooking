@@ -31,6 +31,11 @@ val LightColors = lightColorScheme(
 val DarkColors = darkColorScheme(
     primary = Color(0xFFFB923C),
     onPrimary = Color(0xFF431407),
+    // Ember containers (never behind white text): loading tiles and chips
+    // use primaryContainer, so it must be ember in dark mode too — the
+    // Material3 default is an unrelated purple.
+    primaryContainer = Color(0xFF7C2D12),
+    onPrimaryContainer = Color(0xFFFFEDD5),
     secondary = Color(0xFF4ADE80),
     background = Color(0xFF1C1917),
     surface = Color(0xFF292524),
