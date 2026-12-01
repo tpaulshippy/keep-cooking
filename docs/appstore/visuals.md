@@ -35,8 +35,9 @@ present, all pixel sizes correct (checked with `sips` — see table below).
   calling the icon set complete.
 - **Covers the classic sizes** the brief asked about: 1024 (marketing),
   180 (60pt @3x), 167 (83.5 @2x iPad Pro), 152 (76 @2x iPad) — all present.
-- **Optional, not blocking:** no iOS 18 dark / tinted / clear icon variants,
-  no `AccentColor` asset (app uses system `accentColor`). The icon renders
+- Branded `AccentColor` asset added (ember `#C2410C` / dark `#EA580C`,
+  from the app icon): selection, chips, and fallbacks now tint on-brand.
+  No iOS 18 dark / tinted / clear icon variants yet — the icon renders
   the same in all modes today. Add tinted variants later for polish, not
   for approval.
 
@@ -63,26 +64,33 @@ App Store Connect (2026) screenshot slots that apply to us:
 | iPad Pro 13" | 2064×2752 or 2048×2732 portrait | `05-ipad-recipes-split.png` at **2064×2752** ✅ | none for the slot; add 1–2 more iPad frames if time |
 | Apple Watch (only if watch is a separate listed product) | 45mm 396×484 / 49mm 410×502 | none (no `watch/screenshots/` dir yet) | only needed if we distribute the watch app with its own listing; otherwise skip |
 
-Current `apps/ios/screenshots/` (7 files, all real device captures):
+Current `apps/ios/screenshots/` (8 files, all real device captures):
 
 | File | Size | Shows |
 |---|---|---|
-| `01-offline-launch-recipes.png` | 1320×2868 | Recipes list, seeded offline |
+| `01-offline-launch-recipes.png` | 1320×2868 | Recipes list, seeded **with food photos + ember tint** (re-captured 2026-11-30) |
 | `02a-ingest-pasted-text.png` | 1320×2868 | Paste-text ingest entry |
 | `02b-ingest-review.png` | 1320×2868 | Ingest review / parse preview |
 | `02c-ingest-saved.png` | 1320×2868 | Saved-confirmation |
 | `03-plan-to-list-confirm.png` | 1320×2868 | Add-week-to-list confirm |
 | `04-lists-weekly-shop.png` | 1320×2868 | Weekly shop aisle-sorted list |
 | `05-ipad-recipes-split.png` | 2064×2752 | iPad split view (recipes) |
+| `06-cook-mode.png` | 1320×2868 | **NEW 2026-11-30:** cook-mode step pager (fills the missing story frame) |
 
 Done 2026-11-29: the 6.5" slot is filled with batch `sips -z 2688 1242`
-downscales of all 6 6.9" frames in `apps/ios/screenshots/6.5in/` (same
-basenames, verified 1242×2688, originals untouched). Note: 1320×2868 and
+downscales of the 6.9" frames in `apps/ios/screenshots/6.5in/` (same
+basenames, verified 1242×2688, originals untouched; 7 files as of the
+2026-11-30 brand lane). Note: 1320×2868 and
 1242×2688 have slightly different ratios, so `sips -z` stretches rather
 than preserving aspect — documented here as a slight resize, not a
 same-aspect downscale; re-capture natively if text looks soft. iPad slot is
 already covered by `05`; one extra iPad frame (Plan week or Cook mode)
 would strengthen the listing but isn't a blocker.
+Updated 2026-11-30 (brand lane): `01` re-captured with seed food photos +
+ember tint; new `06-cook-mode.png` fills the missing cook-mode story frame
+(the checklist item below is now done); `6.5in/` downscales regenerated for
+both. Remaining frames (02a–04) predate the seed-photo/brand change — layout
+is unchanged, re-capture is a nice-to-have, not a blocker.
 
 ## 4. Recommended screenshot story — 5 frames
 
@@ -93,8 +101,7 @@ Order for the product page (uses existing captures 1:1 where possible):
 2. **Ingest: paste → review → saved** — `02a` + `02b` + `02c` (pick two;
    review + saved tell the story fastest). Caption: "Paste text, check the
    parse, save — no account, no waiting."
-3. **Cook mode** — ⚠️ MISSING. No cook-mode screenshot exists yet.
-   Capture: recipe detail → Cook → step pager mid-flow (portrait 1320×2868).
+3. **Cook mode** — `06-cook-mode.png` (captured 2026-11-30).
    Caption: "Big-text steps, timers, hands-free."
 4. **Plan week → Add to list** — `03-plan-to-list-confirm.png`.
    Caption: "Plan the week, build the list in one tap."
@@ -131,8 +138,11 @@ prettier, current files are honest.
 - Views use system colors (`.systemBackground`, `.secondarySystemBackground`,
   `.separator`, `Color.accentColor`); `MenusPaprikaViews` has explicit
   `colorScheme == .dark` branches (black cards-on-black in dark mode).
-- No custom `AccentColor` asset — tint is the system accent. Consistent
-  in both modes; no forced-light screens found.
+- Branded `AccentColor` asset (`App/Assets.xcassets/AccentColor.colorset`):
+  ember `#C2410C` light / `#EA580C` dark (3.4:1 white-text contrast on fills), drawn from the app icon —
+  tint is now the brand, consistent with Android + web + marketing.
+  Views use `Color.accentColor` / `Color("AccentColor")`; the recipe hero
+  fallback is an ember gradient. Consistent in both modes; no forced-light screens.
 - Pre-submit check: run through the 5 story frames once in dark mode
   (simulator toggle) and confirm the ingest review + cook pager stay
   legible — no code change expected, just eyeball it.
@@ -177,11 +187,11 @@ exactly** (see table in §1). iPad 20/29/40-point variants are absent from
 
 - [x] 1024 marketing icon, no alpha
 - [x] All iphone/ipad icon PNGs present at exact sizes
-- [x] 6.9" iPhone screenshots (6 frames, 1320×2868)
+- [x] 6.9" iPhone screenshots (7 frames, 1320×2868)
 - [x] iPad 13" screenshot (2064×2752)
-- [x] 6.5" iPhone set (6 frames, 1242×2688 — `sips -z 2688 1242` downscales in `apps/ios/screenshots/6.5in/`, same basenames; originals untouched)
-- [ ] Cook-mode portrait frame (only missing story frame) — MANUAL: on a 16 Pro Max sim/device, open a recipe → Cook → step pager mid-flow, portrait; `xcrun simctl io booted screenshot --type=png apps/ios/screenshots/06-cook-mode.png`, then verify 1320×2868 with `sips -g pixelWidth -g pixelHeight`
-- [ ] Dark-mode eyeball pass over the 5 story frames — MANUAL: Settings → Appearance → Dark (or simctl `ui appearance dark`), walk the 5 story frames, confirm ingest-review + cook pager legible; no code change expected
+- [x] 6.5" iPhone set (7 frames, 1242×2688 — `sips -z 2688 1242` downscales in `apps/ios/screenshots/6.5in/`, same basenames; originals untouched)
+- [x] Cook-mode portrait frame — captured 2026-11-30 as `apps/ios/screenshots/06-cook-mode.png` (1320x2868 + `6.5in/` downscale) via a temporary XCUITest screenshot run (first seeded recipe > Directions > Start Cooking; temp test removed after capture)
+- [x] Dark-mode eyeball pass, list/detail/cook — done 2026-11-30 (brand lane): those three frames captured in dark mode (`docs/brand/shots/dark-*.png`), all legible, ember tint intact. Ingest-review + plan/list dark frames remain unverified (see follow-ups).
 - [x] Preview video: `ingest-save-preview-30s.mp4` (29.41s ≤ 30s, faststart) — `ffmpeg -y -ss 0 -t 29 -i docs/demos/ingest-save.mp4 -c copy <out> && ffmpeg -i <out> -c copy -movflags +faststart -f mp4 <final>`; verified with `ffprobe`
 - [ ] TestFlight upload + Connect screenshot assignment — MANUAL (no certs/sim here): `xcodebuild -exportArchive` / Xcode Organizer upload, then assign 6.9" + 6.5" + iPad sets and the 30s preview in App Store Connect
 - [ ] (1.1, non-blocking) Widget canvas captures; watch captures if listed

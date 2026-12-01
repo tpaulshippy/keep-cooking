@@ -25,12 +25,12 @@
 		3543E32D27FE72EE997DE03F /* DuplicateFinderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5DB7DC50200281903A3EA0 /* DuplicateFinderTests.swift */; };
 		36BA2FC76027B9CDEAF5711D /* ShareStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C98BED44DCA47F717AD78C /* ShareStore.swift */; };
 		3C4482208A8D1F5EEE391E77 /* KeepCookingWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F17874BF113DCEB362D9890 /* KeepCookingWidgets.swift */; };
-		40BD3C46ADE01F3BC7304923 /* recipe-13-dupe.json in Resources */ = {isa = PBXBuildFile; fileRef = 2551CEB897E6620235566831 /* recipe-13-dupe.json */; };
+		40BD3C46ADE01F3BC7304923 /* recipe-13.json in Resources */ = {isa = PBXBuildFile; fileRef = 2551CEB897E6620235566831 /* recipe-13.json */; };
 		41637B0E1053163C90E1450D /* ClipboardBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = E048AEAE306958C06CF0B8AD /* ClipboardBanner.swift */; };
 		4260F2818B66978FCBE653B3 /* recipe-02.json in Resources */ = {isa = PBXBuildFile; fileRef = EAAEC2770664BE6E156485AA /* recipe-02.json */; };
 		4568A05235233561F22480F0 /* DuplicateFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33E81FAB33D10D4F00FABAF2 /* DuplicateFinder.swift */; };
 		4A034B31D588FBD94661FABD /* IngestStepsHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8153F56D9470B193FABE198B /* IngestStepsHeader.swift */; };
-		4DA966B164F334775D3C11B3 /* recipe-15-dupe.json in Resources */ = {isa = PBXBuildFile; fileRef = C50FC20F1C0416184CEE34E1 /* recipe-15-dupe.json */; };
+		4DA966B164F334775D3C11B3 /* recipe-15.json in Resources */ = {isa = PBXBuildFile; fileRef = C50FC20F1C0416184CEE34E1 /* recipe-15.json */; };
 		52D74B01AC0FC879994D257D /* RecipeScaler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A40A587E766B41D3A54B7F6 /* RecipeScaler.swift */; };
 		53892542916A3E727C80880B /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FF7DE46DB032DF903CE4C6 /* ExportView.swift */; };
 		59AD5FCA53C0D51F19530E5B /* recipe-08.json in Resources */ = {isa = PBXBuildFile; fileRef = 8A95B932452D60B41B6C20C4 /* recipe-08.json */; };
@@ -106,7 +106,7 @@
 		FBA16517DDF786AAA7D6584E /* recipe-06.json in Resources */ = {isa = PBXBuildFile; fileRef = 3443B06D3E6738C396B640C3 /* recipe-06.json */; };
 		FC1C53B008E7D4B24E0C2900 /* LibrarySearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 387AFE136C2733428BD24526 /* LibrarySearch.swift */; };
 		FC8E8046FA88377EB78E834E /* OCRScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A8C22786FA68F1E6CC4BC9 /* OCRScanView.swift */; };
-		FEE67F59609EDF7A3D0520CB /* recipe-14-dupe.json in Resources */ = {isa = PBXBuildFile; fileRef = A5C9C6D250C6D1A9CA3C5206 /* recipe-14-dupe.json */; };
+		FEE67F59609EDF7A3D0520CB /* recipe-14.json in Resources */ = {isa = PBXBuildFile; fileRef = A5C9C6D250C6D1A9CA3C5206 /* recipe-14.json */; };
 		858409DF8917560029B7E013 /* DeviceAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA46C500C5EE469847B5DFA /* DeviceAuth.swift */; };
 		425E597C743DF30248622FB9 /* DeviceAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA46C500C5EE469847B5DFA /* DeviceAuth.swift */; };
 		68A9075E61B2A5DBC2A7CF7A /* MenuPlanning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 643087D104C3146F314BB6F9 /* MenuPlanning.swift */; };
@@ -169,7 +169,7 @@
 		1B49F0C98D1D42A92BAAC37D /* ShopViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopViews.swift; sourceTree = "<group>"; };
 		1E5DB7DC50200281903A3EA0 /* DuplicateFinderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateFinderTests.swift; sourceTree = "<group>"; };
 		23789FAAD89E65816EC079FC /* PlanAggregation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanAggregation.swift; sourceTree = "<group>"; };
-		2551CEB897E6620235566831 /* recipe-13-dupe.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recipe-13-dupe.json"; sourceTree = "<group>"; };
+		2551CEB897E6620235566831 /* recipe-13.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recipe-13.json"; sourceTree = "<group>"; };
 		27B2B85EE15773EE21BAB425 /* recipe-03.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recipe-03.json"; sourceTree = "<group>"; };
 		3297070733AC64326D629042 /* ShopHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopHelpers.swift; sourceTree = "<group>"; };
 		33E81FAB33D10D4F00FABAF2 /* DuplicateFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateFinder.swift; sourceTree = "<group>"; };
@@ -203,7 +203,7 @@
 		7A1B2C3D4E5F6071890A1B2C /* ImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportView.swift; sourceTree = "<group>"; };
 		8B2C3D4E5F60718290A1B2C3D /* PaprikaImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaprikaImport.swift; sourceTree = "<group>"; };
 		9A2B3C4D5E6F708192A3B4C5 /* PasteImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteImportView.swift; sourceTree = "<group>"; };
-		A5C9C6D250C6D1A9CA3C5206 /* recipe-14-dupe.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recipe-14-dupe.json"; sourceTree = "<group>"; };
+		A5C9C6D250C6D1A9CA3C5206 /* recipe-14.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recipe-14.json"; sourceTree = "<group>"; };
 		A9C3A3E566A0A70144AE964C /* SyncEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngineTests.swift; sourceTree = "<group>"; };
 		AB13E4BF125192FE69877AD1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		ACD36CEE15F0BF13B0F9EF70 /* IngredientParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IngredientParserTests.swift; sourceTree = "<group>"; };
@@ -214,7 +214,7 @@
 		BF6EC7BDD478141917C9716C /* KeepCookingWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = KeepCookingWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BF773A1378378CE96510F64E /* KeepCookingTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KeepCookingTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C29A1009A84B444254CD7415 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
-		C50FC20F1C0416184CEE34E1 /* recipe-15-dupe.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recipe-15-dupe.json"; sourceTree = "<group>"; };
+		C50FC20F1C0416184CEE34E1 /* recipe-15.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recipe-15.json"; sourceTree = "<group>"; };
 		C5B29FCFDD174F2D17C2DB1A /* recipe-01.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "recipe-01.json"; sourceTree = "<group>"; };
 		D8B22DF6BB13C5D9E1F0222 /* RecipeEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeEditorView.swift; sourceTree = "<group>"; };
 		CC78DD635279CA0FA78B51CD /* LibraryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryViews.swift; sourceTree = "<group>"; };
@@ -462,9 +462,9 @@
 				54B839B01456D8C3342CC1EF /* recipe-10.json */,
 				AF0D65674E4F4F8E8F8177F5 /* recipe-11.json */,
 				92B2640C9446D486B82020C3 /* recipe-12.json */,
-				2551CEB897E6620235566831 /* recipe-13-dupe.json */,
-				A5C9C6D250C6D1A9CA3C5206 /* recipe-14-dupe.json */,
-				C50FC20F1C0416184CEE34E1 /* recipe-15-dupe.json */,
+				2551CEB897E6620235566831 /* recipe-13.json */,
+				A5C9C6D250C6D1A9CA3C5206 /* recipe-14.json */,
+				C50FC20F1C0416184CEE34E1 /* recipe-15.json */,
 			);
 			path = Seed;
 			sourceTree = "<group>";
@@ -676,9 +676,9 @@
 				7B67307E52514309B9ABFB92 /* recipe-10.json in Resources */,
 				5DABC4216DA350D44D7573AE /* recipe-11.json in Resources */,
 				7553C5DF1D37390EB1269795 /* recipe-12.json in Resources */,
-				40BD3C46ADE01F3BC7304923 /* recipe-13-dupe.json in Resources */,
-				FEE67F59609EDF7A3D0520CB /* recipe-14-dupe.json in Resources */,
-				4DA966B164F334775D3C11B3 /* recipe-15-dupe.json in Resources */,
+				40BD3C46ADE01F3BC7304923 /* recipe-13.json in Resources */,
+				FEE67F59609EDF7A3D0520CB /* recipe-14.json in Resources */,
+				4DA966B164F334775D3C11B3 /* recipe-15.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

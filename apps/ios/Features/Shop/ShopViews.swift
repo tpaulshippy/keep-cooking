@@ -505,7 +505,7 @@ public struct GroceryListsSheet: View {
                             Button { onDuplicate?(list.id) } label: {
                                 Label("Duplicate", systemImage: "plus.square.on.square")
                             }
-                            .tint(.blue)
+                            .tint(Brand.accent)
                         }
                     }
                     .contextMenu {

@@ -129,7 +129,7 @@ function shell(view: string): void {
     const active = (p === '/' && route.name === 'home') || href(p) === here;
     return `<a href="${href(p)}"${active ? ' aria-current="page"' : ''}>${label}</a>`;
   }).join('');
-  root.innerHTML = `<header class="topbar"><a class="brand" href="${href('/')}">Keep Cooking</a><nav aria-label="Primary">${nav}</nav></header><div class="view">${view}</div>`;
+  root.innerHTML = `<header class="topbar"><a class="brand" href="${href('/')}"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#c2410c"/><circle cx="14" cy="16" r="9" fill="#fff7ed"/><ellipse cx="14" cy="18" rx="4.5" ry="4" fill="#e8590c"/><path d="M14 14 L12.5 9.5 L13.8 8.8 L15 12 L16.8 11.2 L16 14 Z" fill="#15803d"/></svg>Keep Cooking</a><nav aria-label="Primary">${nav}</nav></header><div class="view">${view}</div>`;
 }
 
 function esc(s: unknown): string {

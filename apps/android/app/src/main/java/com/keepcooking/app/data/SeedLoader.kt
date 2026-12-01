@@ -102,6 +102,86 @@ class SeedLoader(
         if (wantSteps.isNotEmpty() && db.steps().forRecipe(id).size < wantSteps.size) {
             db.steps().upsertAll(wantSteps)
         }
+        // Photo healing (brand lane): installs seeded before photos existed
+        // keep stale relative R2 keys (`photos/...`). Refresh them from the
+        // seed — but never touch absolute/data URLs (user-picked photos).
+        // The row's updatedAt advances and a recipe envelope is enqueued so
+        // the healed photo keys persist through the sync LWW path instead of
+        // being undone by a stale same-or-newer remote envelope.
+        val existing = db.recipes().byId(id)
+        val photos = root.jsonObject["photoKeys"]?.jsonObject
+        if (existing != null && photos != null && isLegacySeedPhotoKey(existing.photoOriginal)) {
+            val healed = existing.copy(
+                photoOriginal = photos.string("original"),
+                photoLarge1024 = photos.string("large1024"),
+                photoThumb = photos.string("thumb"),
+                updatedAt = now,
+            )
+            db.recipes().upsert(healed)
+            enqueueHealedRecipe(healed, seedDeviceId)
+        }
+    }
+
+    /** Enqueues the healed row so push() carries the new photo keys upstream. */
+    private suspend fun enqueueHealedRecipe(recipe: RecipeEntity, deviceId: String) {
+        val ingredients = db.ingredients().forRecipe(recipe.id)
+        val steps = db.steps().forRecipe(recipe.id)
+        val envelope = com.keepcooking.app.network.SyncEnvelopeDto(
+            id = recipe.id,
+            updatedAt = java.time.Instant.ofEpochMilli(recipe.updatedAt).toString(),
+            deviceId = deviceId,
+            deleted = false,
+            entity = SyncEntityName.RECIPE.raw,
+            payload = buildJsonObject {
+                put("householdId", JsonPrimitive(recipe.householdId))
+                put("title", JsonPrimitive(recipe.title))
+                put("description", JsonPrimitive(recipe.recipeDescription))
+                put("servings", JsonPrimitive(recipe.servings))
+                put("isFavorite", JsonPrimitive(recipe.isFavorite))
+                put("source", JsonPrimitive(recipe.source))
+                put("sourceUrl", JsonPrimitive(recipe.sourceUrl))
+                put("photoKeys", buildJsonObject {
+                    put("original", JsonPrimitive(recipe.photoOriginal ?: ""))
+                    put("large1024", JsonPrimitive(recipe.photoLarge1024 ?: ""))
+                    put("thumb", JsonPrimitive(recipe.photoThumb ?: ""))
+                })
+                put("ingredients", JsonArray(ingredients.map { ing ->
+                    buildJsonObject {
+                        put("id", JsonPrimitive(ing.id))
+                        put("name", JsonPrimitive(ing.name))
+                        put("unit", JsonPrimitive(ing.unit))
+                        put("display", JsonPrimitive(ing.display))
+                        put("position", JsonPrimitive(ing.position))
+                        put("recipeId", JsonPrimitive(recipe.id))
+                    }
+                }))
+                put("steps", JsonArray(steps.map { st ->
+                    buildJsonObject {
+                        put("id", JsonPrimitive(st.id))
+                        put("position", JsonPrimitive(st.position))
+                        put("text", JsonPrimitive(st.text))
+                        put("recipeId", JsonPrimitive(recipe.id))
+                    }
+                }))
+            },
+        )
+        db.outbox().enqueue(
+            OutboxRow(
+                id = "${envelope.entity}:${envelope.id}",
+                entity = envelope.entity,
+                envelopeJson = json.encodeToString(com.keepcooking.app.network.SyncEnvelopeDto.serializer(), envelope),
+            ),
+        )
+    }
+
+    /** Old-form seed photo: a non-empty relative key. Absolute/data URIs are user photos. */
+    private fun isLegacySeedPhotoKey(value: String?): Boolean {
+        val v = value?.trim().orEmpty()
+        if (v.isEmpty()) return false
+        val lower = v.lowercase()
+        return !lower.startsWith("http://") && !lower.startsWith("https://") &&
+            !lower.startsWith("data:") && !lower.startsWith("content://") &&
+            !lower.startsWith("file://") && !lower.startsWith("android.resource://")
     }
 
     private fun seedIngredients(root: JsonObject, id: String, now: Long, seedDeviceId: String): List<IngredientEntity> =

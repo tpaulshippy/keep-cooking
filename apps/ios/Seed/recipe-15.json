@@ -1,0 +1,148 @@
+{
+  "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015",
+  "updatedAt": "2026-11-21T12:00:00Z",
+  "deviceId": "seed",
+  "deleted": false,
+  "entity": "recipe",
+  "title": "Rainbow Buddha Bowl",
+  "description": "Seed Rainbow Buddha Bowl.",
+  "servings": 4,
+  "prepMinutes": 20,
+  "cookMinutes": 25,
+  "rating": 4.0,
+  "source": "Seed",
+  "sourceUrl": "https://example.com/r15",
+  "categories": [
+    "lunch",
+    "healthy"
+  ],
+  "householdId": "hh-demo",
+  "photoKeys": {
+    "original": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1600&q=80",
+    "large1024": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1024&q=80",
+    "thumb": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=256&h=256&q=70"
+  },
+  "ingredients": [
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing1",
+      "name": "sweet potato",
+      "quantity": 1,
+      "unit": "",
+      "display": "1 sweet potato",
+      "position": 0,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing2",
+      "name": "chickpeas",
+      "quantity": 1,
+      "unit": "can",
+      "display": "1 can, drained",
+      "position": 1,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing3",
+      "name": "kale",
+      "quantity": 2,
+      "unit": "cups",
+      "display": "2 cups",
+      "position": 2,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing4",
+      "name": "tahini",
+      "quantity": 3,
+      "unit": "tbsp",
+      "display": "3 tbsp",
+      "position": 3,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing5",
+      "name": "quinoa",
+      "quantity": 1,
+      "unit": "cup",
+      "display": "1 cup",
+      "position": 4,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing6",
+      "name": "olive oil",
+      "quantity": 1,
+      "unit": "tbsp",
+      "display": "1 tbsp",
+      "position": 5,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing7",
+      "name": "salt",
+      "quantity": 0.5,
+      "unit": "tsp",
+      "display": "1/2 tsp",
+      "position": 6,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-ing8",
+      "name": "lemon juice",
+      "quantity": 1,
+      "unit": "tbsp",
+      "display": "1 tbsp",
+      "position": 7,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    }
+  ],
+  "steps": [
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-st1",
+      "position": 0,
+      "text": "Heat the oven to 400 degrees. Cube the sweet potato and pat the chickpeas dry.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-st2",
+      "position": 1,
+      "text": "Roast the sweet potato and chickpeas with oil and salt for 25 minutes.",
+      "timers": [
+        {
+          "seconds": 1500,
+          "label": "roast"
+        }
+      ],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-st3",
+      "position": 2,
+      "text": "Simmer the quinoa until tender, then fluff with a fork.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-st4",
+      "position": 3,
+      "text": "Massage the kale with a pinch of salt until soft and dark.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-st5",
+      "position": 4,
+      "text": "Whisk the tahini with lemon juice and warm water into a pourable sauce.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000015-st6",
+      "position": 5,
+      "text": "Build bowls with quinoa, roasted veg, kale, and a generous drizzle of tahini.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000015"
+    }
+  ]
+}

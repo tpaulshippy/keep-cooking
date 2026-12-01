@@ -1,0 +1,135 @@
+{
+  "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013",
+  "updatedAt": "2026-11-21T12:00:00Z",
+  "deviceId": "seed",
+  "deleted": false,
+  "entity": "recipe",
+  "title": "Lemon Herb Roast Chicken",
+  "description": "Seed Lemon Herb Roast Chicken.",
+  "servings": 4,
+  "prepMinutes": 15,
+  "cookMinutes": 60,
+  "rating": 4.5,
+  "source": "Seed",
+  "sourceUrl": "https://example.com/r13",
+  "categories": [
+    "dinner",
+    "chicken"
+  ],
+  "householdId": "hh-demo",
+  "photoKeys": {
+    "original": "https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=1600&q=80",
+    "large1024": "https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=1024&q=80",
+    "thumb": "https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=256&h=256&q=70"
+  },
+  "ingredients": [
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-ing1",
+      "name": "whole chicken",
+      "quantity": 1,
+      "unit": "",
+      "display": "1 whole chicken",
+      "position": 0,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-ing2",
+      "name": "lemons",
+      "quantity": 2,
+      "unit": "",
+      "display": "2 lemons",
+      "position": 1,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-ing3",
+      "name": "garlic",
+      "quantity": 4,
+      "unit": "cloves",
+      "display": "4 cloves",
+      "position": 2,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-ing4",
+      "name": "olive oil",
+      "quantity": 2,
+      "unit": "tbsp",
+      "display": "2 tbsp",
+      "position": 3,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-ing5",
+      "name": "rosemary",
+      "quantity": 2,
+      "unit": "sprigs",
+      "display": "2 sprigs",
+      "position": 4,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-ing6",
+      "name": "salt",
+      "quantity": 1,
+      "unit": "tsp",
+      "display": "1 tsp",
+      "position": 5,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    }
+  ],
+  "steps": [
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-st1",
+      "position": 0,
+      "text": "Heat the oven to 425 degrees. Pat the chicken dry inside and out.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-st2",
+      "position": 1,
+      "text": "Stuff the cavity with halved lemons, smashed garlic, and rosemary.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-st3",
+      "position": 2,
+      "text": "Rub the skin all over with olive oil and salt. Tie the legs together.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-st4",
+      "position": 3,
+      "text": "Roast for 60 minutes until the skin is deep golden and the juices run clear.",
+      "timers": [
+        {
+          "seconds": 3600,
+          "label": "roast"
+        }
+      ],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-st5",
+      "position": 4,
+      "text": "Rest for 15 minutes so the juices settle.",
+      "timers": [
+        {
+          "seconds": 900,
+          "label": "rest"
+        }
+      ],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000013-st6",
+      "position": 5,
+      "text": "Carve and serve with the roasted lemon and pan juices.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000013"
+    }
+  ]
+}

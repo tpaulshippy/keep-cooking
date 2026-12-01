@@ -245,7 +245,7 @@ public struct CookModeView: View {
                         ForEach(steps.indices, id: \.self) { idx in
                             Button { session.go(to: idx) } label: {
                                 Capsule()
-                                    .fill(idx == session.stepIndex ? Color.accentColor
+                                    .fill(idx == session.stepIndex ? Brand.accent
                                           : (crossed(idx) ? Color.green.opacity(0.7) : Color.secondary.opacity(0.3)))
                                     .frame(width: idx == session.stepIndex ? 28 : 16, height: 8)
                                     .frame(minWidth: 44, minHeight: 44)
@@ -300,7 +300,7 @@ public struct CookModeView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                             .frame(minHeight: 44)
-                            .tint(session.crossedOffSteps.contains(step.id) ? .green : .accentColor)
+                            .tint(session.crossedOffSteps.contains(step.id) ? .green : Brand.accent)
                         }
                         .tag(idx)
                         .padding(20)

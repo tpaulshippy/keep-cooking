@@ -4,14 +4,14 @@
 // Fuzzy duplicate detection + merge. Foundation only (no SwiftData/SwiftUI)
 // so it compiles standalone (`swiftc`) and is unit-tested directly.
 //
-// Why four signals? The frozen seeds prove titles alone are not enough:
-//   recipe-14 "Miso Salmon Weeknight"  ~= recipe-01 "Weeknight Miso Salmon"
-//       -> token-order-insensitive title match (Jaccard).
-//   recipe-15 "Choc Chip Cookies"      ~= recipe-09 "Chocolate Chip Cookies"
-//       -> abbreviation-insensitive match ("choc" -> "chocolate").
-//   recipe-13 "dup of 09"              ~= recipe-09 (shares NO title tokens and
-//       NO distinctive content — all 15 seeds share one stub ingredient/step).
-//       -> explicit import reference ("dup of <id-fragment>").
+// Why four signals? Real-world imports need all of them:
+//   "Miso Salmon Weeknight"  ~= "Weeknight Miso Salmon"
+//      -> token-order-insensitive title match (Jaccard).
+//   "Choc Chip Cookies"      ~= "Chocolate Chip Cookies"
+//      -> abbreviation-insensitive match ("choc" -> "chocolate").
+//   "dup of Salsa"           ~= "Salsa Verde" (explicit reference to the
+//      other record's title) -> explicit import reference.
+//   "Copy of X" / "X (1)"   -> stripped copy markers agree.
 // So a pair is a duplicate when ANY of these hold:
 //   (a) title token Jaccard >= 0.5 after normalization, or
 //   (b) normalized-title Levenshtein similarity >= 0.8, or
@@ -19,7 +19,8 @@
 //   (d) explicit reference ("dup of 09" names the other record), or
 //   (e) content signature (ingredients + steps) Jaccard >= 0.8 with >= 6
 //       content tokens per side (degenerate stubs never merge on content).
-// All three seeded dupes are caught (see DuplicateFinderTests).
+// Signal coverage lives in DuplicateFinderTests (synthetic stub pairs); the
+// 15 frozen seeds are all distinct and must never cluster.
 
 import Foundation
 

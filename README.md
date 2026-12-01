@@ -97,7 +97,7 @@ CI (`.github/workflows/`): `contract-check` (specs + examples + seeds),
 - API: vitest green (`clip`, `recipes`, `d1-persist`, `update-durability`, `agent` suites), `wrangler deploy --dry-run` pass; device auth + RBAC + E2E blobs + Paprika/YAML import-export live
 - Sync: E2E blind sync at parity across iOS/Android/web (invite codes + Sync now); 2-device convergence, offline demo (see `apps/ios/SYNC_TEST.md`)
 - Ingest: unified URL + photo + paste-text on all three clients, parser tests
-- Library: separate recipe editor from view, nutrition panel, `isFavorite` end-to-end, duplicate finder (3 seeded dupes caught), export multi-select + select-all
+- Library: separate recipe editor from view, nutrition panel, `isFavorite` end-to-end, duplicate finder (fuzzy title/content/reference matching, seed-verified distinct), export multi-select + select-all
 - Cook/Plan/Shop: scaling + timer + week-plan → aisle-sorted list aggregation tests
 
 Demos (real simulator recordings, iOS 26.5 iPhone 16 Pro): `docs/demos/offline-launch.mp4`

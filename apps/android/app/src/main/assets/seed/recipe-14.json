@@ -1,0 +1,141 @@
+{
+  "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014",
+  "updatedAt": "2026-11-21T12:00:00Z",
+  "deviceId": "seed",
+  "deleted": false,
+  "entity": "recipe",
+  "title": "Vegetable Stir Fry",
+  "description": "Seed Vegetable Stir Fry.",
+  "servings": 4,
+  "prepMinutes": 15,
+  "cookMinutes": 10,
+  "rating": 4.0,
+  "source": "Seed",
+  "sourceUrl": "https://example.com/r14",
+  "categories": [
+    "dinner",
+    "asian"
+  ],
+  "householdId": "hh-demo",
+  "photoKeys": {
+    "original": "https://images.unsplash.com/photo-1512058454905-6b841e7ad132?auto=format&fit=crop&w=1600&q=80",
+    "large1024": "https://images.unsplash.com/photo-1512058454905-6b841e7ad132?auto=format&fit=crop&w=1024&q=80",
+    "thumb": "https://images.unsplash.com/photo-1512058454905-6b841e7ad132?auto=format&fit=crop&w=256&h=256&q=70"
+  },
+  "ingredients": [
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing1",
+      "name": "broccoli",
+      "quantity": 2,
+      "unit": "cups",
+      "display": "2 cups",
+      "position": 0,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing2",
+      "name": "bell peppers",
+      "quantity": 2,
+      "unit": "",
+      "display": "2 bell peppers",
+      "position": 1,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing3",
+      "name": "carrots",
+      "quantity": 2,
+      "unit": "",
+      "display": "2 carrots",
+      "position": 2,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing4",
+      "name": "soy sauce",
+      "quantity": 3,
+      "unit": "tbsp",
+      "display": "3 tbsp",
+      "position": 3,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing5",
+      "name": "sesame oil",
+      "quantity": 1,
+      "unit": "tsp",
+      "display": "1 tsp",
+      "position": 4,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing6",
+      "name": "ginger",
+      "quantity": 1,
+      "unit": "tbsp",
+      "display": "1 tbsp, grated",
+      "position": 5,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing7",
+      "name": "cooking oil",
+      "quantity": 1,
+      "unit": "tbsp",
+      "display": "1 tbsp",
+      "position": 6,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-ing8",
+      "name": "steamed rice",
+      "quantity": 2,
+      "unit": "cups",
+      "display": "2 cups, cooked",
+      "position": 7,
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    }
+  ],
+  "steps": [
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-st1",
+      "position": 0,
+      "text": "Slice the peppers and carrots thin. Cut the broccoli into small florets.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-st2",
+      "position": 1,
+      "text": "Whisk the soy sauce, sesame oil, and grated ginger in a small bowl.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-st3",
+      "position": 2,
+      "text": "Sear the vegetables in a hot oiled wok until bright and just tender.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-st4",
+      "position": 3,
+      "text": "Pour in the sauce and simmer for 3 minutes until glossy.",
+      "timers": [
+        {
+          "seconds": 180,
+          "label": "simmer"
+        }
+      ],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    },
+    {
+      "id": "0190c8a1-7a2e-7b3c-9d1e-000000000014-st5",
+      "position": 4,
+      "text": "Serve over steamed rice with extra sauce spooned on top.",
+      "timers": [],
+      "recipeId": "0190c8a1-7a2e-7b3c-9d1e-000000000014"
+    }
+  ]
+}

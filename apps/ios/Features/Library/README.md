@@ -17,18 +17,18 @@ Never touched: `api/`, `packages/contracts`, `Core/`, `Sync/`, other Features,
 | `LibraryModels.swift` | `@Model Cookbook` (id-synced recipe-id list), `@Model SavedSearch` (local-only JSON filter), `HouseholdInvite` + `CookbookShareLink` DTOs, `ShareAPIClient` for Lane 1 `POST /share/cookbook`. |
 | `LibraryViews.swift` | `LibraryHomeView` (categories w/ counts, cookbooks, saved searches, duplicate badge), `LibrarySearchView` + `AdvancedFilterForm`, `CookbookEditView`/`CookbookDetailView`, `DuplicateReviewView` (merge + keep-both dismissal persisted to UserDefaults). |
 | `ShareViews.swift` | `HouseholdInvitesView` (create/copy/share/revoke, expiry-tracked), `CookbookShareView` (creates Lane 1 share link, ShareLink + copy). |
-| `DuplicateFinderTests.swift` | XCTest: all 3 seeded dupes caught, no false positives, merge semantics, normalization. |
+| `DuplicateFinderTests.swift` | XCTest: title-Jaccard/abbrev/reference/edit/content/copy-marker signals, no false positives on the 15 distinct seeds, merge semantics, normalization. |
 
-### Duplicate finder — why 4 signals
+### Duplicate finder — why 5 signals
 
-The frozen seeds prove titles alone are insufficient (all 15 seeds also share
-byte-identical stub content: `1 tsp salt` + `Cook and serve.`):
+Titles alone are insufficient, so the finder combines five signals (the 15
+frozen seeds are all distinct and must never cluster):
 
-- **(a) Title token Jaccard ≥ 0.5** — catches `14 "Miso Salmon Weeknight"` ↔ `01 "Weeknight Miso Salmon"`.
+- **(a) Title token Jaccard ≥ 0.5** — catches token reorders like `"Miso Salmon Weeknight"` ↔ `"Weeknight Miso Salmon"`.
 - **(b) Edit similarity ≥ 0.8** — close spellings/word order.
 - **(c) Copy markers** — `strippedCopyTitle`: `Copy of X`→`X`, `X (1)`→`X`.
-- **(d) Explicit reference** — `referenceFragment`: `dup of 09` names the seed whose id ends `…000009`. Required for seed 13, which shares no title tokens and no *distinctive* content with 09.
-- **(e) Content Jaccard ≥ 0.8 with ≥ 6 content tokens/side** — real dupes with real ingredient lists. The ≥ 6-token floor is load-bearing: without it every seed would cluster with every other seed on the shared stub content.
+- **(d) Explicit reference** — `referenceFragment`: `dup of <ref>` names a record by id suffix or exact title (e.g. `dup of Bread` → `Bread`).
+- **(e) Content Jaccard ≥ 0.8 with ≥ 6 content tokens/side** — real dupes with real ingredient lists. The ≥ 6-token floor keeps degenerate stubs (a single ingredient + step) from merging on content alone.
 
 Merge (`planMerge`): survivor = most ingredients → has photo → highest rating → lowest id. Absorbs **best photo** (longest non-empty photo key = highest-resolution R2 variant), **union ingredients** (case-insensitive dedup, sorted), union categories, best rating. `DuplicateReviewView.applyMerge` tombstones losers (sync-safe) and appends missing ingredients as real `Ingredient` rows.
 
@@ -61,7 +61,7 @@ Merge (`planMerge`): survivor = most ingredients → has photo → highest ratin
 
 - `swiftc -parse` on all 11 files: clean.
 - `swiftc -typecheck` (macOS SDK): all library/export/widget/watch/intents sources typecheck with **zero errors** (one fix applied along the way: removed iOS-only `textInputAutocapitalization`; `AnyObject`-protocol alignment with Lane 2's `Syncable` precedent).
-- `DuplicateFinderTests.swift`: `swiftc -parse` clean. Full `xctest` execution is **not possible with raw `swiftc` in this environment** (even a trivial `import XCTest` file fails the same way — the toolchain needs the xcodebuild test-bundle pipeline). Instead, **every assertion in the XCTest file is mirrored in a standalone harness** compiled against the real shipped sources (`LibrarySearch` + `DuplicateFinder` + `RecipeExporter` + `WidgetSnapshot`): **18/18 PASS** — all 3 seeded dupes caught, no false positives on distinct seeds, merge keeps best photo + unions ingredients, all filter dimensions, HTML escaping + single JSON-LD block, snapshot roundtrip + corrupt-tolerance.
+- `DuplicateFinderTests.swift`: `swiftc -parse` clean. Full `xctest` execution is **not possible with raw `swiftc` in this environment** (even a trivial `import XCTest` file fails the same way — the toolchain needs the xcodebuild test-bundle pipeline). Instead, **every assertion in the XCTest file is mirrored in a standalone harness** compiled against the real shipped sources (`LibrarySearch` + `DuplicateFinder` + `RecipeExporter` + `WidgetSnapshot`): **18/18 PASS** — duplicate signals fire on synthetic pairs, no false positives on the distinct seeds, merge keeps best photo + unions ingredients, all filter dimensions, HTML escaping + single JSON-LD block, snapshot roundtrip + corrupt-tolerance.
 - Export samples validated with Python `json` + string checks (see above).
 - No auth/sync/Core changes: `git status` shows only Lane 5 paths (plus this README).
 

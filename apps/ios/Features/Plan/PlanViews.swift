@@ -129,7 +129,7 @@ public struct PlanView: View {
         case "lunch": return .green
         case "dinner": return .indigo
         case "snack", "snacks": return .pink
-        default: return Color.accentColor
+        default: return Brand.accent
         }
     }
 
@@ -860,7 +860,7 @@ public struct AddMealSheet: View {
         HStack(spacing: 8) {
             ForEach(0..<4, id: \.self) { i in
                 Circle()
-                    .fill(i <= step ? Color.accentColor : Color.secondary.opacity(0.3))
+                    .fill(i <= step ? Brand.accent : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
             }
         }
@@ -882,7 +882,7 @@ public struct AddMealSheet: View {
                         Spacer()
                         if kind == k {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(Brand.accent)
                         }
                     }
                 }
@@ -915,7 +915,7 @@ public struct AddMealSheet: View {
                                     }
                                     Spacer()
                                     if pickedRecipeId == r.id {
-                                        Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                        Image(systemName: "checkmark").foregroundStyle(Brand.accent)
                                     }
                                 }
                             }
@@ -968,7 +968,7 @@ public struct AddMealSheet: View {
                                 .foregroundStyle(.primary)
                             Spacer()
                             if meal.lowercased() == m {
-                                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                Image(systemName: "checkmark").foregroundStyle(Brand.accent)
                             }
                         }
                     }

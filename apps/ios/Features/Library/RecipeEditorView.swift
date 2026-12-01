@@ -699,7 +699,7 @@ public struct RecipeEditorView: View {
                     Link(destination: url) {
                         Image(systemName: "link")
                             .font(.body)
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(Brand.accent)
                             .frame(width: 40, height: 44)
                     }
                 } else {
@@ -733,7 +733,7 @@ public struct RecipeEditorView: View {
                 }
             }
             .pickerStyle(.menu)
-            .tint(.blue)
+            .tint(Brand.accent)
             .accessibilityIdentifier("recipe-editor-difficulty")
         }
         .padding(.vertical, 10)
@@ -804,7 +804,7 @@ public struct RecipeEditorView: View {
                     .font(.body)
                 Image(systemName: "clock")
                     .font(.body)
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(Brand.accent)
                     .frame(width: 40, height: 44)
             }
             .padding(.vertical, 10)
@@ -836,7 +836,7 @@ public struct RecipeEditorView: View {
                 .foregroundStyle(.secondary)
             Image(systemName: "clock")
                 .font(.body)
-                .foregroundStyle(.blue)
+                .foregroundStyle(Brand.accent)
                 .frame(width: 40, height: 44)
         }
         .padding(.vertical, 10)
