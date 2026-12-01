@@ -921,6 +921,7 @@ struct RecipeDetailView: View {
     @State private var pane: DetailPane = .ingredients
     @State private var showEditor = false
     @State private var showMore = false
+    @State private var pendingDelete = false
     @State private var showDeleteConfirm = false
     @State private var nutritionExpanded = true
 
@@ -1027,9 +1028,17 @@ struct RecipeDetailView: View {
                 }
                 .accessibilityIdentifier("more-actions-button")
                 .accessibilityLabel("More actions")
-                .popover(isPresented: $showMore) {
+                .popover(isPresented: $showMore, onDismiss: {
+                    // Presenting the delete confirmation while the popover
+                    // is still dismissing can drop it, so Delete arms a
+                    // pending flag and the dialog fires after dismissal.
+                    if pendingDelete {
+                        pendingDelete = false
+                        showDeleteConfirm = true
+                    }
+                }) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Button { addToPlan() } label: {
+                        Button { addToPlan(); showMore = false } label: {
                             Label("Add to tonight's plan", systemImage: "calendar.badge.plus")
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
@@ -1046,8 +1055,8 @@ struct RecipeDetailView: View {
                         .padding(.vertical, 8)
                         Divider()
                         Button(role: .destructive) {
+                            pendingDelete = true
                             showMore = false
-                            showDeleteConfirm = true
                         } label: {
                             Label("Delete recipe", systemImage: "trash")
                                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -133,7 +133,7 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         let navBar = app.navigationBars.firstMatch
         XCTAssertTrue(navBar.waitForExistence(timeout: 10), "detail nav bar missing")
         var more = id(app, "more-actions-button")
-        if !more.waitForExistence(timeout: 10) { more = navBar.buttons["More"] }
+        if !more.waitForExistence(timeout: 10) { more = navBar.buttons["More actions"] }
         XCTAssertTrue(more.exists, "More actions button missing")
         // Sanity: sibling toolbar controls exist (proves the bar rendered).
         XCTAssertTrue(id(app, "edit-recipe-button").exists, "Edit toolbar button missing")
