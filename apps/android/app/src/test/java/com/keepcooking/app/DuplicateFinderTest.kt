@@ -46,7 +46,7 @@ class DuplicateFinderTest {
         val c = Stub("t-03", "Chocolate Chip Cookies")
         val d = Stub("t-04", "Choc Chip Cookies")
         val e = Stub("t-09", "Salsa Verde")
-        val f = Stub("t-10", "dup of salsa")
+        val f = Stub("t-10", "dup of Salsa Verde")
         val groups = findDuplicateGroups(listOf(a, b, c, d, e, f))
         fun groupOf(id: String) = groups.firstOrNull { g -> g.any { it.recipeId == id } }?.map { it.recipeId }?.toSet() ?: emptySet()
         assertEquals(setOf("t-01", "t-02"), groupOf("t-02"))
