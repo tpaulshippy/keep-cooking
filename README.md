@@ -1,10 +1,26 @@
 # Keep Cooking
 
-A permissive open-source Paprika replacement — native iOS + Android + web, backed by Cloudflare free tier.
+> Own your recipes forever — the MIT open-source Paprika replacement with native iOS + Android + web apps, meal planner, grocery lists, cook mode & pantry. No subscriptions, no Docker, runs free on Cloudflare.
 
-No subscriptions. No self-hosted Docker. Own your recipes.
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![iOS](https://img.shields.io/badge/iOS-SwiftUI-black?logo=apple)](apps/ios/)
+[![Android](https://img.shields.io/badge/Android-Kotlin_Compose-green?logo=android)](apps/android/)
+[![Cloudflare](https://img.shields.io/badge/Backend-Cloudflare_Workers-orange?logo=cloudflare)](api/)
+
+*Keywords: recipe-manager · paprika-alternative · meal-planner · grocery-list · cookbook · self-hosted · ios · android · cloudflare · open-source · mit-license*
 
 GitHub: github.com/tpaulshippy/keep-cooking · Domain: KeepCooking.app
+
+## Why this exists
+
+Paprika is beloved and abandoned-adjacent: paid, closed-source, single-maintainer, no API, no family sync that just works. The open alternatives are AGPL/source-available (can't embed in a business without copyleft risk), Docker-compose homelab projects (great until you're on hotel Wi-Fi), or Apple-only / subscription-locked.
+
+Keep Cooking is the boring alternative:
+
+- **MIT, truly permissive** — fork it, host it, sell hosting, keep changes private.
+- **Native, not wrapped** — SwiftUI iPhone + iPad, Kotlin/Compose Android, TS/Vite web. Share Sheet, widgets, Shortcuts, Watch, offline-first everywhere.
+- **No Docker, no VPS** — one Cloudflare Worker + D1 + R2, fits in the free tier (100k req/day, 5GB D1, 10GB R2). Deploy with `npm run deploy --prefix api`.
+- **Paprika parity where it matters** — one-tap web/TikTok/Instagram/YouTube clip, cookbook scan, full Paprika import/export, meal plan → grocery list → cook mode.
 
 ## Goals
 
@@ -89,3 +105,7 @@ Demos (real simulator recordings, iOS 26.5 iPhone 16 Pro): `docs/demos/offline-l
 `plan-to-list.mp4` (week plan → aggregated aisle-sorted list → check-off → cook mode).
 See `docs/demos/NOTES.md` for commands + honest gaps. Full XcodeGen project:
 `apps/ios/project.yml` → `Smidgen.xcodeproj` (app + widgets + share + watch + unit/UITests).
+
+## Contributing
+
+PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup, contract rules, and the PR checklist.
