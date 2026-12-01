@@ -1,12 +1,9 @@
-// Keep Cooking — PASS 2 demos
-// apps/ios/App/DemoFlows.swift
+// Keep Cooking — main tab views
+// apps/ios/App/MainTabs.swift
 //
-// Wires the Lane 3/4 snapshot views (Clip/Caption/OCR, Plan, Shop, Cook)
-// to live SwiftData so the three demo videos record the REAL app offline:
-//   1. offline-launch — seeded recipes list with no backend configured.
-//   2. ingest-save — OCRScanView: paste text → Parse → Save (fully local).
-//   3. plan-to-list — PlanView week → "Add week to list" aggregates into an
-//      aisle-sorted ShoppingList → check-off; cook mode reachable from detail.
+// Main app tabs (Recipes library + detail, Plan, Shop, Pantry, Menus,
+// Settings) wired to live SwiftData. Formerly DemoFlows.swift — renamed
+// when the PASS 2 demo scaffolding became the app.
 //
 // Accessibility identifiers (used by KeepCookingUITests):
 //   recipe-list, recipe-detail-title, cook-button, add-to-list-button,
@@ -18,7 +15,7 @@ import SwiftData
 
 // MARK: - Aisle guess
 // Canonical keyword table lives in ShopHelpers.guessAisle (snacks/beverages/
-// household/deli + canonicalAisles). DemoFlows call sites use it directly.
+// household/deli + canonicalAisles). MainTabs call sites use it directly.
 
 /// Resolves a stored photo value to a loadable remote URL.
 ///
@@ -50,8 +47,8 @@ private func photoURL(forKey key: String?) -> URL? {
 
 /// Top-pill filter sections. All/Favorites/Uncategorized/Trash are real
 /// SwiftData-backed filters; Most Recent sorts by updatedAt; Top Rated
-/// filters rating >= 4. No favorite flag exists on Recipe, so Favorites
-/// matches the "Favorites" category (case-insensitive).
+/// filters rating >= 4. Favorites matches the isFavorite flag set by
+/// the toolbar heart.
 enum LibrarySection: String, CaseIterable, Hashable {
     case all, recent, topRated, favorites, uncategorized, trash
 
@@ -150,7 +147,7 @@ struct RecipeLibraryView: View {
         case .topRated:
             return recipes.filter { ($0.rating ?? 0) >= 4 }
         case .favorites:
-            return recipes.filter { $0.categories.contains { $0.lowercased() == "favorites" } }
+            return recipes.filter { $0.isFavorite }
         case .uncategorized:
             return recipes.filter { $0.categories.isEmpty }
         case .trash:
@@ -165,7 +162,7 @@ struct RecipeLibraryView: View {
         case .topRated:
             return recipes.filter { ($0.rating ?? 0) >= 4 }.count
         case .favorites:
-            return recipes.filter { $0.categories.contains { $0.lowercased() == "favorites" } }.count
+            return recipes.filter { $0.isFavorite }.count
         case .uncategorized:
             return recipes.filter { $0.categories.isEmpty }.count
         case .trash:
@@ -1018,15 +1015,23 @@ struct RecipeDetailView: View {
                         .foregroundStyle(isFavorite ? .red : .primary)
                 }
                 .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
-                ShareLink(item: shareText) {
-                    Image(systemName: "square.and.arrow.up")
+                SwiftUI.Menu {
+                    ShareLink(item: shareText) {
+                        Label("Share recipe", systemImage: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Share recipe")
+                    Button(role: .destructive) { showDeleteConfirm = true } label: {
+                        Label("Delete recipe", systemImage: "trash")
+                    }
+                    .accessibilityIdentifier("delete-recipe-button")
+                    .accessibilityLabel("Delete recipe")
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Share recipe")
-                Button(role: .destructive) { showDeleteConfirm = true } label: {
-                    Image(systemName: "trash")
-                }
-                .accessibilityIdentifier("delete-recipe-button")
-                .accessibilityLabel("Delete recipe")
+                .accessibilityIdentifier("more-actions-button")
+                .accessibilityLabel("More actions")
             }
         }
         .confirmationDialog("Delete this recipe?", isPresented: $showDeleteConfirm,
@@ -1288,32 +1293,21 @@ struct RecipeDetailView: View {
         }
     }
 
-    /// Bottom-right floating cluster: cook-mode timer + pin/favorite.
-    /// Overlay only spans its own buttons, so scrolling stays unblocked.
+    /// Bottom-right floating action: cook-mode timer.
+    /// Overlay only spans its own button, so scrolling stays unblocked.
+    /// (Favorite lives in the toolbar heart — no duplicate pin here.)
     private var floatingActions: some View {
-        VStack(spacing: 12) {
-            NavigationLink { cookDestination } label: {
-                Image(systemName: "timer")
-                    .font(.title2)
-                    .frame(width: 56, height: 56)
-                    .background(Color(.systemBackground))
-                    .foregroundStyle(Brand.accent)
-                    .clipShape(Circle())
-                    .shadow(radius: 4)
-            }
-            .accessibilityLabel("Open cook mode")
-            .accessibilityIdentifier("floating-timer-button")
-            Button { toggleFavorite() } label: {
-                Image(systemName: isFavorite ? "pin.fill" : "pin")
-                    .font(.title2)
-                    .frame(width: 56, height: 56)
-                    .background(Color(.systemBackground))
-                    .foregroundStyle(isFavorite ? .red : .secondary)
-                    .clipShape(Circle())
-                    .shadow(radius: 4)
-            }
-            .accessibilityLabel(isFavorite ? "Unpin favorite" : "Pin favorite")
+        NavigationLink { cookDestination } label: {
+            Image(systemName: "timer")
+                .font(.title2)
+                .frame(width: 56, height: 56)
+                .background(Color(.systemBackground))
+                .foregroundStyle(Brand.accent)
+                .clipShape(Circle())
+                .shadow(radius: 4)
         }
+        .accessibilityLabel("Open cook mode")
+        .accessibilityIdentifier("floating-timer-button")
         .padding(.trailing, 16)
         .padding(.bottom, 24)
     }

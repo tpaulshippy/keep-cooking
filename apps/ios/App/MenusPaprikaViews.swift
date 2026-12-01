@@ -117,7 +117,7 @@ struct MenuStarsRow: View {
     }
 }
 
-/// Local photo resolver (mirrors the private helper in DemoFlows): only
+/// Local photo resolver (mirrors the private helper in MainTabs): only
 /// absolute http(s) URLs resolve; relative R2 keys render placeholders.
 func paprikaPhotoURL(forKey key: String?) -> URL? {
     guard let key, !key.isEmpty,

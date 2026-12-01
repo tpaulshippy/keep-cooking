@@ -5,7 +5,7 @@
 // and skip-filled filtering. Foundation only — no SwiftData import so the
 // logic stays unit-testable (see MenuPlanningTests.swift). `MenuEntry` is
 // referenced as a same-module type; no model mutation happens here
-// (@MainActor persistence lives in DemoFlows.MenusTabView).
+// (@MainActor persistence lives in MainTabs.MenusTabView).
 
 import Foundation
 

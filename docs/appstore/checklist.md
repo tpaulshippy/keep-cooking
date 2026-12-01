@@ -58,18 +58,18 @@
 - [x] Age rating answered via API (all None/No + sharedLocation/dating false)
   → `FOUR_PLUS` (Brazil `L`).
 - [x] `usesIdfa=false` set on v1.0 version.
-- [x] **Build attach blocked — RESOLVED 2026-12-01.** New Build 94
+- [x] **Build attach blocked — RESOLVED 2026-12-01.** Build 95 (`30772c6d-…`, from merged PR #70)
   (`02507f72-…`, VALID) uploaded with corrected audience
   (`APP_STORE_ELIGIBLE`) and attached to v1.0 via API (`204`;
-  verified: version build relationship = 94 VALID). Add for Review is
+  verified: version build relationship = 95 VALID). Add for Review is
   enabled in Connect. Builds ≤93 remain `INTERNAL_ONLY` (unusable for
   submission — do not select).
   Root cause was Xcode Cloud workflow "Default" (`E6F80D73-…`, product
   Smidgen) Archive action `buildDistributionAudience: INTERNAL_ONLY`
   (fixed in workflow UI before the 94 build).
-- [ ] Re-capture screenshots from an eligible build (current sets show
-  pre-fix UI: "1 items" banner, duplicate cook title) + reorder story to
-  `01 → 02b → 02c → 03 → 04 → 06`; re-upload 6.9"/medium/iPad sets.
+- [x] Re-captured 03 + 06 from fixed UI (build 95 era sim captures:
+  "1 item" banner, single cook title, 9:41, dark) + resized mediums;
+  both slots reordered to story `01→02b→02c→03→04→06` in Connect.
 - [ ] `apps/ios/scripts/archive-testflight.sh` (scheme `KeepCooking`,
   project `Smidgen.xcodeproj`) → upload; `ci_pre_xcodebuild.sh` stamps
   `CFBundleVersion` from `$CI_BUILD_NUMBER` — never re-upload a build number.
