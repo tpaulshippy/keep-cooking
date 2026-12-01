@@ -127,7 +127,7 @@ targets:
       properties:
         NSCameraUsageDescription: "Scan a cookbook page or barcode to add recipes and grocery items."
         NSMicrophoneUsageDescription: "Listen for hands-free cook commands while the recipe is on screen."
-        NSSpeechRecognitionUsageDescription: "Recognize cook commands like Next step on-device."
+        NSSpeechRecognitionUsageDescription: "Recognize hands-free cook commands such as Next step while Cook mode is on."
         # Launch + iPad config (App Store visuals durability): XcodeGen
         # rewrites Config/Info-App.plist from scratch, so these live here as
         # the source of truth. Must match Config/Info-App.plist.

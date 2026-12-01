@@ -787,7 +787,7 @@ struct RecipeLibraryView: View {
             context.insert(item)
         }
         try? context.save()
-        flash("Added \(lines.count) items to Shopping")
+        flash("Added \(lines.count == 1 ? "1 item" : "\(lines.count) items") to Shopping")
     }
 
     /// Plans each selected recipe as dinner today.
@@ -1408,7 +1408,7 @@ struct RecipeDetailView: View {
             context.insert(item)
         }
         try? context.save()
-        addedMessage = "Added \(lines.count) items to Shopping"
+        addedMessage = "Added \(lines.count == 1 ? "1 item" : "\(lines.count) items") to Shopping"
     }
 }
 
@@ -1636,7 +1636,7 @@ struct PlanTabView: View {
             context.insert(item)
         }
         try? context.save()
-        confirm = "Added \(lines.count) items to Weekly shop"
+        confirm = "Added \(lines.count == 1 ? "1 item" : "\(lines.count) items") to Weekly shop"
     }
 }
 
@@ -2450,6 +2450,11 @@ struct SettingsView: View {
                 if !joinResult.isEmpty {
                     Text(joinResult).font(.caption).foregroundStyle(.secondary)
                 }
+                // UGC safety: invite-only household — a Report path on the
+                // household screen (no login; opens Mail to support).
+                if let reportURL = URL(string: "mailto:support@keepcooking.app?subject=Keep%20Cooking%20household%20report") {
+                    Link("Report a concern", destination: reportURL)
+                }
             } header: {
                 Text("Devices")
             } footer: {
@@ -2509,6 +2514,13 @@ struct SettingsView: View {
             Section("About") {
                 Text("Keep Cooking \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") — offline-first, MIT.")
                     .foregroundStyle(.secondary)
+                // Support + privacy reachable with no login.
+                if let supportURL = URL(string: "mailto:support@keepcooking.app") {
+                    Link("Contact support", destination: supportURL)
+                }
+                if let privacyURL = URL(string: "https://keepcooking.app/privacy") {
+                    Link("Privacy policy", destination: privacyURL)
+                }
             }
         }
         .navigationTitle("Settings")
@@ -2538,8 +2550,9 @@ struct SettingsView: View {
         healthResult = "Server saved — tap Sync now after joining your household."
     }
 
-    /// Acceptable custom-server values: blank (built-in) or an http(s) URL;
-    /// http:// only for local dev hosts. Returns an error message, else nil.
+    /// Acceptable custom-server values: blank (built-in) or an https:// URL.
+    /// Plain http:// is rejected (no ATS exception is declared, so it would
+    /// just fail). Returns an error message, else nil.
     private func validateCustomServer(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
@@ -2549,10 +2562,8 @@ struct SettingsView: View {
         else {
             return "That server URL does not look valid — keeping current server."
         }
-        let scheme = url.scheme?.lowercased() ?? ""
-        let isLocalDev = host == "localhost" || host == "127.0.0.1" || host.hasSuffix(".local")
-        guard scheme == "https" || (scheme == "http" && isLocalDev) else {
-            return "Server must use HTTPS (http:// is only allowed for localhost / 127.0.0.1 / *.local dev servers)."
+        guard url.scheme?.lowercased() == "https" else {
+            return "Server must use HTTPS."
         }
         return nil
     }
@@ -2681,18 +2692,17 @@ struct SettingsView: View {
         while hint.hasSuffix("/") && hint.count > 1 { hint = String(hint.dropLast()) }
         guard let hintURL = URL(string: hint),
               let scheme = hintURL.scheme?.lowercased(),
-              let host = hintURL.host?.lowercased(),
+              hintURL.host?.isEmpty == false,
               URL(string: hint + "/health") != nil
         else {
             hintHealthResult = "Invalid server URL — keeping current server."
             return
         }
-        // SECURITY: only accept HTTPS hints, except explicitly local dev
-        // targets (localhost / 127.0.0.1 / *.local). Require HTTPS so a
-        // cleartext http:// hint can't leak household data on the wire.
-        let isLocalDev = host == "localhost" || host == "127.0.0.1" || host.hasSuffix(".local")
-        guard scheme == "https" || (scheme == "http" && isLocalDev) else {
-            hintHealthResult = "Invite server must use HTTPS (http:// is only allowed for localhost / 127.0.0.1 / *.local dev servers) — keeping current server."
+        // SECURITY: only accept HTTPS hints (no ATS exception is declared,
+        // so cleartext http:// would just fail and could leak household
+        // data on the wire).
+        guard scheme == "https" else {
+            hintHealthResult = "Invite server must use HTTPS — keeping current server."
             return
         }
         let healthURL = URL(string: hint + "/health")!

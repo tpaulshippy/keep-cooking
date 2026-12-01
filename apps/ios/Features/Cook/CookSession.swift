@@ -145,8 +145,13 @@ public enum CookActivityStub {
     }
 
     /// Schedules a local notification per timer. Returns the scheduled ids.
+    /// One-time notification authorization is requested first (no-op after
+    /// the first call): without it background alerts stay silent.
+    /// No plist purpose string is needed for local notifications. When the
+    /// user denies alerts, CookModeView surfaces a Settings link.
     @discardableResult
     public static func schedule(timers: [ParsedTimer]) -> [String] {
+        ensureNotificationAuthorization()
         let center = UNUserNotificationCenter.current()
         let ids = makeIDs(for: timers)
         for (id, timer) in zip(ids, timers) {
@@ -165,6 +170,18 @@ public enum CookActivityStub {
     public static func cancel(ids: [String]) {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
         endLiveActivityStub()
+    }
+
+    /// One-time notification authorization for timer alerts. Fire-and-forget:
+    /// safe to call from sync `schedule` (flagged so the prompt appears at
+    /// most once per launch). CookModeView also calls this on appear so the
+    /// prompt lands on entering Cook mode rather than mid-tap.
+    private static var notificationAuthRequested = false
+
+    public static func ensureNotificationAuthorization() {
+        guard !notificationAuthRequested else { return }
+        notificationAuthRequested = true
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     // MARK: Live Activity seam (stub — logged no-op)
