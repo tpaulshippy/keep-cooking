@@ -1,0 +1,20 @@
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 1701-1704
+apps/ios/UITests/DemoFlowsUITests.swift
+  h_6bbd00fe0a456a 149-161
+docs/appstore/visuals.md
+  h_6bbd00fe0a456a 121-123,126-127
+docs/demos/NOTES.md
+  h_6bbd00fe0a456a 4-11,81,85-104,114-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6bd08f87964d118d319979c57a20b533154878f7",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
