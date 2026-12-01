@@ -918,6 +918,7 @@ struct RecipeDetailView: View {
     @State private var servings: Double
     @State private var pane: DetailPane = .ingredients
     @State private var showEditor = false
+    @State private var showMore = false
     @State private var showDeleteConfirm = false
     @State private var nutritionExpanded = true
 
@@ -1015,25 +1016,45 @@ struct RecipeDetailView: View {
                         .foregroundStyle(isFavorite ? .red : .primary)
                 }
                 .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
-                SwiftUI.Menu {
-                    ShareLink(item: shareText) {
-                        Label("Share recipe", systemImage: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel("Share recipe")
-                    Button(role: .destructive) { showDeleteConfirm = true } label: {
-                        Label("Delete recipe", systemImage: "trash")
-                    }
-                    .accessibilityIdentifier("delete-recipe-button")
-                    .accessibilityLabel("Delete recipe")
-                } label: {
+                // NOTE: this must stay a Button + popover, NOT a SwiftUI Menu.
+                // A Menu inside ToolbarItemGroup gets double-wrapped by the
+                // system: one tap opens a popover holding a single "More"
+                // submenu row instead of the actions (verified via UITest
+                // hierarchy dump). The popover presents the rows directly.
+                Button { showMore = true } label: {
                     Image(systemName: "ellipsis")
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
-                        .accessibilityIdentifier("more-actions-button")
-                        .accessibilityLabel("More actions")
                 }
                 .accessibilityIdentifier("more-actions-button")
                 .accessibilityLabel("More actions")
+                .popover(isPresented: $showMore) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ShareLink(item: shareText) {
+                            Label("Share recipe", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, 8)
+                        Divider()
+                        Button(role: .destructive) {
+                            showMore = false
+                            showDeleteConfirm = true
+                        } label: {
+                            Label("Delete recipe", systemImage: "trash")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, 8)
+                        .accessibilityIdentifier("delete-recipe-button")
+                        .accessibilityLabel("Delete recipe")
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .presentationCompactAdaptation(.popover)
+                }
             }
         }
         .confirmationDialog("Delete this recipe?", isPresented: $showDeleteConfirm,

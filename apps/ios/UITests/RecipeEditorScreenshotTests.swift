@@ -127,32 +127,28 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         let detail = id(app, "recipe-detail-title")
         XCTAssertTrue(detail.waitForExistence(timeout: 30), "recipe detail missing")
 
-        // Toolbar "..." opens with Share + Delete rows (tappable, not dead).
-        // NOTE: SwiftUI renders a Menu-in-toolbar as a system "More" button
-        // and drops custom identifiers/labels, so target it by the nav bar.
+        // Toolbar "..." is a real Button + popover presenting the actions
+        // directly (a SwiftUI Menu here gets double-wrapped: one tap opens
+        // a popover holding a single "More" submenu row — verified by dump).
         let navBar = app.navigationBars.firstMatch
         XCTAssertTrue(navBar.waitForExistence(timeout: 10), "detail nav bar missing")
-        let more = navBar.buttons["More"]
-        if !more.waitForExistence(timeout: 15) {
-            print("TEST-DIAG: toolbar dump:\n\(app.debugDescription)")
-        }
+        var more = id(app, "more-actions-button")
+        if !more.waitForExistence(timeout: 10) { more = navBar.buttons["More"] }
         XCTAssertTrue(more.exists, "More actions button missing")
         // Sanity: sibling toolbar controls exist (proves the bar rendered).
         XCTAssertTrue(id(app, "edit-recipe-button").exists, "Edit toolbar button missing")
         XCTAssertTrue(id(app, "add-to-list-button").exists, "Add-to-list toolbar button missing")
         more.tap()
-        // Menu rows can surface as buttons or menuItems depending on OS.
-        let shareCandidates = [app.buttons["Share recipe"], app.menuItems["Share recipe"]]
-        let deleteCandidates = [app.buttons["Delete recipe"], app.menuItems["Delete recipe"]]
-        let shareRow = shareCandidates.first(where: { $0.waitForExistence(timeout: 5) })
-        if shareRow == nil {
-            // print() lands in the runner logs; mirror to /tmp for diagnosis.
-            try? app.debugDescription.write(toFile: "/tmp/more-menu-dump.txt", atomically: true, encoding: .utf8)
-        }
-        XCTAssertNotNil(shareRow, "Share row missing in More menu")
-        XCTAssertTrue(deleteCandidates.contains(where: { $0.exists }), "Delete row missing in More menu")
+        XCTAssertTrue(app.buttons["Share recipe"].waitForExistence(timeout: 10), "Share row missing in More popover")
+        XCTAssertTrue(app.buttons["Delete recipe"].waitForExistence(timeout: 10), "Delete row missing in More popover")
         shot(app, "more-menu")
-        more.tap() // dismiss
+        // Delete row arms the confirmation dialog; Cancel leaves the recipe.
+        app.buttons["Delete recipe"].tap()
+        XCTAssertTrue(id(app, "confirm-delete-recipe-button").waitForExistence(timeout: 10), "delete confirm missing")
+        app.buttons["Cancel"].tap()
+        // Dismiss the popover by tapping the detail title, then continue.
+        app.staticTexts["Weeknight Miso Salmon"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["Share recipe"].waitForExistence(timeout: 3), "More popover did not dismiss")
 
         // No duplicate floating pin — timer is the only floating button.
         XCTAssertTrue(id(app, "floating-timer-button").waitForExistence(timeout: 10), "floating timer missing")
