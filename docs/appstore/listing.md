@@ -44,7 +44,7 @@ excluding newlines). No competitor trademarks, no "free" stuffing.
 - **Support URL:** https://keepcooking.app/support
   (live page: `sites/marketing/public/support.html`; fallback
   `https://github.com/tpaulshippy/keep-cooking/issues`)
-- **Marketing URL:** https://github.com/tpaulshippy/keep-cooking
+- **Marketing URL:** https://keepcooking.app
 - **Privacy Policy URL:** https://keepcooking.app/privacy
   (hosted text mirrors `docs/appstore/privacy-policy.md`, published as
   `sites/marketing/public/privacy.html`)
