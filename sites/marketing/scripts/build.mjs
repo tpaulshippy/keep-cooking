@@ -35,6 +35,18 @@ check("privacy stub linked", index.includes("/privacy.html"));
 check("JSON-LD SoftwareApplication", index.includes("SoftwareApplication"));
 check("OG tags", index.includes("og:image") && index.includes("og-image.png")
   && index.includes("og:image:width") && index.includes("og:image:height"));
+// og-image.png is a committed render of og-image.svg (12/2026: the PNG went
+// stale across the rebrand and X unfurled the old artwork). It must match the
+// og:image:width/height tags — parsed from the PNG IHDR, no deps. Regen after
+// any SVG change: cairosvg svg2png at 1200x630 (ImageMagick's internal SVG
+// renderer drops the gradient — do not use it).
+{
+  const png = readFileSync(join(pub, "og-image.png"));
+  const isPng = png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const w = isPng ? png.readUInt32BE(16) : 0;
+  const h = isPng ? png.readUInt32BE(20) : 0;
+  check("og-image.png is 1200x630 per OG tags", w === 1200 && h === 630);
+}
 // Dark mode: prefers-color-scheme block present, eyebrow tuned in both modes
 const css = readFileSync(join(pub, "styles.css"), "utf8");
 check("dark mode block present", css.includes("@media (prefers-color-scheme: dark)"));

@@ -35,3 +35,8 @@ split Pages/Workers projects use — keeping deploys and ownership separate.
   tour coverage, copy accuracy, OG/JSON-LD, path-collision) + dist build.
 - Lighthouse: serve `dist/` locally and run desktop + mobile; target ≥90
   perf and a11y (report attached to PR #29).
+- `og-image.png` is a committed 1200×630 render of `og-image.svg` — regen it
+  after any SVG change or X/Twitter unfurls stale art. CairoSVG works:
+  `svg2png url=public/og-image.svg output_width=1200 output_height=630`
+  (ImageMagick drops the gradient — don't use it). The build fails if the PNG
+  isn't 1200×630.
