@@ -1,0 +1,14 @@
+docs/appstore/listing.md
+  h_6bbd00fe0a456a 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec9f49ba79288b2e5df44f25e5759c6ef3533f62",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
