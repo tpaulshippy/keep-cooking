@@ -70,8 +70,6 @@
 - [x] Re-captured 03 + 06 from fixed UI (build 95 era sim captures:
   "1 item" banner, single cook title, 9:41, dark) + resized mediums;
   both slots reordered to story `01→02b→02c→03→04→06` in Connect.
-- [ ] Remaining screenshot polish: status-bar normalization on
-  01/02/04/05, salt-list seeding on 04.
 - [ ] `apps/ios/scripts/archive-testflight.sh` (scheme `KeepCooking`,
   project `Smidgen.xcodeproj`) → upload; `ci_pre_xcodebuild.sh` stamps
   `CFBundleVersion` from `$CI_BUILD_NUMBER` — never re-upload a build number.
