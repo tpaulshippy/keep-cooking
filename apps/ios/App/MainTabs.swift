@@ -1143,9 +1143,7 @@ struct RecipeDetailView: View {
     private var isFavorite: Bool { recipe.isFavorite }
 
     private var shareText: String {
-        [recipe.title, recipe.recipeDescription]
-            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .joined(separator: "\n\n")
+        exportMarkdown(recipe)
     }
 
     private var breadcrumb: String {

@@ -34,6 +34,19 @@ public struct ExportableIngredient: Sendable {
     public var display: String
     public init(name: String, display: String) { self.name = name; self.display = display }
     public var text: String { display.isEmpty ? name : display }
+    /// Markdown list text: seeded recipes store quantity-only displays
+    /// ("2 1/4 cups") with the item in `name` — appending the name keeps it
+    /// in the shared/exported list. Displays that already name the item
+    /// (typical user-entered full lines like "2 cups chocolate chips") and
+    /// name-only rows are returned unchanged, so nothing ever duplicates.
+    /// Containment is case-insensitive so "2 Eggs" doesn't become "2 Eggs eggs".
+    public var markdownText: String {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, !t.isEmpty,
+              t.range(of: n, options: .caseInsensitive) == nil else { return text }
+        return "\(t) \(n)"
+    }
 }
 
 public struct ExportableStep: Sendable {
@@ -350,7 +363,10 @@ public func exportYamlArray(_ recipes: [any ExportableRecipe]) -> String {
 
 // MARK: - Markdown
 
-/// Markdown export (matches Lane 1 `recipeToMarkdown` line-for-line style).
+/// Markdown export (matches Lane 1 `recipeToMarkdown` line-for-line style,
+/// except ingredient lines: seeded displays are quantity-only, so the name
+/// is appended when the display doesn't already contain it — see
+/// `ExportableIngredient.markdownText`).
 public func exportMarkdown<R: ExportableRecipe>(_ r: R) -> String {
     var lines: [String] = ["# \(r.title)", ""]
     if !r.recipeDescription.isEmpty { lines += [r.recipeDescription, ""] }
@@ -359,7 +375,7 @@ public func exportMarkdown<R: ExportableRecipe>(_ r: R) -> String {
         lines.append("Time: prep \(r.prepMinutes.map(String.init) ?? "?") min · cook \(r.cookMinutes.map(String.init) ?? "?") min")
     }
     lines += ["", "## Ingredients", ""]
-    for ing in r.exportIngredients { lines.append("- \(ing.text)") }
+    for ing in r.exportIngredients { lines.append("- \(ing.markdownText)") }
     lines += ["", "## Steps", ""]
     let steps = r.exportSteps.sorted { $0.position < $1.position }
     for (i, s) in steps.enumerated() { lines.append("\(i + 1). \(s.text)") }
