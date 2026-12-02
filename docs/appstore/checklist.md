@@ -60,8 +60,9 @@
 - [x] `usesIdfa=false` set on v1.0 version.
 - [x] **Build attach blocked — RESOLVED 2026-12-01.** Build 95 (`30772c6d-…`, from merged PR #70;
   supersedes 94) uploaded with corrected audience
-  (`APP_STORE_ELIGIBLE`) and attached to v1.0 via API (`204`;
-  verified: version build relationship = 95 VALID). Add for Review is
+  (`APP_STORE_ELIGIBLE`) and attached to v1.0 — since updated to build 98
+  (latest eligible; includes PR #70 + #72 fixes and the seed-description
+  refresh). Add for Review is
   enabled in Connect. Builds ≤93 remain `INTERNAL_ONLY` (unusable for
   submission — do not select).
   Root cause was Xcode Cloud workflow "Default" (`E6F80D73-…`, product
