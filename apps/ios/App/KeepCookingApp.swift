@@ -411,9 +411,13 @@ final class SyncCoordinator {
 
     /// Called when the household switches (old data wiped): drop the old
     /// household's "Last synced" so Status reads "never synced" again.
+    /// Owns the persisted keys (see lastAtKey/lastResultKey) so callers
+    /// never duplicate the literals — a rename can't leave stale status.
     func resetAfterHouseholdSwitch() {
         lastResult = "never synced"
         lastSyncedAt = nil
+        UserDefaults.standard.removeObject(forKey: Self.lastAtKey)
+        UserDefaults.standard.removeObject(forKey: Self.lastResultKey)
     }
 
     func seedIfNeeded(context: ModelContext) async {

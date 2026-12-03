@@ -2702,8 +2702,9 @@ struct SettingsView: View {
         try? modelContext.delete(model: Menu.self)
         try? modelContext.delete(model: Cookbook.self)
         try? modelContext.save()
-        UserDefaults.standard.removeObject(forKey: "smidgen.sync.lastAt")
-        UserDefaults.standard.removeObject(forKey: "smidgen.sync.lastResult")
+        // Household switch also resets persisted sync status (owned by
+        // SyncCoordinator.resetAfterHouseholdSwitch) so Settings stops
+        // showing the old household's "Last synced".
         SyncCoordinator.shared.resetAfterHouseholdSwitch()
     }
 

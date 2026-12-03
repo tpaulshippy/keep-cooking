@@ -105,13 +105,27 @@ function persistedSyncLabel(): string {
 }
 function recordSyncStatus(result: string, succeeded: boolean) {
   syncStatus = result;
+  if (succeeded) {
+    lastSyncedAt = new Date().toISOString();
+  }
   try {
     localStorage.setItem('kc.sync.lastResult', result);
-    if (succeeded) {
-      lastSyncedAt = new Date().toISOString();
+    if (succeeded && lastSyncedAt) {
       localStorage.setItem('kc.sync.lastAt', lastSyncedAt);
+    } else if (!succeeded) {
+      localStorage.removeItem('kc.sync.lastAt');
     }
-  } catch { /* private mode: in-memory only */ }
+  } catch { /* private mode: in-memory state above still applies */ }
+}
+
+/** Drops persisted + in-memory sync status (household/server switch). */
+function clearSyncStatus() {
+  syncStatus = '';
+  lastSyncedAt = null;
+  try {
+    localStorage.removeItem('kc.sync.lastResult');
+    localStorage.removeItem('kc.sync.lastAt');
+  } catch { /* private mode: nothing persisted */ }
 }
 let syncingNow = false;
 let inviteCode: string | null = null;
@@ -2586,7 +2600,8 @@ async function doSyncNow(): Promise<void> {
         ? `${res.pulled} down · ${res.pushed} up · ${res.conflicts} server-won`
         : `${res.pulled} down · ${res.pushed} up`, true);
     } else {
-      recordSyncStatus(await doLegacySync(), true);
+      const legacy = await doLegacySync();
+      recordSyncStatus(legacy.text, legacy.ok);
     }
   } catch (err) {
     recordSyncStatus(`Sync failed (${err instanceof Error ? err.message : 'unknown error'})`, false);
@@ -2596,14 +2611,16 @@ async function doSyncNow(): Promise<void> {
   }
 }
 
-/** Legacy plaintext REST sync (pre-E2E fallback: no WebCrypto / no key). */
-async function doLegacySync(): Promise<string> {
+/** Legacy plaintext REST sync (pre-E2E fallback: no WebCrypto / no key).
+ * Returns an explicit success flag — failure strings must never be recorded
+ * as successful syncs with a fresh timestamp. */
+async function doLegacySync(): Promise<{ text: string; ok: boolean }> {
   try {
     await enrollDevice('web');
   } catch { /* offline: reads may still work */ }
   const pushResult = await pushOutbox(store, webTransport);
   if (pushResult.failed && store.state.outbox.length > 0) {
-    return `Pushed ${pushResult.pushed} envelope(s); ${store.state.outbox.length} retained offline — will retry.`;
+    return { text: `Pushed ${pushResult.pushed} envelope(s); ${store.state.outbox.length} retained offline — will retry.`, ok: false };
   }
   try {
     const [recipes, lists, pantry, plans, menus] = await Promise.all([
@@ -2625,9 +2642,9 @@ async function doLegacySync(): Promise<string> {
     for (const m of menus) {
       store.applyRemote({ id: m.id, updatedAt: m.updatedAt ?? now, deviceId: (m.deviceId as string | undefined) ?? 'server', entity: 'menu', payload: m } as SyncEnvelope);
     }
-    return `Synced ${recipes.length + lists.length + pantry.length + plans.length + menus.length} down · ${pushResult.pushed} up`;
+    return { text: `Synced ${recipes.length + lists.length + pantry.length + plans.length + menus.length} down · ${pushResult.pushed} up`, ok: true };
   } catch (err) {
-    return `Sync failed (offline?): ${err instanceof Error ? err.message : err}`;
+    return { text: `Sync failed (offline?): ${err instanceof Error ? err.message : err}`, ok: false };
   }
 }
 
@@ -2761,9 +2778,11 @@ async function finishJoin(bundle: InviteBundle): Promise<void> {
     inviteCode = null;
     if (!prev || prev.metadata.hash !== bundle.hash) {
       // New household, new local state: old records and queued edits must
-      // neither show under nor upload into the joined household.
+      // neither show under nor upload into the joined household. The old
+      // household's sync status goes with them.
       store.clearAll();
       resetPullCursor();
+      clearSyncStatus();
     }
     pendingHint = null;
     hintHealth = '';
