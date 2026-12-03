@@ -361,11 +361,12 @@ struct MorePlaceholder: View {
 struct SyncStatusRow: View {
     // Reads the coordinator's result directly (no local snapshot): the row
     // refreshes on every sync instead of freezing the first value it saw.
+    // Shows persisted last-sync time when available — survives restarts.
     var body: some View {
         HStack {
             Text("Status")
             Spacer()
-            Text(SyncCoordinator.shared.lastResult).foregroundStyle(.secondary)
+            Text(SyncCoordinator.shared.displayStatus).foregroundStyle(.secondary)
         }
     }
 }
@@ -380,9 +381,40 @@ struct SyncStatusRow: View {
 @Observable
 final class SyncCoordinator {
     static let shared = SyncCoordinator()
-    private(set) var lastResult: String = "never synced"
+    private static let lastAtKey = "smidgen.sync.lastAt"
+    private static let lastResultKey = "smidgen.sync.lastResult"
+    private(set) var lastResult: String = UserDefaults.standard.string(forKey: lastResultKey) ?? "never synced"
+    private(set) var lastSyncedAt: Date? = UserDefaults.standard.object(forKey: lastAtKey) as? Date
     private var seeded = false
     private var modelContext: ModelContext?
+
+    /// Status line for Settings: persisted last-sync time + last result.
+    /// Seeding is NOT a sync — it never sets this. Survives restarts.
+    var displayStatus: String {
+        if let at = lastSyncedAt {
+            let fmt = DateFormatter()
+            fmt.dateStyle = .medium
+            fmt.timeStyle = .short
+            return "Last synced \(fmt.string(from: at)) · \(lastResult)"
+        }
+        return lastResult
+    }
+
+    private func recordSync(result: String, succeeded: Bool) {
+        lastResult = result
+        if succeeded { lastSyncedAt = Date() }
+        UserDefaults.standard.set(result, forKey: Self.lastResultKey)
+        if let at = lastSyncedAt {
+            UserDefaults.standard.set(at, forKey: Self.lastAtKey)
+        }
+    }
+
+    /// Called when the household switches (old data wiped): drop the old
+    /// household's "Last synced" so Status reads "never synced" again.
+    func resetAfterHouseholdSwitch() {
+        lastResult = "never synced"
+        lastSyncedAt = nil
+    }
 
     func seedIfNeeded(context: ModelContext) async {
         modelContext = context
@@ -391,8 +423,10 @@ final class SyncCoordinator {
         let count = (try? context.fetchCount(FetchDescriptor<Recipe>())) ?? 0
         if count == 0 {
             let loader = SeedLoader(deviceId: currentDeviceId())
-            let res = loader.loadBundledSeeds(into: context)
-            lastResult = "seeded \(res.loaded) recipes (offline demo)"
+            _ = loader.loadBundledSeeds(into: context)
+            // NOTE: seeding is offline demo data, not a sync — lastResult /
+            // lastSyncedAt stay untouched so Status stays "never synced"
+            // until a real sync succeeds.
         }
         // Demo week plans (idempotent) so Plan → list records deterministically.
         DemoSeeds.seedDemoPlans(context: context, deviceId: currentDeviceId())
@@ -404,11 +438,11 @@ final class SyncCoordinator {
 
     func sync() async {
         guard let ctx = modelContext else {
-            lastResult = "sync not ready — reopen the app"
+            recordSync(result: "sync not ready — reopen the app", succeeded: false)
             return
         }
         guard let base = SyncConfig.baseURL else {
-            lastResult = "sync unavailable — check connection"
+            recordSync(result: "sync unavailable — check connection", succeeded: false)
             return
         }
         // Device identity: persisted UUIDv4 + Ed25519 key (DeviceAuth.swift).
@@ -441,25 +475,25 @@ final class SyncCoordinator {
             for env in box.all { applyEnvelope(env, ctx: ctx) }
             try? ctx.save()
             if res.conflicts > 0 {
-                lastResult = "synced \(box.all.count) down · \(res.pushed) up · \(res.conflicts) server-won"
+                recordSync(result: "\(box.all.count) down · \(res.pushed) up · \(res.conflicts) server-won", succeeded: true)
             } else {
-                lastResult = "synced \(box.all.count) down · \(res.pushed) up"
+                recordSync(result: "\(box.all.count) down · \(res.pushed) up", succeeded: true)
             }
         } catch let e as SyncTransportError {
             switch e {
             case .httpStatus(401):
-                lastResult = "unauthorized — sync failed"
+                recordSync(result: "unauthorized — sync failed", succeeded: false)
             case .httpStatus(let code):
-                lastResult = "sync failed (HTTP \(code))"
+                recordSync(result: "sync failed (HTTP \(code))", succeeded: false)
             default:
-                lastResult = "sync failed (transport)"
+                recordSync(result: "sync failed (transport)", succeeded: false)
             }
         } catch {
-            lastResult = "sync failed (\(error.localizedDescription))"
+            recordSync(result: "sync failed (\(error.localizedDescription))", succeeded: false)
         }
     }
 
-    func describe() async -> String { lastResult }
+    func describe() async -> String { displayStatus }
 
     /// Persisted UUIDv4 device id (DeviceAuth). identifierForVendor is a
     /// display hint only (see DeviceAuth.displayHint) — the device key is

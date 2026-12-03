@@ -89,7 +89,30 @@ const webTransport: PushTransport = {
 
 // ---- Settings → Sync UI state (survives render() rebuilds) ----
 
-let syncStatus = '';
+let syncStatus = (() => {
+  try { return localStorage.getItem('kc.sync.lastResult') ?? ''; } catch { return ''; }
+})();
+let lastSyncedAt: string | null = (() => {
+  try { return localStorage.getItem('kc.sync.lastAt'); } catch { return null; }
+})();
+function persistedSyncLabel(): string {
+  if (syncStatus && lastSyncedAt) {
+    const d = new Date(lastSyncedAt);
+    if (!isNaN(d.getTime())) return `Last synced ${d.toLocaleString()} · ${syncStatus}`;
+    return syncStatus;
+  }
+  return syncStatus;
+}
+function recordSyncStatus(result: string, succeeded: boolean) {
+  syncStatus = result;
+  try {
+    localStorage.setItem('kc.sync.lastResult', result);
+    if (succeeded) {
+      lastSyncedAt = new Date().toISOString();
+      localStorage.setItem('kc.sync.lastAt', lastSyncedAt);
+    }
+  } catch { /* private mode: in-memory only */ }
+}
 let syncingNow = false;
 let inviteCode: string | null = null;
 let inviteCopied = false;
@@ -2559,14 +2582,14 @@ async function doSyncNow(): Promise<void> {
         await enrollDevice('web');
       } catch { /* offline: reads may still work */ }
       const res = await syncE2E(store, cred.metadata, cred.syncCode);
-      syncStatus = res.conflicts > 0
-        ? `Synced ${res.pulled} down · ${res.pushed} up · ${res.conflicts} server-won`
-        : `Synced ${res.pulled} down · ${res.pushed} up`;
+      recordSyncStatus(res.conflicts > 0
+        ? `${res.pulled} down · ${res.pushed} up · ${res.conflicts} server-won`
+        : `${res.pulled} down · ${res.pushed} up`, true);
     } else {
-      syncStatus = await doLegacySync();
+      recordSyncStatus(await doLegacySync(), true);
     }
   } catch (err) {
-    syncStatus = `Sync failed (${err instanceof Error ? err.message : 'unknown error'})`;
+    recordSyncStatus(`Sync failed (${err instanceof Error ? err.message : 'unknown error'})`, false);
   } finally {
     syncingNow = false;
     render();
@@ -2870,7 +2893,7 @@ function viewSettings(): void {
   const exportRecipes = visible(store.state.recipes);
   shell(`<h1>Settings</h1>
   <h2>Sync</h2>
-  <p id="syncstatus" role="status" aria-live="polite">${esc(syncStatus || 'Offline-ready')}</p>
+  <p id="syncstatus" role="status" aria-live="polite">${esc(persistedSyncLabel() || 'Never synced — tap Sync now')}</p>
   <p>Outbox: ${store.state.outbox.length} pending envelope(s).</p>
   <p><button type="button" id="syncnow"${syncingNow ? ' disabled' : ''}>${syncingNow ? 'Syncing…' : 'Sync now'}</button></p>
   <p class="muted">${hasCustomServer ? 'Using a custom server (see Advanced).' : 'Using the built-in server.'}</p>
