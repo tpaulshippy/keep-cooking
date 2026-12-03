@@ -86,13 +86,26 @@ produce or verify plaintext.
 ## Invite flow (second device)
 
 1. Device A (already joined): Settings → End-to-end encryption → Show invite
-   bundle. The bundle is JSON:
-   `{"v":"2","householdId","syncCode","kid","hash","endpointHint"}`.
-2. A shows it as QR; manual copy is the fallback for large bundles.
-3. Device B: paste into "Paste invite bundle to join". B rejects unless
-   ALL of these hold: `v == "2"`, `kid == kid(syncCode:)` (recomputed via
-   the Sync layer hash), and `householdHash = hex(SHA256("smidgen-hh-v1" ||
-   syncCode || householdId))` matches `hash` — before storing anything.
+   bundle. The bundle is shared in the **compact `kc3.` transport** (preferred
+   for QR + manual copy); the legacy v2 JSON bundle stays accepted as a
+   fallback (see below).
+2. A shows the compact code as QR; manual copy is the fallback for large
+   bundles. For readability the UI may group the `kc3.` suffix in blocks of
+   4 chars separated by spaces — but the UI MUST remove that grouping before
+   rendering the QR or calling the parser: parsers strip outer ASCII
+   whitespace only (see strictness rules), so grouped text pastes fail
+   closed rather than mostly-working.
+3. Device B: paste into "Paste invite bundle to join". B accepts EITHER
+   transport, then verifies before storing anything:
+   - `kc3.`: base64url-decode the suffix, check the byte framing
+     (`u8 version 0x03 || u8 hidLen || hid UTF-8 || 32 raw sync bytes ||
+     u8 hintLen || hint UTF-8`), recompute `kid`/`hash` from the decoded
+     syncCode, and verify — same gates as the JSON path.
+   - legacy JSON `{"v":"2","householdId","syncCode","kid","hash",
+     "endpointHint?"}`: B rejects unless ALL of these hold: `v == "2"`,
+     `kid == kid(syncCode:)` (recomputed via the Sync layer hash), and
+     `householdHash = hex(SHA256("smidgen-hh-v1" || syncCode ||
+     householdId))` matches `hash` — before storing anything.
 4. B stores the `syncCode` in the Keychain (account
    `smidgen.e2ee.<hashPrefix8>`) + non-secret metadata (`kid`,
    `householdHash`, `householdId`) in UserDefaults, then syncs. The
@@ -105,6 +118,49 @@ produce or verify plaintext.
    still have this one — open Settings here on both devices. Without at
    least one joined device (or the saved recovery kit), the new device
    cannot decrypt history.
+
+### Compact `kc3.` byte layout
+
+Payload bytes (before base64url, no padding; `kc3.` prefix is literal):
+
+| Offset | Bytes | Field |
+|---|---|---|
+| 0 | 1 | version `0x03` |
+| 1 | 1 | `hidLen`: UTF-8 byte length of `householdId` (1–255) |
+| 2 | `hidLen` | `householdId` UTF-8 |
+| 2+`hidLen` | 32 | raw sync bytes (base64-std-decoded from the existing `syncCode`) |
+| 34+`hidLen` | 1 | `hintLen`: UTF-8 byte length of `endpointHint` (0 when none) |
+| 35+`hidLen` | `hintLen` | `endpointHint` UTF-8 |
+
+`kid`/`hash` are NOT carried — the receiver recomputes them from the sync
+bytes. Reference (`hh-demo`, syncCode = standard-base64 of bytes
+`0x00..0x1f`):
+
+- compact: `kc3.AwdoaC1kZW1vAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8A`
+  (**60 chars**, no hint; **91 chars** with
+  `endpointHint: https://api.example.com`)
+- legacy JSON for the same bundle: **186 chars** (no hint; **227** with
+  the same hint) — same `kid` (`kF8o3vGOqsBa`) and `hash`
+  (`0f92702f…5a910e`) on every platform.
+
+### Compact `kc3.` strictness rules (identical on all clients)
+
+- Strict `kc3.` prefix (case-sensitive) + version byte `0x03`.
+- Suffix alphabet is base64url with NO padding: `+`, `/`, and `=` (padding)
+  reject. The syncCode inside is canonical standard-base64, padded, exactly
+  as generated — the encoder verifies decode→re-encode identity and returns
+  null otherwise, so the caller falls back to legacy JSON; the decoder
+  re-encodes canonical and accepts no base64 variants.
+- Parsers strip OUTER ASCII whitespace only (space, `\t`, `\n`, `\r`, `\f`,
+  `\v`) — e.g. a trailing newline from copy. Interior whitespace (display
+  grouping) and non-ASCII whitespace (e.g. U+00A0) are never stripped and
+  fail the alphabet check, so the code is rejected.
+- `hid`/`hint` are verbatim UTF-8 (no trim, no normalize; malformed UTF-8
+  rejects). Lengths are UTF-8 byte lengths; the framing is exact (no
+  trailing bytes); empty `hid` rejects; `hintLen` 0 means absent.
+- 32-byte CSPRNG generation, the `kid` / `hashPrefix8` eyeball-match UI,
+  and the endpoint-hint staging policy (never auto-apply; Test-&-use only)
+  are unchanged.
 
 ## Loss & rotation
 

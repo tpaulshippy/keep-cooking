@@ -2372,6 +2372,13 @@ struct MenusTabView: View {
 
 // MARK: - Settings (sync status, devices sharing, advanced BYO backend)
 
+/// Canonical invite string: ALL whitespace/grouping stripped. Copy and QR
+/// must use this (parsers strip outer ASCII only). The key itself is never
+/// rendered as text anywhere in the UI.
+fileprivate func inviteCanonicalString(_ s: String) -> String {
+    s.filter { !$0.isWhitespace }
+}
+
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var syncing = false
@@ -2379,6 +2386,7 @@ struct SettingsView: View {
     // lives only in the Keychain and never surfaces here)
     @State private var householdName: String = E2EKeyStore.loadMetadata()?.householdId ?? "hh-demo"
     @State private var inviteBundle: String = ""
+    @State private var inviteCopied: Bool = false
     @State private var pasteInput: String = ""
     @State private var joinResult: String = ""
     @State private var showQR = false
@@ -2426,8 +2434,11 @@ struct SettingsView: View {
                     Text("This device •\(prefix)").font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Connect a new device") {
-                    if let json = e2eInviteBundleJSON(householdId: householdName, endpointHint: hasCustomServer ? effectiveBaseURL : nil) {
-                        inviteBundle = json
+                    let hint = hasCustomServer ? effectiveBaseURL : nil
+                    if let bundle = e2eInviteBundleCompact(householdId: householdName, endpointHint: hint)
+                        ?? e2eInviteBundleJSON(householdId: householdName, endpointHint: hint) {
+                        inviteBundle = bundle
+                        inviteCopied = false
                         refreshE2EState()
                         showQR = true
                     } else {
@@ -2438,19 +2449,19 @@ struct SettingsView: View {
                     NavigationStack {
                         List {
                             InviteQRImage(payload: inviteBundle)
-                                .frame(maxWidth: .infinity, minHeight: 220)
-                            Section("Manual copy") {
-                                Text(inviteBundle)
-                                    .font(.caption.monospaced())
-                                    .textSelection(.enabled)
-                                Button("Copy code") {
+                                .frame(maxWidth: .infinity, minHeight: 280)
+                            Section("Copy code") {
+                                Button(inviteCopied ? "Copied ✓" : "Copy code") {
                                     #if os(iOS)
-                                    UIPasteboard.general.string = inviteBundle
+                                    UIPasteboard.general.string = inviteCanonicalString(inviteBundle)
                                     #endif
+                                    inviteCopied = true
                                 }
+                                Text("Copies a short code — paste it on your second device under Devices → Join with code.")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                             Section {
-                                Text("Send this to your second device out-of-band (Messages, Mail, AirDrop). Enter it there under Devices → Join with code.")
+                                Text("Short code — send it to your second device out-of-band (Messages, Mail, AirDrop), then paste it there under Devices → Join with code.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }

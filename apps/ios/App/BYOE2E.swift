@@ -70,7 +70,24 @@ public func e2eInviteJSONString(_ bundle: SyncInviteBundle) -> String {
 /// hash == householdHash(syncCode:householdId:) AND kid == kid(syncCode:)
 /// before returning. Stores nothing — the caller decides whether to
 /// `acceptInvite`.
+///
+/// Accepts the compact `kc3.` transport first (whitespace-tolerant, for
+/// grouped manual copy), then falls back to the legacy v2 JSON bundle
+/// (unchanged behavior).
 public func e2eParseInvite(_ pasted: String) throws -> SyncInviteBundle {
+    let trimmed = pasted.trimmingCharacters(in: e2eInviteOuterWhitespace)
+    if let compact = e2eParseCompact(trimmed) {
+        // Defense in depth, mirroring the legacy path: re-assert the kid
+        // binding immediately before the caller persists anything.
+        guard kid(syncCode: compact.syncCode) == compact.kid else { throw E2EJoinError.kidMismatch }
+        return compact
+    }
+    if trimmed.hasPrefix(e2eInviteCompactPrefix) {
+        // Compact-looking but undecodable (truncated, bad framing, tampered
+        // bytes). Fail closed as a tampered code rather than falling through
+        // to the JSON path with a misleading error.
+        throw E2EJoinError.hashMismatch
+    }
     let t = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let data = t.data(using: .utf8),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String],
@@ -156,23 +173,54 @@ public func e2eInviteBundleJSON(householdId: String, endpointHint: String?) -> S
     return e2eInviteJSONString(bundle)
 }
 
+/// Builds the compact `kc3.` invite for the active credential (creating a
+/// fresh household identity on first run). Nil when the Keychain is
+/// unavailable or the code is not 32-byte base64 (historical passphrase
+/// codes stay legacy-JSON-only). Preferred transport for QR + manual copy.
+public func e2eInviteBundleCompact(householdId: String, endpointHint: String?) -> String? {
+    guard let credential = e2eEnsureIdentity(householdId: householdId) else { return nil }
+    let bundle = SyncInviteBundle(
+        householdId: credential.metadata.householdId,
+        syncCode: credential.syncCode,
+        kid: credential.metadata.kid,
+        hash: credential.metadata.hash,
+        endpointHint: endpointHint
+    )
+    return e2eInviteCompact(bundle: bundle)
+}
+
 /// Renders an invite bundle string as a QR code (CoreImage, no deps).
 /// Falls back to an empty placeholder when the payload exceeds QR capacity.
+///
+/// UI contract: the caller passes the CANONICAL bundle. Any display
+/// grouping whitespace is stripped here (defense in depth) so the QR
+/// always encodes exactly what copy/paste carry.
 struct InviteQRImage: View {
     let payload: String
     var body: some View {
         Group {
-            if let img = makeQR(payload) {
+            if let img = makeQR(canonicalPayload) {
                 Image(uiImage: img)
                     .interpolation(.none)
                     .resizable()
                     .scaledToFit()
+                    .frame(minWidth: 280, minHeight: 280)
+                    .padding(18)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .accessibilityLabel("Invite QR code")
             } else {
                 ContentUnavailableView("Bundle too large for QR",
                     systemImage: "qrcode",
                     description: Text("Use manual copy instead."))
             }
         }
+    }
+
+    /// Strip ALL whitespace/grouping before QR render so the code scans to
+    /// the canonical bundle (parsers only strip outer ASCII whitespace).
+    private var canonicalPayload: String {
+        payload.filter { !$0.isWhitespace }
     }
 
     private func makeQR(_ string: String) -> UIImage? {

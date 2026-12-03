@@ -328,11 +328,99 @@ fun inviteBundleJson(bundle: SyncInviteBundle): String {
     return Json.encodeToString(JsonObject.serializer(), obj)
 }
 
+/** Compact invite transport prefix + version byte (see docs/e2e-v1.md Invite flow). */
+const val INVITE_COMPACT_PREFIX = "kc3."
+private const val INVITE_COMPACT_VERSION: Byte = 0x03
+
+/**
+ * Parsers strip OUTER ASCII whitespace only (space, \t, \n, \r, \f, \v).
+ * Interior or non-ASCII whitespace is never stripped: it fails the strict
+ * alphabet below and the code is rejected. The UI layer must remove any
+ * display grouping before calling the parser / rendering the QR.
+ */
+fun stripInviteWhitespace(s: String): String =
+    s.trim(' ', '\t', '\n', '\r', '\u000C', '\u000B')
+
+private fun isCompactAlphabet(c: Char): Boolean =
+    c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_'
+
+/** Strict UTF-8 decode: malformed input fails instead of inserting U+FFFD. */
+private fun strictUtf8(bytes: ByteArray): String? = runCatching {
+    Charsets.UTF_8.newDecoder()
+        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        .decode(java.nio.ByteBuffer.wrap(bytes))
+        .toString()
+}.getOrNull()
+
+/**
+ * Compact invite encoding: `kc3.<base64url-nopad(payload)>` where payload
+ * bytes are `u8 version 0x03 || u8 hidLen || hid UTF-8 || 32 raw sync bytes
+ * (base64-std-decoded from the bundle syncCode) || u8 hintLen || hint UTF-8`
+ * (empty when no hint). kid/hash are NOT carried — the receiver recomputes
+ * them from the syncCode (make-equivalent) and accepts only through the
+ * existing verify gates. Returns null when the bundle is not compact-
+ * encodable (non-canonical syncCode, hid/hint over 255 UTF-8 bytes): the
+ * caller falls back to the legacy v2 JSON transport.
+ */
+fun inviteBundleCompact(bundle: SyncInviteBundle): String? {
+    val hid = bundle.householdId.toByteArray(Charsets.UTF_8)
+    val hint = (bundle.endpointHint ?: "").toByteArray(Charsets.UTF_8)
+    if (hid.isEmpty() || hid.size > 255) return null
+    if (hint.size > 255) return null
+    val raw: ByteArray = runCatching {
+        JavaBase64.getDecoder().decode(bundle.syncCode)
+    }.getOrNull() ?: return null
+    if (raw.size != 32) return null
+    // Canonical syncCode only: decode→re-encode must be identity
+    // (standard-base64, padded, exactly as generated). Unpadded, URL-variant,
+    // or whitespace-padded codes are legacy-JSON-only.
+    if (JavaBase64.getEncoder().encodeToString(raw) != bundle.syncCode) return null
+    val payload = ByteArray(1 + 1 + hid.size + 32 + 1 + hint.size)
+    var o = 0
+    payload[o++] = INVITE_COMPACT_VERSION
+    payload[o++] = hid.size.toByte()
+    hid.copyInto(payload, o); o += hid.size
+    raw.copyInto(payload, o); o += 32
+    payload[o++] = hint.size.toByte()
+    hint.copyInto(payload, o)
+    return INVITE_COMPACT_PREFIX + JavaBase64.getUrlEncoder().withoutPadding().encodeToString(payload)
+}
+
+private fun parseCompactInvite(trimmed: String): SyncInviteBundle {
+    fun notInvite(): Nothing = throw E2EJoinException("That text is not a Keep Cooking invite code.")
+    val suffix = trimmed.removePrefix(INVITE_COMPACT_PREFIX)
+    if (suffix.isEmpty() || suffix.any { !isCompactAlphabet(it) }) notInvite()
+    val payload: ByteArray = runCatching {
+        JavaBase64.getUrlDecoder().decode(suffix)
+    }.getOrNull() ?: notInvite()
+    if (payload.isEmpty() || payload[0] != INVITE_COMPACT_VERSION) notInvite()
+    val hidLen = payload[1].toInt() and 0xFF
+    if (hidLen == 0 || payload.size < 1 + 1 + hidLen + 32 + 1) notInvite()
+    var o = 2
+    val householdId = strictUtf8(payload.copyOfRange(o, o + hidLen)) ?: notInvite()
+    o += hidLen
+    val rawSync = payload.copyOfRange(o, o + 32); o += 32
+    val hintLen = payload[o++].toInt() and 0xFF
+    if (payload.size != o + hintLen) notInvite()
+    val hint = strictUtf8(payload.copyOfRange(o, o + hintLen)) ?: notInvite()
+    if (householdId.isEmpty()) notInvite()
+    // Decoder re-encodes canonical standard-base64 (padded); kid/hash are
+    // recomputed from it exactly like SyncInviteBundle.make, so the bundle
+    // below passes the same verify() gate as the legacy path.
+    val syncCode = JavaBase64.getEncoder().encodeToString(rawSync)
+    val hash = householdHash(syncCode, householdId)
+    val kidValue = kid(syncCode)
+    return SyncInviteBundle(householdId, syncCode, kidValue, hash, hint.ifEmpty { null })
+}
+
 /**
  * Parses pasted invite text, verifying hash == derive AND kid == derive
  * before returning. Stores nothing — the caller decides to acceptInvite.
  */
 fun parseInviteBundle(pasted: String): SyncInviteBundle {
+    val trimmed = stripInviteWhitespace(pasted)
+    if (trimmed.startsWith(INVITE_COMPACT_PREFIX)) return parseCompactInvite(trimmed)
     val obj = runCatching {
         Json.parseToJsonElement(pasted.trim()).jsonObject
     }.getOrNull() ?: throw E2EJoinException("That text is not a Keep Cooking invite code.")

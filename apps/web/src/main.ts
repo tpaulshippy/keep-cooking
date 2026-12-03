@@ -5,6 +5,7 @@ import { Store, visible, DEFAULT_PANTRY_LOCATION, type SyncEnvelope } from './st
 import {
   acceptInvite,
   ensureE2EIdentity,
+  inviteBundleCompact,
   inviteBundleJson,
   loadActive,
   loadMetadata,
@@ -91,6 +92,7 @@ const webTransport: PushTransport = {
 let syncStatus = '';
 let syncingNow = false;
 let inviteCode: string | null = null;
+let inviteCopied = false;
 let joinResult = '';
 let pendingJoin: InviteBundle | null = null;
 let joiningCode = false;
@@ -2619,14 +2621,18 @@ async function doConnectDevice(): Promise<void> {
     }
     // Custom-server invites carry the server URL so the joining device lands
     // on the same backend; built-in installs omit it (nothing to review).
+    // Compact (~60 chars) preferred for copy; legacy JSON fallback when the
+    // bundle is not compact-encodable.
     const hint = (getApiBaseOverride() ?? '').trim() || undefined;
-    inviteCode = inviteBundleJson({
+    const bundle: InviteBundle = {
       householdId: cred.metadata.householdId,
       syncCode: cred.syncCode,
       kid: cred.metadata.kid,
       hash: cred.metadata.hash,
       endpointHint: hint,
-    });
+    };
+    inviteCode = inviteBundleCompact(bundle) ?? inviteBundleJson(bundle);
+    inviteCopied = false;
     joinResult = '';
   } catch {
     joinResult = 'Could not access secure storage — code unavailable.';
@@ -2655,20 +2661,30 @@ async function copyText(text: string): Promise<boolean> {
 
 async function doCopyInvite(): Promise<void> {
   if (!inviteCode) return;
-  joinResult = (await copyText(inviteCode)) ? 'Code copied.' : 'Clipboard unavailable.';
+  const ok = await copyText(canonicalInvite(inviteCode));
+  inviteCopied = ok;
+  joinResult = ok ? 'Code copied.' : 'Clipboard unavailable.';
   render();
 }
 
 async function doShareInvite(): Promise<void> {
   if (!inviteCode) return;
+  const canonical = canonicalInvite(inviteCode);
   try {
     const nav = navigator as Navigator & { share?: (data: { text: string }) => Promise<void> };
     if (nav.share) {
-      await nav.share({ text: inviteCode });
+      await nav.share({ text: canonical });
       return;
     }
   } catch { /* user dismissed: fall through to copy */ }
   await doCopyInvite();
+}
+
+/** Canonical invite string: ALL whitespace/grouping stripped. Copy, QR,
+ * share, and parse must all use this (parsers strip outer ASCII only).
+ * The key itself is never rendered as text anywhere in the UI. */
+function canonicalInvite(s: string): string {
+  return s.replace(/\s+/g, '');
 }
 
 async function doJoin(): Promise<void> {
@@ -2820,11 +2836,10 @@ function viewSettings(): void {
   const devicePrefix = loadMetadata()?.hash?.slice(0, 8);
   const devicePrefixBlock = devicePrefix ? `<p class="muted">This device •${esc(devicePrefix)}</p>` : '';
   const inviteBlock = inviteCode
-    ? `<p><code style="word-break:break-all">${esc(inviteCode)}</code></p>` +
-      `<p><button type="button" id="copycode">Copy code</button> ` +
+    ? `<p><button type="button" id="copycode">${inviteCopied ? 'Copied ✓' : 'Copy code'}</button> ` +
       `<button type="button" id="sharecode">Share</button></p>` +
-      `<p class="muted">Enter it on your second device under Devices → Join with code.</p>`
-    : '';
+      `<p class="muted">Copies a short code — paste it on your second device under Devices → Join with code.</p>`
+    : `<p class="muted">Tap “Connect a new device” to show a short code, then copy or share it to your second device.</p>`;
   const pendingJoinBlock = pendingJoin
     ? `<p><button type="button" id="joinanyway">Join anyway</button> ` +
       `<button type="button" id="joincancel">Cancel</button></p>`
