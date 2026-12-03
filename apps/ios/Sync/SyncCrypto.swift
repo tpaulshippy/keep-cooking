@@ -340,9 +340,12 @@ public enum E2EKeyStore {
         guard updateStatus == errSecItemNotFound else { return false }
         var add = query
         add[kSecValueData as String] = Data(syncCode.utf8)
-        // Device-only, available after first unlock (background sync safe);
-        // Keychain SYNC opt-in is deferred for pass 1.
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        // Backup-eligible, available after first unlock (background sync
+        // safe): included in encrypted iCloud/device backups so restoring a
+        // backup onto a new phone recovers the household with no second
+        // device. Still E2E — backups hold only ciphertext. Keychain SYNC
+        // (kSecAttrSynchronizable) opt-in is deferred for a later pass.
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
@@ -434,9 +437,17 @@ public enum E2EKeyStore {
     /// the Keychain, re-verifying hash == derive before returning.
     public static func loadActive(defaults: UserDefaults = .standard) -> E2ECredential? {
         guard let metadata = loadMetadata(defaults: defaults) else { return nil }
+        migrateSyncCodeToBackupEligible(hash: metadata.hash)
         guard let code = loadSyncCode(hash: metadata.hash) else { return nil }
         guard householdHash(syncCode: code, householdId: metadata.householdId) == metadata.hash else { return nil }
         return E2ECredential(metadata: metadata, syncCode: code)
+    }
+
+    /// One-time migration for pre-existing ThisDeviceOnly sync codes (see
+    /// KeychainMigration): in-place class flip, secret bytes never rewritten.
+    /// No-op after one pass.
+    public static func migrateSyncCodeToBackupEligible(hash: String) {
+        KeychainMigration.makeBackupEligible(service: service, account: keychainAccount(hash: hash))
     }
 
     /// Removes both the Keychain code and the UserDefaults metadata.

@@ -2519,7 +2519,7 @@ struct SettingsView: View {
             } header: {
                 Text("Devices")
             } footer: {
-                Text("Keep Cooking can't see or recover your data. Lose all devices = permanent loss. Add a new phone or iPad while you still have this one — open Settings here on both devices.")
+                Text("Keep Cooking can't see or recover your data. Lose all devices = permanent loss. An encrypted device backup also saves your key — restoring it onto a new phone recovers your data without a second device. Add a new phone or iPad while you still have this one — open Settings here on both devices.")
             }
             Section {
                 DisclosureGroup("Custom server (advanced)", isExpanded: $showAdvanced) {

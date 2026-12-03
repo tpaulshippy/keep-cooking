@@ -151,6 +151,9 @@ public enum DeviceAuth {
     /// with a surviving id (restore) therefore mints a FRESH id; a missing
     /// seed with no id (fresh install) creates both.
     public static func currentDeviceId(defaults: UserDefaults = .standard) -> String {
+        // One-time migration to backup-eligible Keychain items (no-op after
+        // the first pass): restores must recover the seed bound to this id.
+        migrateToBackupEligible()
         let stored = defaults.string(forKey: deviceIdKey)
         if loadSeed() != nil {
             if let bound = loadKeyedDeviceId(), !bound.isEmpty {
@@ -333,8 +336,21 @@ public enum DeviceAuth {
         guard updateStatus == errSecItemNotFound else { return false }
         var add = query
         add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        // Backup-eligible (see saveSeed): the bound id must restore together
+        // with its seed, or a backup restore would silently reuse a stale id.
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// One-time migration: items created before the backup-eligible change
+    /// carry kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly (excluded from
+    /// backups). Flips the class in place via SecItemUpdate — data bytes are
+    /// never rewritten, so there is no window where the key can be lost and
+    /// no stale snapshot to overwrite a newer binding. No-op after one pass.
+    static func migrateToBackupEligible() {
+        for account in [privateAccount, keyedIdAccount] {
+            KeychainMigration.makeBackupEligible(service: service, account: account)
+        }
     }
 
     static func loadSeed() -> Data? {
@@ -368,9 +384,44 @@ public enum DeviceAuth {
         guard updateStatus == errSecItemNotFound else { return false }
         var add = query
         add[kSecValueData as String] = seed
-        // Device-only, available after first unlock (background sync safe);
-        // Keychain SYNC opt-in is deferred for pass 1.
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        // Backup-eligible, available after first unlock (background sync
+        // safe): included in encrypted iCloud/device backups so the device
+        // identity restores with the backup. Still E2E. Keychain SYNC
+        // (kSecAttrSynchronizable) opt-in is deferred for a later pass.
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+}
+
+// MARK: - Shared Keychain migration (single implementation, both callers)
+
+/// One shared helper for the backup-eligible migration so the device
+/// credentials (DeviceAuth) and the sync code (E2EKeyStore) cannot diverge.
+/// In-place SecItemUpdate of the accessibility class only: secret bytes are
+/// never deleted or rewritten, so migration cannot lose a key or clobber a
+/// newer binding written concurrently (e.g. 409 id rotation).
+enum KeychainMigration {
+    @discardableResult
+    static func makeBackupEligible(service: String, account: String) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        var attrsItem: CFTypeRef?
+        let attrsQuery = query.merging([
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]) { _, new in new }
+        guard SecItemCopyMatching(attrsQuery as CFDictionary, &attrsItem) == errSecSuccess,
+              let attrs = attrsItem as? [String: Any]
+        else { return true } // absent: nothing to migrate
+        guard (attrs[kSecAttrAccessible as String] as? String)
+            == (kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        else { return true } // already eligible (or a newer class): done
+        return SecItemUpdate(
+            query as CFDictionary,
+            [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock] as CFDictionary
+        ) == errSecSuccess
     }
 }
