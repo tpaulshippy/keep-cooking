@@ -200,7 +200,7 @@ struct InviteQRImage: View {
     let payload: String
     /// Cached render: generating the CIContext + UIImage inside `body`
     /// rebuilt the QR on EVERY state change in the sheet (e.g. tapping
-    /// Copy flips `inviteCopied` upstream), which visibly flickered and
+    /// Copy flips `copied`), which visibly flickered and
     /// read as "the QR changed". The payload itself is stable — so render
     /// once per payload and reuse the image across re-renders.
     @State private var cached: UIImage?

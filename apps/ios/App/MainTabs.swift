@@ -2413,11 +2413,7 @@ fileprivate struct InviteShareSheet: View {
                         #endif
                         copied = true
                     }
-                    Text("Copies a short code — paste it on your second device under Devices → Join with code.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Section {
-                    Text("Short code — send it to your second device out-of-band (Messages, Mail, AirDrop), then paste it there under Devices → Join with code.")
+                    Text("Copies a short code — send it to your second device out-of-band (Messages, Mail, AirDrop), then paste it there under Devices → Join with code.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
