@@ -1,0 +1,24 @@
+.ignore
+  h_6bbd00fe0a456a 1-6
+apps/ios/Smidgen.xcodeproj/project.pbxproj
+  h_6bbd00fe0a456a 857,894,950,974,1006,1027,1058,1141,1166,1185
+apps/ios/project.yml
+  h_6bbd00fe0a456a 64,168,217,260,276
+apps/ios/scripts/archive-testflight.sh
+  h_6bbd00fe0a456a 27
+apps/web/package-lock.json
+  h_6bbd00fe0a456a 1-726
+docs/appstore/checklist.md
+  h_6bbd00fe0a456a 68-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f81677bbe325d1a116a0682039385dfbaecfe50",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
