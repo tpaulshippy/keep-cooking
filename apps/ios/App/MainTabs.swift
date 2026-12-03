@@ -232,9 +232,19 @@ struct RecipeLibraryView: View {
                             description: Text("Deleted recipes move here and sync as tombstones."))
                     } else if section != .trash && recipes.isEmpty {
                         VStack(spacing: 8) {
+                            Spacer()
                             ContentUnavailableView("No recipes yet", systemImage: "book.pages",
-                                description: Text("Seeds load on first launch — airplane mode works."))
-                            ActionsCTA()
+                                description: Text("Start fresh, or load demo recipes to explore — works offline."))
+                            .fixedSize(horizontal: false, vertical: true)
+                            Button("Load demo recipes") {
+                                Task { await SyncCoordinator.shared.loadDemoSeeds() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("load-demo-seeds")
+                            Text("Clip a recipe from the + menu above to add your own.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
                         }
                     } else if filtered.isEmpty {
                         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -894,20 +904,6 @@ struct RecipeLibraryView: View {
             filtered[i].updatedAt = Date()
         }
         try? context.save()
-    }
-}
-
-private struct ActionsCTA: View {
-    var body: some View {
-        VStack(spacing: 8) {
-            NavigationLink("Clip a recipe URL") { ClipView() }
-                .buttonStyle(.borderedProminent)
-            NavigationLink("Paste recipe text") { PasteImportView() }
-                .buttonStyle(.bordered)
-            NavigationLink("Scan a cookbook") { OCRScanView() }
-                .buttonStyle(.bordered)
-        }
-        .padding(.top, 8)
     }
 }
 

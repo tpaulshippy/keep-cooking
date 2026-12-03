@@ -354,18 +354,23 @@ function render(): void {
 
 // ---- Home ----
 function viewHome(): void {
-  const recipes = visible(store.state.recipes).slice(0, 5);
+  const all = visible(store.state.recipes);
+  const recipes = all.slice(0, 5);
   shell(`<h1>Keep Cooking</h1>
   <p>Offline-first recipes, planning, shopping and pantry. Your data lives on this device; sync when online.</p>
   <h2>Recent recipes</h2>
-  <ul class="cards">${recipes.map((r) => {
+  ${all.length ? `<ul class="cards">${recipes.map((r) => {
     const p = r.payload as { title?: string } & Record<string, unknown>;
     const title = p.title ?? r.id;
     const key = recipePhotoKey(p, 'thumb');
     const thumb = key ? `<img class="recipe-thumb" data-photo-key="${esc(key)}" alt="" loading="lazy" hidden />` : '';
     return `<li class="recipe-card">${fallbackThumb()}${thumb}<a href="${href('/recipes/' + r.id)}">${esc(title)}</a></li>`;
-  }).join('') || '<li>No recipes yet.</li>'}</ul>
+  }).join('')}</ul>` : `<p>No recipes yet — start fresh, or load demo recipes to explore (works offline).</p><p><button type="button" id="loaddemo">Load demo recipes</button></p>`}
   <p><a href="${href('/ingest')}">Clip a recipe</a> · <a href="${href('/plan')}">Plan the week</a></p>`);
+  document.getElementById('loaddemo')?.addEventListener('click', () => {
+    store.loadDemoSeeds();
+    render();
+  });
   hydrateRecipePhotos();
 }
 
@@ -387,11 +392,13 @@ function libraryResultsHtml(query: string): string {
 }
 
 function viewLibrary(q: string): void {
+  const empty = visible(store.state.recipes).length === 0 && !q;
   shell(`<h1>Library</h1>
   <p><a href="${href('/recipes/new')}">New recipe</a></p>
   <form id="search" role="search"><label for="q">Search recipes</label>
   <input id="q" name="q" type="search" value="${esc(q)}" placeholder="Search title or description" /></form>
-  <ul class="cards" id="results" aria-live="polite">${libraryResultsHtml(q)}</ul>`);
+  <ul class="cards" id="results" aria-live="polite">${empty ? '' : libraryResultsHtml(q)}</ul>
+  ${empty ? `<p>No recipes yet — start fresh, or load demo recipes to explore (works offline).</p><p><button type="button" id="loaddemo">Load demo recipes</button></p>` : ''}`);
   const form = document.getElementById('search') as HTMLFormElement;
   const input = document.getElementById('q') as HTMLInputElement;
   // Update only the results list so the input keeps focus, value and caret.
@@ -400,6 +407,10 @@ function viewLibrary(q: string): void {
     hydrateRecipePhotos();
   });
   form.addEventListener('submit', (e) => e.preventDefault());
+  document.getElementById('loaddemo')?.addEventListener('click', () => {
+    store.loadDemoSeeds();
+    render();
+  });
   hydrateRecipePhotos();
 }
 

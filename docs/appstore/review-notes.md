@@ -7,16 +7,19 @@
 ## 1. No login — first run
 
 - No accounts, no passwords, no onboarding gate. The app opens directly to
-  the recipe library with **15 bundled seed recipes** (copied from
-  `packages/contracts/seed/*.json` into the app bundle) so offline launch,
-  search, cook mode, and plan→list flows work with zero network.
+  an empty recipe library with a **Load demo recipes** button — 15 bundled
+  seed recipes (copied from `packages/contracts/seed/*.json` into the app
+  bundle) load on tap so offline launch, search, cook mode, and plan→list
+  flows work with zero network. Nothing auto-loads; fresh installs start
+  empty by design.
 - Kill + relaunch persists (offline-first store; see `docs/demos/offline-launch.mp4`).
 - There is **no demo account** because there is no account system. Auth is
   per-device Ed25519 signing keys (see §8).
 
 ## 2. How to exercise the core flows (5 min)
 
-1. **Offline seeds:** launch with Wi-Fi off — 15 recipes load. Search
+1. **Demo recipes:** launch with Wi-Fi off — tap **Load demo recipes**
+   in the empty library (15 bundled recipes, no network needed). Search
    "salmon", open one, enter Cook mode, scale servings, cross off an
    ingredient, start a step timer.
 2. **Clip:** in Safari open any recipe URL → Share → **Keep Cooking Share**
@@ -27,7 +30,7 @@
 3. **OCR scan:** Recipes → Scan → photograph any printed page (or pick from
    the photo library) → on-device Vision OCR → editable title/ingredients/
    steps preview → Save. Nothing leaves the device except the saved recipe.
-4. **Plan → list:** Plan → add 2–3 seeded recipes to this week → Add week to
+4. **Plan → list:** Plan → add 2–3 demo recipes to this week → Add week to
    list → one aisle-sorted grocery list → check items off → open the same
    recipe in Cook mode (see `docs/demos/plan-to-list.mp4`).
 5. **Sync (2 devices):** on device A go to Settings → Devices →

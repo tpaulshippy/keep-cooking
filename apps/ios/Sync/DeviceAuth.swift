@@ -151,9 +151,6 @@ public enum DeviceAuth {
     /// with a surviving id (restore) therefore mints a FRESH id; a missing
     /// seed with no id (fresh install) creates both.
     public static func currentDeviceId(defaults: UserDefaults = .standard) -> String {
-        // One-time migration to backup-eligible Keychain items (no-op after
-        // the first pass): restores must recover the seed bound to this id.
-        migrateToBackupEligible()
         let stored = defaults.string(forKey: deviceIdKey)
         if loadSeed() != nil {
             if let bound = loadKeyedDeviceId(), !bound.isEmpty {
@@ -336,21 +333,12 @@ public enum DeviceAuth {
         guard updateStatus == errSecItemNotFound else { return false }
         var add = query
         add[kSecValueData as String] = data
-        // Backup-eligible (see saveSeed): the bound id must restore together
-        // with its seed, or a backup restore would silently reuse a stale id.
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        // Deliberately device-only: the bound id + seed are the per-install
+        // identity. A backup restore mints a FRESH id (see currentDeviceId)
+        // so two phones never share one device identity. Only the household
+        // syncCode (E2EKeyStore) is backup-eligible.
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
-    }
-
-    /// One-time migration: items created before the backup-eligible change
-    /// carry kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly (excluded from
-    /// backups). Flips the class in place via SecItemUpdate — data bytes are
-    /// never rewritten, so there is no window where the key can be lost and
-    /// no stale snapshot to overwrite a newer binding. No-op after one pass.
-    static func migrateToBackupEligible() {
-        for account in [privateAccount, keyedIdAccount] {
-            KeychainMigration.makeBackupEligible(service: service, account: account)
-        }
     }
 
     static func loadSeed() -> Data? {
@@ -384,22 +372,20 @@ public enum DeviceAuth {
         guard updateStatus == errSecItemNotFound else { return false }
         var add = query
         add[kSecValueData as String] = seed
-        // Backup-eligible, available after first unlock (background sync
-        // safe): included in encrypted iCloud/device backups so the device
-        // identity restores with the backup. Still E2E. Keychain SYNC
-        // (kSecAttrSynchronizable) opt-in is deferred for a later pass.
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        // Deliberately device-only (see saveKeyedDeviceId): the signing seed
+        // is the per-install identity and must not clone across restores.
+        // Keychain SYNC (kSecAttrSynchronizable) opt-in is deferred.
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 }
 
 // MARK: - Shared Keychain migration (single implementation, both callers)
 
-/// One shared helper for the backup-eligible migration so the device
-/// credentials (DeviceAuth) and the sync code (E2EKeyStore) cannot diverge.
-/// In-place SecItemUpdate of the accessibility class only: secret bytes are
-/// never deleted or rewritten, so migration cannot lose a key or clobber a
-/// newer binding written concurrently (e.g. 409 id rotation).
+/// One shared helper for the backup-eligible migration (single call site in
+/// E2EKeyStore; the device credentials in DeviceAuth stay device-only by
+/// design). In-place SecItemUpdate of the accessibility class only: secret
+/// bytes are never deleted or rewritten, so migration cannot lose a key.
 enum KeychainMigration {
     @discardableResult
     static func makeBackupEligible(service: String, account: String) -> Bool {

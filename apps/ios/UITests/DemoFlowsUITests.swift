@@ -31,6 +31,17 @@ final class DemoFlowsUITests: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), message)
     }
 
+    /// Demo seeds are opt-in: fresh installs show an empty library with a
+    /// "Load demo recipes" button. Tap it when the test needs seeded data.
+    /// Fast when seeds already exist (returns as soon as the list appears);
+    /// loads them when the empty state shows.
+    private func ensureDemoSeeds(_ app: XCUIApplication) {
+        if id(app, "recipe-list").waitForExistence(timeout: 10) { return }
+        wait(id(app, "load-demo-seeds"), "demo seeds opt-in missing")
+        id(app, "load-demo-seeds").tap()
+        wait(id(app, "recipe-list"), "seeded recipe list missing")
+    }
+
     /// Open the drawer and choose a section row
     /// (identifiers: drawer-recipes, drawer-plan, drawer-lists, …).
     private func goDrawer(_ app: XCUIApplication, _ row: String) {
@@ -52,14 +63,20 @@ final class DemoFlowsUITests: XCTestCase {
         }
     }
 
-    // MARK: 1 — offline-launch: fresh install lists seeded recipes; persists.
+    // MARK: 1 — offline-launch: fresh install starts empty; demos are opt-in.
 
     func testOfflineLaunch() throws {
         let app = XCUIApplication()
         app.launch()
 
-        // Drawer shell launches into Recipes: seeded list, no tab bar.
+        // Drawer shell launches into Recipes with no tab bar. Fresh installs
+        // show the empty state (demo seeds are opt-in, never auto-loaded);
+        // shared simulators may already have seeds from an earlier test.
         XCTAssertEqual(app.tabBars.count, 0, "drawer shell must not show a tab bar")
+        if id(app, "load-demo-seeds").waitForExistence(timeout: 5) {
+            XCTAssertFalse(id(app, "recipe-list").exists, "fresh install should start empty")
+            id(app, "load-demo-seeds").tap()
+        }
         wait(id(app, "recipe-list"), "seeded recipe list missing")
         XCTAssertGreaterThan(app.cells.count + app.buttons.count, 3,
             "expected seeded recipes")
@@ -85,7 +102,7 @@ final class DemoFlowsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        wait(id(app, "recipe-list"), "seeded recipe list missing")
+        ensureDemoSeeds(app)
         // Single + lives in the shell top bar (quick-add): Clip / Scan / Caption.
         let add = id(app, "quick-add-button")
         wait(add, "quick-add button missing")
@@ -129,6 +146,8 @@ final class DemoFlowsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
+        // Demo seeds (recipes + Mon/Wed/Fri plan dinners) are opt-in.
+        ensureDemoSeeds(app)
         // Week plan with demo entries (Mon/Wed/Fri dinners, seeded offline).
         // Drawer-only nav: sections switch through the drawer (no bottom bar).
         goDrawer(app, "drawer-plan")
@@ -163,7 +182,7 @@ final class DemoFlowsUITests: XCTestCase {
 
         // Cook mode reachable from a recipe: scaler + step pager.
         goDrawer(app, "drawer-recipes")
-        wait(id(app, "recipe-list"), "recipe list missing")
+        ensureDemoSeeds(app)
         let firstRecipe = id(app, "recipe-list").descendants(matching: .button).firstMatch
         wait(firstRecipe, "no recipe row")
         firstRecipe.tap()
@@ -188,7 +207,7 @@ final class DemoFlowsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        wait(id(app, "recipe-list"), "seeded recipe list missing")
+        ensureDemoSeeds(app)
         let firstRecipe = id(app, "recipe-list").descendants(matching: .button).firstMatch
         wait(firstRecipe, "no recipe row")
         firstRecipe.tap()
@@ -291,6 +310,7 @@ final class DemoFlowsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
+        ensureDemoSeeds(app)
         // Self-contained seed: same UI steps testPlanToList uses (plan week
         // -> aggregate into the Weekly shop list).
         goDrawer(app, "drawer-plan")

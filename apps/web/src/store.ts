@@ -154,7 +154,10 @@ export class Store {
       recipes = [...kept, ...seeds.filter((s) => !ids.has(s.id))];
       migrated = true;
     } else {
-      recipes = stored.length ? stored : seedRecipes();
+      // Fresh installs start empty — contract seeds are opt-in via the
+      // empty-state "Load demo recipes" button (loadDemoSeeds), never
+      // auto-loaded. Parity with iOS/Android.
+      recipes = stored;
     }
     this.state = {
       recipes,
@@ -193,6 +196,23 @@ export class Store {
     save('pantry', this.state.pantry);
     save('outbox', this.state.outbox);
     save('serverKnown', this.state.serverKnown);
+  }
+
+  /**
+   * Opt-in demo content for the empty-state button. Unions the frozen
+   * contract seeds with existing records; user-deleted demos (tombstones)
+   * are revived with a fresh timestamp so the revive beats the deletion.
+   * Routed through upsert so revives enqueue for sync. Returns recipes added.
+   */
+  loadDemoSeeds(): number {
+    let added = 0;
+    for (const s of seedRecipes()) {
+      const cur = this.state.recipes.find((e) => e.id === s.id);
+      if (cur && !cur.deleted) continue;
+      this.upsert('recipe', s.id, s.payload);
+      added++;
+    }
+    return added;
   }
 
   collectionKey(entity: EntityKind): CollectionKey {

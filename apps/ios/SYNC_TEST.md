@@ -67,8 +67,10 @@ no warnings); tests clean under shim.
 
 ## 5. Offline demo notes (airplane mode)
 
-1. Fresh install → `SyncCoordinator.seedIfNeeded` loads the 15 frozen
-   contract seeds (`packages/contracts/seed/recipe-*.json`) into SwiftData.
+1. Fresh install → empty Recipes library with a **Load demo recipes**
+   button (opt-in; nothing auto-loads). Tapping it loads the 15 frozen
+   contract seeds (`packages/contracts/seed/recipe-*.json`) into SwiftData
+   plus the demo week plans via `SyncCoordinator.loadDemoSeeds`.
 2. Enable airplane mode, kill the app, relaunch → Recipes tab still lists
    all seeds (local store is source of truth; no network on main thread —
    views only ever `await SyncCoordinator.shared.sync()`).

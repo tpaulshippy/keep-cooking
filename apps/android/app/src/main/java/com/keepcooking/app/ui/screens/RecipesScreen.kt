@@ -2,13 +2,16 @@ package com.keepcooking.app.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -23,10 +26,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.keepcooking.app.AppContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -70,8 +77,11 @@ fun RecipesScreen(
     onRecipeClick: (String) -> Unit = {},
     onAddRecipe: () -> Unit = {},
 ) {
+    val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf(listOf<LibraryRecipeRow>()) }
     var query by remember { mutableStateOf("") }
+    var seeding by remember { mutableStateOf(false) }
+    var seedMsg by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { rows = loadLibraryRows(container) }
     val shown = remember(rows, query) {
         val q = query.trim().lowercase()
@@ -98,11 +108,48 @@ fun RecipesScreen(
                 singleLine = true,
             )
             if (shown.isEmpty()) {
-                Text(
-                    if (rows.isEmpty()) "No recipes yet — clip one with +."
-                    else "No matches.",
-                    modifier = Modifier.padding(top = 16.dp),
-                )
+                if (rows.isEmpty()) {
+                    // Fresh installs start empty — demo seeds are opt-in.
+                    Text(
+                        "No recipes yet — clip one with +, or load demo recipes to explore (works offline).",
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                seeding = true
+                                seedMsg = ""
+                                try {
+                                    val res = container.loadDemoSeeds()
+                                    rows = loadLibraryRows(container)
+                                    // Revive covers deleted demos, so zero
+                                    // with a still-empty list means failure.
+                                    if (res.loaded == 0 && rows.isEmpty()) {
+                                        seedMsg = "Couldn't load demo recipes — try again."
+                                    }
+                                } finally {
+                                    seeding = false
+                                }
+                            }
+                        },
+                        enabled = !seeding,
+                    ) {
+                        Text(if (seeding) "Loading…" else "Load demo recipes")
+                    }
+                    if (seedMsg.isNotEmpty()) {
+                        Text(
+                            seedMsg,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                } else {
+                    Text(
+                        "No matches.",
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
                     items(shown, key = { it.recipeId }) { r ->

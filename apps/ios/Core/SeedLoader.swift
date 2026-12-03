@@ -88,7 +88,9 @@ public final class SeedLoader {
     }
 
     /// Load every `recipe-*.json` in `seedDirectory` into `context`.
-    /// Idempotent: existing ids are skipped (counted as `skipped`).
+    /// Idempotent: live existing ids are skipped (counted as `skipped`);
+    /// tombstoned ids are revived with a fresh timestamp (counted as
+    /// `loaded`) so an explicit reload restores user-deleted demos.
     /// Never throws — returns counts; callers can retry or show demo data.
     public func loadSeeds(from seedDirectory: URL, into context: ModelContext) -> SeedLoadResult {
         var loaded = 0
@@ -103,6 +105,13 @@ public final class SeedLoader {
                   let dto = try? JSONDecoder().decode(SeedRecipeDTO.self, from: data)
             else { skipped += 1; continue }
             if let existing = (try? context.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == dto.id })))?.first {
+                // Explicit opt-in reload revives user-deleted demos: clear the
+                // tombstone with a fresh timestamp so the revive wins LWW
+                // over the deletion on the next sync.
+                let wasTombstoned = existing.tombstoned
+                if wasTombstoned {
+                    existing.tombstoned = false
+                }
                 // Healing (brand lane): installs seeded before photos
                 // existed keep stale relative R2 keys (`photos/...`), and
                 // installs seeded before the ingredient gaps were filled
@@ -121,8 +130,8 @@ public final class SeedLoader {
                 if healSeedChildren(dto: dto, existing: existing, into: context) {
                     healed = true
                 }
-                if healed { existing.updatedAt = Date() }
-                skipped += 1
+                if healed || wasTombstoned { existing.updatedAt = Date() }
+                if wasTombstoned || healed { loaded += 1 } else { skipped += 1 }
                 continue
             }
             insert(dto: dto, into: context)
