@@ -65,6 +65,13 @@
   refresh). Add for Review is
   enabled in Connect. Builds ≤93 remain `INTERNAL_ONLY` (unusable for
   submission — do not select).
+- [x] **v1.0 approved; 1.0.1 train opened 2026-12-03.** Build 99 uploaded to
+  the 1.0 train was rejected (ITMS-90186 closed train + ITMS-90062 version
+  must exceed 1.0). `MARKETING_VERSION` bumped `1.0` → `1.0.1` in
+  `project.yml` / `project.pbxproj` / `archive-testflight.sh` default.
+  Next upload targets the 1.0.1 train (`BUILD_NUMBER=100`
+  `apps/ios/scripts/archive-testflight.sh`, or Xcode Cloud which stamps
+  `$CI_BUILD_NUMBER`).
   Root cause was Xcode Cloud workflow "Default" (`E6F80D73-…`, product
   Smidgen) Archive action `buildDistributionAudience: INTERNAL_ONLY`
   (fixed in workflow UI before the 94 build).

@@ -24,7 +24,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."   # apps/ios
 : "${TEAM_ID:=KRF39C6NC9}"
 : "${BUILD_NUMBER:=1}"
-: "${MARKETING_VERSION:=1.0}"
+: "${MARKETING_VERSION:=1.0.1}"
 : "${ASC_KEY_ID:?set ASC_KEY_ID to your App Store Connect API key ID}"
 : "${ASC_ISSUER_ID:?set ASC_ISSUER_ID to your App Store Connect issuer ID}"
 : "${ASC_KEY_PATH:?set ASC_KEY_PATH to your .p8 private key path}"
