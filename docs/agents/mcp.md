@@ -19,10 +19,10 @@ same `Store` methods as the REST routes.
 
 Tool schemas are versioned in `packages/contracts/mcp-tools.json`
 (CRUD for recipes, lists, pantry, plans, menus + clip, scale, share, export,
-plan feed, sync pull/push, photo signing, suggest, product lookup).
-`tools/list` serves the `tools` array of that file (plus static cache hints
-`ttlMs: 3600000`, `cacheScope: "private"`) — always enumerate live, never
-assume a count.
+plan feed, sync pull/push, photo signing, shop/pantry suggest, pantry barcode
+lookup, product lookup). `tools/list` serves the `tools` array of that file
+(plus static cache hints `ttlMs: 3600000`, `cacheScope: "private"`) — always
+enumerate live, never assume a count.
 
 ```bash
 BASE=https://<your-worker>/api   # API base: worker origin + /api prefix

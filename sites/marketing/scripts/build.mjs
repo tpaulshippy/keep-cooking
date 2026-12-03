@@ -79,14 +79,12 @@ for (const s of ["recipes", "clip", "plan", "shop"]) {
   check(`screenshot pair ${s} light+dark`, existsSync(join(pub, `img/${s}-light.jpg`)) && existsSync(join(pub, `img/${s}-dark.jpg`)));
 }
 check("no legacy single-theme screenshots", !existsSync(join(pub, "img/recipes.jpg")) && !existsSync(join(pub, "img/clip.jpg")) && !existsSync(join(pub, "img/plan.jpg")) && !existsSync(join(pub, "img/shop.jpg")));
-for (const f of ["index.html", "privacy.html", "support.html", "styles.css", "nav.js", "favicon.svg", "og-image.svg", "og-image.png", "robots.txt", "sitemap.xml", "llms.txt", "_headers",
+for (const f of ["index.html", "privacy.html", "support.html", "styles.css", "nav.js", "favicon.svg", "og-image.svg", "og-image.png", "robots.txt", "sitemap.xml",
   "img/recipes-light.jpg", "img/recipes-dark.jpg", "img/clip-light.jpg", "img/clip-dark.jpg", "img/plan-light.jpg", "img/plan-dark.jpg", "img/shop-light.jpg", "img/shop-dark.jpg"]) {
   check(`asset ${f} exists`, existsSync(join(pub, f)));
 }
-// LLM discovery: well-known files resolve, JSON parses, Link relations present.
-for (const f of [".well-known/api-catalog", ".well-known/agent.json"]) {
-  check(`asset ${f} exists`, existsSync(join(pub, f)));
-}
+// LLM discovery: readOpt owns existence + readability + content for these
+// files, so a missing asset yields exactly one FAIL (no double-recording).
 function readOpt(rel) {
   try {
     return readFileSync(join(pub, rel), "utf8");

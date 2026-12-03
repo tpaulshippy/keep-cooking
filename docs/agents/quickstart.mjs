@@ -55,14 +55,30 @@ function normalizeBase(raw) {
     console.error(`Refusing http:// base for ${host}: enrollment sends the verifier and the token goes out as a bearer afterwards — use https:// (http:// is allowed only for local dev hosts).`);
     process.exit(2);
   }
+  if (url.search || url.hash) {
+    console.error(`Invalid --base/BASE: query strings and fragments are not part of a base URL (${raw}). Pass the plain origin + /api path.`);
+    process.exit(2);
+  }
   const clean = raw.replace(/\/$/, '');
   return clean.endsWith('/api') ? clean : `${clean}/api`;
 }
 
-const RAW_BASE = arg('base') || process.env.BASE || 'http://127.0.0.1:8787/api';
+/** A present-but-valueless flag (e.g. `--base` with nothing after it, or
+ * followed by another flag) must fail loudly — silently falling through to
+ * the env var or default would enroll against the wrong endpoint. */
+function requireValue(name, value) {
+  if (value !== undefined) return value;
+  if (process.argv.includes(`--${name}`)) {
+    console.error(`--${name} was passed with no value — provide one inline (--${name}=…) or drop the flag to use the environment.`);
+    process.exit(2);
+  }
+  return undefined;
+}
+
+const RAW_BASE = requireValue('base', arg('base')) || process.env.BASE || 'http://127.0.0.1:8787/api';
 const BASE = normalizeBase(RAW_BASE);
-const KEY = arg('syncCode') || arg('key') || process.env.KEEPCOOKING_KEY;
-const HOUSEHOLD = arg('household') || process.env.KEEPCOOKING_HOUSEHOLD;
+const KEY = requireValue('syncCode', arg('syncCode')) || requireValue('key', arg('key')) || process.env.KEEPCOOKING_KEY;
+const HOUSEHOLD = requireValue('household', arg('household')) || process.env.KEEPCOOKING_HOUSEHOLD;
 
 if (arg('syncCode') || arg('key')) {
   console.error('warning: --syncCode puts the key in shell history and process args; prefer KEEPCOOKING_KEY (e.g. read -rs -p "syncCode: " KEEPCOOKING_KEY).');
