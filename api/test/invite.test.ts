@@ -47,16 +47,20 @@ describe('resolveInviteBase (hint is unauthenticated — opt-in required)', () =
       'not a url', // whitespace + not a URL
       'https://h.example/api\nINJECTED: yes', // terminal line-break injection
       "https://h.example/'", // quote (shell-unsafe)
+      'https://h.example/api?x=1', // query would corrupt the enrollment URL
+      'https://h.example/api#frag', // fragment would corrupt the enrollment URL
     ]) {
       expect(() => resolveInviteBase(null, bad, true), bad).toThrow();
     }
     // The refusal message is shell- and terminal-safe (no raw control chars).
+    let caught = null;
     try {
       resolveInviteBase(null, 'https://h.example/\x1b[31mRED', false);
-      expect.unreachable('must throw');
     } catch (e) {
-      expect(e.message).not.toMatch(/[\x00-\x1f\x7f]/);
+      caught = e;
     }
+    expect(caught).not.toBeNull();
+    expect(caught.message).not.toMatch(/[\x00-\x1f\x7f]/);
   });
 
   it('falls back to the local-dev default with no hint', () => {

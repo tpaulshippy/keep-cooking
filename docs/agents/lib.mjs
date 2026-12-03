@@ -216,12 +216,25 @@ function checkHintUrl(hint) {
   } catch {
     throw new Error(`The invite names server ${shqHint(hint)}, which is not a valid URL — set BASE explicitly to a verified server.`);
   }
-  if (url.protocol === 'https:') return hint;
-  if (url.protocol === 'http:' && isLocalHost(url.hostname)) return hint;
+  if (url.protocol === 'https:') return checkedHint(hint, url);
+  if (url.protocol === 'http:' && isLocalHost(url.hostname)) return checkedHint(hint, url);
   throw new Error(
     `The invite names server ${shqHint(hint)}, which is not an acceptable base`
     + ` (https required; http only for local hosts) — set BASE explicitly to a verified server.`,
   );
+}
+
+/**
+ * Query strings and fragments are never part of a base: setupAgent would
+ * append /api to a malformed enrollment URL. Rejected here (shared
+ * validator) and again in quickstart's own base check (which also covers
+ * explicit --base values that never pass through here).
+ */
+function checkedHint(hint, url) {
+  if (url.search || url.hash) {
+    throw new Error(`The invite names a server with a query or fragment (${shqHint(hint)}) — set BASE explicitly to a verified server origin + /api path.`);
+  }
+  return hint;
 }
 
 /**
