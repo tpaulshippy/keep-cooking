@@ -5,6 +5,7 @@ Allow: /llms.txt
 Allow: /api/llms.txt
 Allow: /api/openapi.json
 Allow: /api/agent/card
+Allow: /api/health
 Disallow: /api/
 Disallow: /app/
 Sitemap: https://keepcooking.app/sitemap.xml
