@@ -16,10 +16,12 @@ npm run agent:quickstart
 # non-interactive: KEEPCOOKING_INVITE='<kc3.… or v2 JSON>' BASE='https://<your-worker>/api' npm run agent:quickstart
 # (--invite/--syncCode/--household/--base flags exist but secret-bearing flags
 # land in shell history — prefer the env vars. The kc3. copy code and legacy
-# v2 JSON bundle carry the household label + server hint; an explicit
-# --household must match the invite's label, an explicit --base wins,
-# otherwise the hint is used. Raw syncCode still works but then the household
-# label is required explicitly. http:// bases are allowed only for local dev.)
+# v2 JSON bundle carry the household label; the endpoint hint they may carry
+# is optional and unauthenticated, so it is used ONLY with --use-invite-hint
+# (KEEPCOOKING_USE_HINT=1) — otherwise set BASE explicitly (required when the
+# invite carries no hint). An explicit --household must match the invite's
+# label. Raw syncCode still works but then the household label is required
+# explicitly. http:// bases are allowed only for local dev.)
 ```
 
 It runs the single `setupAgent(base, syncCode, householdId)` call from

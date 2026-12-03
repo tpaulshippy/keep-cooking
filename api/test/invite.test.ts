@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { createApp } from '../src/index';
 import { MemoryStore } from '../src/store';
-import { deriveAll, parseCompactInvite, parseInvite } from '../../docs/agents/lib.mjs';
+import { deriveAll, parseCompactInvite, parseInvite, resolveInviteBase } from '../../docs/agents/lib.mjs';
 
 // PR #74 web e2e.test.ts fixture: syncCode is standard-base64 of 0x00..0x1f.
 const CODE = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
@@ -21,6 +21,28 @@ function makeKc3(householdId, raw32, hint = '') {
   const payload = Buffer.concat([Buffer.from([0x03, hid.length]), hid, Buffer.from(raw32), Buffer.from([hintB.length]), hintB]);
   return 'kc3.' + b64url(payload);
 }
+
+describe('resolveInviteBase (hint is unauthenticated — opt-in required)', () => {
+  it('prefers an explicit base over everything', () => {
+    expect(resolveInviteBase('https://a.example/api', 'https://evil.example', false)).toEqual({
+      base: 'https://a.example/api', source: 'explicit',
+    });
+  });
+
+  it('uses the hint only with opt-in, otherwise throws naming the hint', () => {
+    expect(resolveInviteBase(null, 'https://h.example/api', true)).toEqual({
+      base: 'https://h.example/api', source: 'invite hint',
+    });
+    expect(() => resolveInviteBase(null, 'https://h.example/api', false)).toThrow(/h\.example/);
+    expect(() => resolveInviteBase(undefined, 'https://h.example/api', undefined)).toThrow(/--use-invite-hint/);
+  });
+
+  it('falls back to the local-dev default with no hint', () => {
+    expect(resolveInviteBase(null, null, false)).toEqual({
+      base: 'http://127.0.0.1:8787/api', source: 'default',
+    });
+  });
+});
 
 describe('parseInvite (kc3 compact + legacy JSON + raw syncCode)', () => {
   it('decodes the kc3 fixture to the canonical syncCode + label', () => {

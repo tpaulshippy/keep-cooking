@@ -22,12 +22,16 @@
 //   node docs/agents/quickstart.mjs
 //
 // Flags (--invite/--syncCode/--household/--base) are accepted for non-interactive
-// use, but --syncCode/--invite land in shell history — prefer the env vars.
-// An explicit --household must match the invite's label (mismatch exits 2);
-// an explicit --base/BASE wins, otherwise the invite's endpoint hint is used,
-// otherwise the local-dev default. Bases must be https, except local
-// development hosts (localhost, 127.0.0.1, ::1, *.local).
-import { parseInvite, setupAgent } from './lib.mjs';
+// use, but secret-bearing flags land in shell history — prefer the env vars.
+// An explicit --household must match the invite's label (mismatch exits 2).
+// Server selection: an explicit --base/BASE wins; the invite's endpoint hint
+// is used ONLY with --use-invite-hint (KEEPCOOKING_USE_HINT=1), because the
+// hint is unauthenticated and a tampered invite could otherwise redirect your
+// credentials to another server. Built-in invites carry no hint at all —
+// then set BASE explicitly, or omit it for the local-dev default.
+// Raw syncCode still works but then the household label is required
+// explicitly. http:// bases are allowed only for local dev hosts.
+import { parseInvite, resolveInviteBase, setupAgent } from './lib.mjs';
 
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
@@ -86,6 +90,7 @@ function requireValue(name, value) {
 const RAW_BASE = requireValue('base', arg('base')) || process.env.BASE || null;
 let BASE;
 let baseSource = 'default';
+const USE_HINT = process.argv.includes('--use-invite-hint') || process.env.KEEPCOOKING_USE_HINT === '1';
 // Key input: --invite/KEEPCOOKING_INVITE wins; a kc3./JSON value pasted as
 // the syncCode is auto-detected (pasting a copy code where the raw key was
 // expected used to enroll a wrong bucket — now it just works).
@@ -114,11 +119,18 @@ const HOUSEHOLD = EXPLICIT_HH || (inviteParsed ? inviteParsed.householdId : null
 if (RAW_BASE) {
   BASE = normalizeBase(RAW_BASE);
   baseSource = 'explicit';
-} else if (inviteParsed && inviteParsed.endpointHint) {
-  BASE = normalizeBase(inviteParsed.endpointHint);
-  baseSource = 'invite hint';
 } else {
-  BASE = normalizeBase('http://127.0.0.1:8787/api');
+  // Secure by default: an invite hint selects the server ONLY with explicit
+  // opt-in (it is unauthenticated transport). Otherwise this throws naming
+  // the hinted server and telling the user how to proceed.
+  try {
+    const resolved = resolveInviteBase(null, inviteParsed ? inviteParsed.endpointHint : null, USE_HINT);
+    BASE = normalizeBase(resolved.base);
+    baseSource = resolved.source;
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
 }
 
 if (arg('syncCode') || arg('key') || arg('invite')) {

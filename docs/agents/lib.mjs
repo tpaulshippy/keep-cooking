@@ -128,7 +128,12 @@ export function parseCompactInvite(text) {
  * (`{v:"2", householdId, syncCode, …}`), or a raw syncCode (householdId
  * null — the caller must supply the label explicitly). Framing and UTF-8
  * are strictly validated, but no crypto is checked: kc3 carries no kid/hash,
- * wrong, empty bucket — enrollment itself is the capability check.
+ * so (like the raw-syncCode path) a well-formed-but-foreign input just
+ * derives a wrong, empty bucket — enrollment itself is the capability check.
+ *
+ * SECURITY: the endpointHint is unauthenticated transport (anyone who can
+ * hand you an invite string chooses it). Never let it silently select the
+ * server — see resolveInviteBase, which requires explicit opt-in.
  */
 export function parseInvite(input) {
   const trimmed = String(input ?? '').replace(OUTER_ASCII_WHITESPACE, '');
@@ -148,6 +153,39 @@ export function parseInvite(input) {
     return out;
   }
   return { syncCode: trimmed, householdId: null };
+}
+
+/** Local-dev default base (no TLS): used only when no explicit base and no
+ * invite hint apply. */
+export const LOCAL_DEV_BASE = 'http://127.0.0.1:8787/api';
+
+/**
+ * Decide which server base to enroll against, securely by default.
+ *
+ * Precedence: explicitBase > invite hint (ONLY with allowHint opt-in) >
+ * local-dev default. An invite hint with no explicit base and no opt-in
+ * THROWS naming the hint: the hint is unauthenticated transport, and a
+ * tampered invite would otherwise redirect enrollment — and the bearer
+ * token minted from it — to an attacker's server (credential
+ * open-redirect). Callers obtain opt-in via an explicit user action
+ * (quickstart: --use-invite-hint / KEEPCOOKING_USE_HINT=1) after showing
+ * the user exactly which server the hint names.
+ *
+ * Returns `{base, source}` where source is 'explicit' | 'invite hint' |
+ * 'default'. Throws when a decision cannot be made safely.
+ */
+export function resolveInviteBase(explicitBase, endpointHint, allowHint) {
+  if (explicitBase) return { base: explicitBase, source: 'explicit' };
+  if (endpointHint) {
+    if (allowHint) return { base: endpointHint, source: 'invite hint' };
+    throw new Error(
+      `The invite names server ${endpointHint}, but no explicit base was given.`
+      + ` The hint is unauthenticated — a tampered invite could redirect your credentials`
+      + ` elsewhere. Verify it, then either set BASE='${endpointHint}' (or --base) explicitly`
+      + ` or re-run with --use-invite-hint (KEEPCOOKING_USE_HINT=1) to accept this hint.`,
+    );
+  }
+  return { base: LOCAL_DEV_BASE, source: 'default' };
 }
 
 async function hkdf(ikmStr, salt, info) {
