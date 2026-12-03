@@ -229,9 +229,11 @@ export function agentFetch(base, token) {
 /**
  * One-call key setup (the encryption-key simplification): from the syncCode
  * + household label alone, derive kid/householdHash/token/verifier/dataKey,
- * enroll the verifier, and verify with /agent/status. Returns everything the
+ * enroll, and verify with /agent/status. Returns everything the
  * agent needs (token + dataKey + api helper). The syncCode never leaves the
- * caller — only the derived verifier touches the wire.
+ * caller — the wire carries only derived values: householdHash +
+ * householdId label (enrollment binding), the verifier hash, and the token
+ * as the x-agent-token bearer. Never run this against an untrusted base URL.
  */
 export async function setupAgent(base, syncCode, householdId) {
   const derived = await deriveAll(syncCode, householdId);

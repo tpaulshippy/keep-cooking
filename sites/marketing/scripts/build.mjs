@@ -87,21 +87,43 @@ for (const f of ["index.html", "privacy.html", "support.html", "styles.css", "na
 for (const f of [".well-known/api-catalog", ".well-known/agent.json"]) {
   check(`asset ${f} exists`, existsSync(join(pub, f)));
 }
-try {
-  JSON.parse(readFileSync(join(pub, ".well-known/api-catalog"), "utf8"));
-  check("api-catalog is JSON", true);
-} catch { check("api-catalog is JSON", false); }
-try {
-  const card = JSON.parse(readFileSync(join(pub, ".well-known/agent.json"), "utf8"));
-  check("agent.json points at api", typeof card?.interfaces?.rest?.base === "string" && card.interfaces.rest.base.includes("/api"));
-} catch { check("agent.json points at api", false); }
-{
-  const llms = readFileSync(join(pub, "llms.txt"), "utf8");
-  check("llms.txt has H1 + Base URL + OpenAPI link", llms.startsWith("# ") && llms.includes("Base URL:") && llms.includes("/openapi.json"));
+function readOpt(rel) {
+  try {
+    return readFileSync(join(pub, rel), "utf8");
+  } catch {
+    check(`asset ${rel} exists`, false);
+    return null;
+  }
 }
 {
-  const headers = readFileSync(join(pub, "_headers"), "utf8");
-  check("_headers advertises llms.txt + api-catalog", headers.includes('rel="describedby"') && headers.includes('rel="api-catalog"'));
+  const catalog = readOpt(".well-known/api-catalog");
+  if (catalog !== null) {
+    try {
+      JSON.parse(catalog);
+      check("api-catalog is JSON", true);
+    } catch { check("api-catalog is JSON", false); }
+  }
+}
+{
+  const agent = readOpt(".well-known/agent.json");
+  if (agent !== null) {
+    try {
+      const card = JSON.parse(agent);
+      check("agent.json points at api", typeof card?.interfaces?.rest?.base === "string" && card.interfaces.rest.base.includes("/api"));
+    } catch { check("agent.json points at api", false); }
+  }
+}
+{
+  const llms = readOpt("llms.txt");
+  if (llms !== null) {
+    check("llms.txt has H1 + Base URL + OpenAPI link", llms.startsWith("# ") && llms.includes("Base URL:") && llms.includes("/openapi.json"));
+  }
+}
+{
+  const headers = readOpt("_headers");
+  if (headers !== null) {
+    check("_headers advertises llms.txt + api-catalog", headers.includes('rel="describedby"') && headers.includes('rel="api-catalog"'));
+  }
 }
 
 // Build: clear dist/ first (no stale files), then copy public/ -> dist/

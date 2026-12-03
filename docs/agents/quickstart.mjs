@@ -3,15 +3,22 @@
 // Before: derive kid, householdHash, token, verifier by hand (node -e x3),
 // POST /agent/enroll with the verifier, then GET /agent/status to confirm.
 // Now: one script, two inputs (syncCode + household label), zero secrets on
-// disk. The syncCode never leaves this machine — only the derived verifier
-// hash touches the wire.
+// disk. The syncCode never leaves this machine: enrollment sends the derived
+// householdHash + householdId label + verifier hash, and the derived token is
+// presented as the x-agent-token bearer afterwards. It is still secret
+// material — treat the printed token like a password.
 //
-// Usage:
-//   node docs/agents/quickstart.mjs --syncCode '<from Settings → End-to-end encryption>' --household hh-demo --base https://<your-worker>/api
-//   KEEPCOOKING_KEY='<syncCode>' KEEPCOOKING_HOUSEHOLD=hh-demo BASE=https://<your-worker>/api node docs/agents/quickstart.mjs
+// Preferred usage (key stays out of shell history and process args):
+//   read -rs -p 'syncCode: ' KEEPCOOKING_KEY && export KEEPCOOKING_KEY && echo
+//   export KEEPCOOKING_HOUSEHOLD='<householdId from the invite bundle>'
+//   export BASE='https://<your-worker>/api'
+//   node docs/agents/quickstart.mjs
 //
-// Prints the derived token (export it), the MCP + REST entry-points, and a
-// copy-paste curl/MCP probe. Exits non-zero when enroll or status fails.
+// Flags (--syncCode/--household/--base) are accepted for non-interactive use,
+// but --syncCode lands in shell history — prefer the env var. The household
+// label is required (no default): enrolling the wrong bucket prints success
+// and locks you out of the intended household. Bases must be https, except
+// local development hosts (localhost, 127.0.0.1, ::1, *.local).
 import { setupAgent } from './lib.mjs';
 
 function arg(name) {
@@ -21,22 +28,61 @@ function arg(name) {
   return eq ? eq.slice(name.length + 3) : undefined;
 }
 
-const RAW_BASE = (arg('base') || process.env.BASE || 'http://127.0.0.1:8787/api').replace(/\/$/, '');
-const BASE = RAW_BASE.endsWith('/api') ? RAW_BASE : `${RAW_BASE}/api`;
+/** Quote a value for safe copy-paste into POSIX shells. */
+function shq(v) {
+  return `'${String(v).replace(/'/g, `'\\''`)}'`;
+}
+
+function normalizeBase(raw) {
+  if (/[\s'"]/.test(raw)) {
+    console.error(`Invalid --base/BASE: it contains whitespace or quotes (never legitimate in a base URL, and unsafe to paste into export statements).`);
+    process.exit(2);
+  }
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    console.error(`Invalid --base/BASE: ${raw} (expected an https:// URL, or http:// for local dev hosts).`);
+    process.exit(2);
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    console.error(`Refusing non-HTTP(S) base: ${url.protocol}//…`);
+    process.exit(2);
+  }
+  const host = url.hostname.toLowerCase();
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.local') || host.endsWith('.localhost');
+  if (url.protocol === 'http:' && !local) {
+    console.error(`Refusing http:// base for ${host}: enrollment sends the verifier and the token goes out as a bearer afterwards — use https:// (http:// is allowed only for local dev hosts).`);
+    process.exit(2);
+  }
+  const clean = raw.replace(/\/$/, '');
+  return clean.endsWith('/api') ? clean : `${clean}/api`;
+}
+
+const RAW_BASE = arg('base') || process.env.BASE || 'http://127.0.0.1:8787/api';
+const BASE = normalizeBase(RAW_BASE);
 const KEY = arg('syncCode') || arg('key') || process.env.KEEPCOOKING_KEY;
-const HOUSEHOLD = arg('household') || process.env.KEEPCOOKING_HOUSEHOLD || 'hh-agent-demo';
+const HOUSEHOLD = arg('household') || process.env.KEEPCOOKING_HOUSEHOLD;
+
+if (arg('syncCode') || arg('key')) {
+  console.error('warning: --syncCode puts the key in shell history and process args; prefer KEEPCOOKING_KEY (e.g. read -rs -p "syncCode: " KEEPCOOKING_KEY).');
+}
 
 if (!KEY) {
-  console.error('Missing syncCode. Pass --syncCode <key> or KEEPCOOKING_KEY=<key> (from the app recovery kit).');
+  console.error('Missing syncCode. Set KEEPCOOKING_KEY (e.g. read -rs -p "syncCode: " KEEPCOOKING_KEY && export KEEPCOOKING_KEY) — from the app recovery kit.');
+  process.exit(2);
+}
+if (!HOUSEHOLD) {
+  console.error('Missing household label. Pass --household <id> or KEEPCOOKING_HOUSEHOLD=<id> (from the invite bundle) — there is no default, enrolling the wrong bucket locks you out of the intended household.');
   process.exit(2);
 }
 
 const s = await setupAgent(BASE, KEY, HOUSEHOLD);
 console.log(`ok enrolled household "${s.householdId}" (hashPrefix8=${s.hashPrefix8}, kid=${s.kid})`);
-console.log(`syncCode never sent — server stores only the verifier hash.`);
+console.log(`syncCode never sent — server stores the verifier hash plus the householdHash/label binding.`);
 console.log(``);
-console.log(`export TOKEN='${s.token}'`);
-console.log(`export BASE='${s.apiBase}' HH='${s.householdId}'`);
+console.log(`export TOKEN=${shq(s.token)}`);
+console.log(`export BASE=${shq(s.apiBase)} HH=${shq(s.householdId)}`);
 console.log(``);
 console.log(`REST probe: curl -s $BASE/agent/status -H "x-agent-token: $TOKEN"`);
 console.log(`MCP probe:  curl -s -X POST $BASE/mcp -H "x-agent-token: $TOKEN" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | head -c 300`);

@@ -1,11 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { createApp } from '../src/index';
 import { MemoryStore } from '../src/store';
-import { buildLlmsTxt } from '../src/discover';
+import { buildAgentCard, buildApiCatalog, buildLlmsTxt } from '../src/discover';
 
 function app() {
   return createApp(new MemoryStore(), { baseUrl: 'https://api.keepcooking.local', secret: 'test-secret' });
 }
+
+// Hono's test client serves requests from http://localhost, so the
+// request-origin root aliases below are built for that origin.
+const TEST_ORIGIN = 'http://localhost';
+const TEST_API = `${TEST_ORIGIN}/api`;
 
 describe('agent discovery (llms.txt + catalog + card)', () => {
   it('GET /api/llms.txt serves Markdown with H1, Base URL, and contract links', async () => {
@@ -33,31 +38,43 @@ describe('agent discovery (llms.txt + catalog + card)', () => {
     expect(card.docs.llmsTxt).toContain('/llms.txt');
   });
 
-  it('root aliases serve the same payloads (workers.dev / local)', async () => {
+  it('root aliases serve request-origin payloads equal to the builders (workers.dev / local)', async () => {
     const a = app();
-    expect((await a.request('/llms.txt')).status).toBe(200);
+    // llms.txt: exact builder output for the requesting origin.
+    const llms = await a.request('/llms.txt');
+    expect(llms.status).toBe(200);
+    expect(await llms.text()).toBe(buildLlmsTxt(TEST_API, TEST_ORIGIN));
+    // api-catalog: exact linkset for the requesting origin.
     const catalog = await a.request('/.well-known/api-catalog');
     expect(catalog.status).toBe(200);
     expect(catalog.headers.get('content-type')).toContain('linkset+json');
-    const body = (await catalog.json()) as { linkset: unknown[] };
-    expect(Array.isArray(body.linkset)).toBe(true);
-    expect((await a.request('/.well-known/agent.json')).status).toBe(200);
+    expect(await catalog.json()).toEqual(buildApiCatalog(TEST_API, TEST_ORIGIN));
+    // agent.json: exact card for the requesting origin.
+    const agentJson = await a.request('/.well-known/agent.json');
+    expect(agentJson.status).toBe(200);
+    expect(await agentJson.json()).toEqual(buildAgentCard(TEST_API, TEST_ORIGIN));
   });
 
   it('discovery routes are public and advertised via Link headers', async () => {
     const a = app();
     expect((await a.request('/api/agent/card', { headers: { 'x-agent-token': 'short' } })).status).toBe(200);
+    expect((await a.request('/llms.txt', { headers: { 'x-agent-token': 'short' } })).status).toBe(200);
     const openapi = await a.request('/api/openapi.json');
     expect(openapi.status).toBe(200);
     expect(openapi.headers.get('link')).toContain('llms.txt');
   });
 
-  it('marketing llms.txt matches the API builder for the prod origin', async () => {
+  it('marketing static files match the API builders for the prod origin', async () => {
     const { readFileSync } = await import('node:fs');
-    const file = readFileSync(
-      new URL('../../sites/marketing/public/llms.txt', import.meta.url),
-      'utf8',
+    const root = new URL('../../sites/marketing/public/', import.meta.url);
+    const apiBase = 'https://keepcooking.app/api';
+    const origin = 'https://keepcooking.app';
+    expect(readFileSync(new URL('llms.txt', root), 'utf8')).toBe(buildLlmsTxt(apiBase, origin));
+    expect(JSON.parse(readFileSync(new URL('.well-known/agent.json', root), 'utf8'))).toEqual(
+      buildAgentCard(apiBase, origin),
     );
-    expect(file).toBe(buildLlmsTxt('https://keepcooking.app/api', 'https://keepcooking.app'));
+    expect(JSON.parse(readFileSync(new URL('.well-known/api-catalog', root), 'utf8'))).toEqual(
+      buildApiCatalog(apiBase, origin),
+    );
   });
 });

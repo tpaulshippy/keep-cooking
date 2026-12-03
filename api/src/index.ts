@@ -1006,20 +1006,24 @@ export function createApp(
   // Root discovery aliases (workers.dev / local dev only — in prod the custom
   // domain routes /.well-known/* and /llms.txt to the marketing site, which
   // serves byte-identical copies; see sites/marketing/public).
+  // Built from the REQUEST origin (not the configured baseUrl), so agents
+  // following these links reach the host that actually served them.
   app.get('/llms.txt', (c) => {
-    const apiBase = buildApiBase(baseUrl);
-    return c.text(buildLlmsTxt(apiBase, buildBaseUrl(baseUrl)), 200, {
+    const origin = new URL(c.req.url).origin;
+    return c.text(buildLlmsTxt(`${origin}/api`, origin), 200, {
       'content-type': 'text/markdown; charset=utf-8',
     });
   });
-  app.get('/.well-known/api-catalog', (c) =>
-    c.json(buildApiCatalog(buildApiBase(baseUrl), buildBaseUrl(baseUrl)), 200, {
+  app.get('/.well-known/api-catalog', (c) => {
+    const origin = new URL(c.req.url).origin;
+    return c.json(buildApiCatalog(`${origin}/api`, origin), 200, {
       'content-type': 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"',
-    }),
-  );
-  app.get('/.well-known/agent.json', (c) =>
-    c.json(buildAgentCard(buildApiBase(baseUrl), buildBaseUrl(baseUrl))),
-  );
+    });
+  });
+  app.get('/.well-known/agent.json', (c) => {
+    const origin = new URL(c.req.url).origin;
+    return c.json(buildAgentCard(`${origin}/api`, origin));
+  });
 
   return app;
 }

@@ -5,8 +5,9 @@
   "protocol": "rest+mcp",
   "auth": {
     "scheme": "x-agent-token",
-    "how": "deriveAll(syncCode, householdId) in docs/agents/lib.mjs, POST /agent/enroll {householdHash, householdId, verifier}, then send x-agent-token",
-    "keyNeverSent": true
+    "how": "deriveAll(syncCode, householdId) in docs/agents/lib.mjs (https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/lib.mjs), POST /agent/enroll {householdHash, householdId, verifier}, then send x-agent-token",
+    "keyNeverSent": true,
+    "serverStores": "verifier hash plus the householdHash/label binding (never key material)"
   },
   "interfaces": {
     "rest": {
@@ -28,10 +29,10 @@
   },
   "docs": {
     "llmsTxt": "https://keepcooking.app/api/llms.txt",
-    "quickstart": "docs/agents/quickstart.mjs (one command: derive + enroll + status)",
-    "rest": "docs/agents/rest.md",
-    "mcp": "docs/agents/mcp.md",
-    "overview": "docs/agents/README.md"
+    "quickstart": "https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/quickstart.mjs (one command: derive + enroll + status)",
+    "rest": "https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/rest.md",
+    "mcp": "https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/mcp.md",
+    "overview": "https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/README.md"
   },
   "apiCatalog": "https://keepcooking.app/.well-known/api-catalog"
 }
