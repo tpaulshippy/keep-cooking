@@ -1302,6 +1302,24 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/agent/card": {
+      "get": {
+        "description": "JSON discovery card (NOT an A2A agent card): REST + MCP endpoints, OpenAPI/llms.txt/api-catalog pointers, and the key-only auth flow. Public, no auth.",
+        "operationId": "agentCard",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "agent discovery card"
+          }
+        }
+      }
+    },
     "/agent/enroll": {
       "post": {
         "description": "Bind a householdHash bucket to a plaintext householdId label plus a token verifier (hex(SHA256(raw agent token))). Open: knowledge of the unguessable householdHash IS the capability. Re-enroll to rotate the token without rotating the data key. Never receives key material.",
@@ -1776,6 +1794,24 @@
             "AgentToken": []
           }
         ]
+      }
+    },
+    "/llms.txt": {
+      "get": {
+        "description": "Curated LLM entry-point (llms.txt v2.1): auth, REST + MCP pointers, and machine-readable contract links. Public, no auth. Same content as the origin-root /llms.txt.",
+        "operationId": "llmsTxt",
+        "responses": {
+          "200": {
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Markdown index for LLM agents"
+          }
+        }
       }
     },
     "/mcp": {

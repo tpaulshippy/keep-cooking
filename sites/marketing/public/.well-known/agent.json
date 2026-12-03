@@ -1,0 +1,38 @@
+{
+  "name": "keep-cooking-agent",
+  "version": "0.1.0",
+  "description": "Key-only agent interface to Keep Cooking (recipes, plans, lists, pantry, menus, clip, share, export, blind E2E sync). Auth is the device encryption key alone via x-agent-token; no password or login.",
+  "protocol": "rest+mcp",
+  "auth": {
+    "scheme": "x-agent-token",
+    "how": "deriveAll(syncCode, householdId) in docs/agents/lib.mjs (https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/lib.mjs), POST /agent/enroll {householdHash, householdId, verifier}, then send x-agent-token",
+    "keyNeverSent": true,
+    "serverStores": "verifier hash plus the householdHash/label binding (never key material)"
+  },
+  "interfaces": {
+    "rest": {
+      "base": "https://keepcooking.app/api",
+      "openapi": "https://keepcooking.app/api/openapi.json",
+      "enroll": "https://keepcooking.app/api/agent/enroll",
+      "status": "https://keepcooking.app/api/agent/status"
+    },
+    "mcp": {
+      "endpoint": "https://keepcooking.app/api/mcp",
+      "handshake": [
+        "server/discover",
+        "initialize"
+      ],
+      "list": "tools/list",
+      "call": "tools/call"
+    },
+    "blindSync": "PUT/GET /v2/sync/:hash with locally-encrypted EncryptedEnvelopes"
+  },
+  "docs": {
+    "llmsTxt": "https://keepcooking.app/api/llms.txt",
+    "quickstart": "https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/quickstart.mjs (one command: derive + enroll + status)",
+    "rest": "https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/rest.md",
+    "mcp": "https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/mcp.md",
+    "overview": "https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/README.md"
+  },
+  "apiCatalog": "https://keepcooking.app/.well-known/api-catalog"
+}

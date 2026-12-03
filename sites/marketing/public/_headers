@@ -1,0 +1,12 @@
+# Cloudflare Pages _headers: advertise LLM discovery files (llms.txt v2.1 Link relations + RFC 9727 api-catalog).
+/
+  Link: </llms.txt>; rel="describedby"; type="text/markdown", </.well-known/api-catalog>; rel="api-catalog"
+  X-Llms-Txt: /llms.txt
+/llms.txt
+  Content-Type: text/markdown; charset=utf-8
+/.well-known/api-catalog
+  Content-Type: application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"
+  Access-Control-Allow-Origin: *
+/.well-known/agent.json
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *

@@ -1,0 +1,34 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://keepcooking.app/.well-known/api-catalog",
+      "item": [
+        {
+          "href": "https://keepcooking.app/api",
+          "title": "Keep Cooking API"
+        }
+      ]
+    },
+    {
+      "anchor": "https://keepcooking.app/api",
+      "service-desc": [
+        {
+          "href": "https://keepcooking.app/api/openapi.json",
+          "type": "application/vnd.oai.openapi+json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://keepcooking.app/api/llms.txt",
+          "type": "text/markdown"
+        }
+      ],
+      "status": [
+        {
+          "href": "https://keepcooking.app/api/health",
+          "type": "application/json"
+        }
+      ]
+    }
+  ]
+}

@@ -61,6 +61,193 @@ export function bytesToHex(bytes) {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Compact invite prefix (PR #74 transport): `kc3.<base64url-nopad(payload)>`. */
+export const INVITE_COMPACT_PREFIX = 'kc3.';
+const INVITE_COMPACT_VERSION = 0x03;
+
+/** Strict suffix alphabet: base64url, no padding. `+`, `/`, `=` reject. */
+const INVITE_COMPACT_ALPHABET = /^[A-Za-z0-9\-_]+$/;
+
+/** Parsers strip OUTER ASCII whitespace only (space, \t, \n, \r, \f, \v).
+ * Interior or non-ASCII whitespace is never stripped: it fails the strict
+ * alphabet above and the code is rejected — same rule as iOS
+ * (E2EInviteCompact.swift), Android (SyncCrypto.kt), and web (e2e.ts). */
+const OUTER_ASCII_WHITESPACE = /^[\t\n\f\r \v]+|[\t\n\f\r \v]+$/g;
+
+function notInvite() {
+  return new Error('That text is not a Keep Cooking invite code.');
+}
+
+/**
+ * Decode a compact `kc3.` invite into `{syncCode, householdId,
+ * endpointHint?}`. Payload bytes are `u8 version 0x03 || u8 hidLen || hid
+ * UTF-8 || 32 raw sync bytes || u8 hintLen || hint UTF-8`. kid/hash are NOT
+ * carried — callers recompute them via deriveAll(syncCode, householdId),
+ * exactly like the apps (which accept only through their verify gates).
+ * The returned syncCode is canonical standard-base64 (padded), so it feeds
+ * deriveAll directly. Throws on any structural failure.
+ */
+export function parseCompactInvite(text) {
+  const trimmed = String(text).replace(OUTER_ASCII_WHITESPACE, '');
+  if (!trimmed.startsWith(INVITE_COMPACT_PREFIX)) throw notInvite();
+  const suffix = trimmed.slice(INVITE_COMPACT_PREFIX.length);
+  if (!INVITE_COMPACT_ALPHABET.test(suffix)) throw notInvite();
+  let payload;
+  try {
+    const std = suffix.replace(/-/g, '+').replace(/_/g, '/');
+    payload = b64ToBytes(std + '='.repeat((4 - (std.length % 4)) % 4));
+  } catch {
+    throw notInvite();
+  }
+  if (payload.length < 1 + 1 + 1 + 32 + 1 || payload[0] !== INVITE_COMPACT_VERSION) throw notInvite();
+  const hidLen = payload[1];
+  if (hidLen === 0 || payload.length < 1 + 1 + hidLen + 32 + 1) throw notInvite();
+  let o = 2;
+  const hidBytes = payload.slice(o, o + hidLen); o += hidLen;
+  const rawSync = payload.slice(o, o + 32); o += 32;
+  const hintLen = payload[o++];
+  if (payload.length !== o + hintLen) throw notInvite();
+  const fatal = new TextDecoder('utf-8', { fatal: true });
+  let householdId;
+  let hint;
+  try {
+    householdId = fatal.decode(hidBytes);
+    hint = fatal.decode(payload.slice(o, o + hintLen));
+  } catch {
+    throw notInvite();
+  }
+  if (!householdId) throw notInvite();
+  const out = { syncCode: bytesToB64(rawSync), householdId };
+  if (hint) out.endpointHint = hint;
+  return out;
+}
+
+/**
+ * Accept any invite form and return `{syncCode, householdId|null,
+ * endpointHint?}`: a `kc3.` compact code, a legacy v2 JSON bundle
+ * (`{v:"2", householdId, syncCode, …}`), or a raw syncCode (householdId
+ * null — the caller must supply the label explicitly). Framing and UTF-8
+ * are strictly validated, but no crypto is checked: kc3 carries no kid/hash,
+ * so (like the raw-syncCode path) a well-formed-but-foreign input just
+ * derives a wrong, empty bucket — enrollment itself is the capability check.
+ *
+ * SECURITY: the endpointHint is unauthenticated transport (anyone who can
+ * hand you an invite string chooses it). Never let it silently select the
+ * server — see resolveInviteBase, which requires explicit opt-in.
+ */
+export function parseInvite(input) {
+  const trimmed = String(input ?? '').replace(OUTER_ASCII_WHITESPACE, '');
+  if (!trimmed) throw notInvite();
+  if (trimmed.startsWith(INVITE_COMPACT_PREFIX)) return parseCompactInvite(trimmed);
+  if (trimmed.startsWith('{')) {
+    let obj;
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      throw notInvite();
+    }
+    if (!obj || obj.v !== '2' || typeof obj.householdId !== 'string' || !obj.householdId
+      || typeof obj.syncCode !== 'string' || !obj.syncCode) throw notInvite();
+    const out = { syncCode: obj.syncCode, householdId: obj.householdId };
+    if (typeof obj.endpointHint === 'string' && obj.endpointHint) out.endpointHint = obj.endpointHint;
+    return out;
+  }
+  return { syncCode: trimmed, householdId: null };
+}
+
+/** Local-dev default base (no TLS): used only when no explicit base and no
+ * invite hint apply. */
+export const LOCAL_DEV_BASE = 'http://127.0.0.1:8787/api';
+
+/**
+ * Decide which server base to enroll against, securely by default.
+ *
+ * Precedence: explicitBase > invite hint (ONLY with allowHint opt-in) >
+ * local-dev default. An invite hint with no explicit base and no opt-in
+ * THROWS naming the hint: the hint is unauthenticated transport, and a
+ * tampered invite would otherwise redirect enrollment — and the bearer
+ * token minted from it — to an attacker's server (credential
+ * open-redirect). Callers obtain opt-in via an explicit user action
+ * (quickstart: --use-invite-hint / KEEPCOOKING_USE_HINT=1) after showing
+ * the user exactly which server the hint names.
+ *
+ * The hint is validated HERE (not just in quickstart): https only, http
+ * only for local hosts — exported consumers may pass the result straight
+ * to setupAgent, so an http:// or ftp:// hint must never come back, even
+ * with opt-in. quickstart re-validates (query/fragment/whitespace) as a
+ * second gate.
+ *
+ * Returns `{base, source}` where source is 'explicit' | 'invite hint' |
+ * 'default'. Throws when a decision cannot be made safely.
+ */
+export function resolveInviteBase(explicitBase, endpointHint, allowHint) {
+  if (explicitBase) return { base: explicitBase, source: 'explicit' };
+  if (endpointHint) {
+    const hint = checkHintUrl(endpointHint);
+    if (allowHint) return { base: hint, source: 'invite hint' };
+    throw new Error(
+      `The invite names server ${shqHint(hint)}, but no explicit base was given.`
+      + ` The hint is unauthenticated — a tampered invite could redirect your credentials`
+      + ` elsewhere. Verify it, then either set BASE=${shqHint(hint)} (or --base) explicitly`
+      + ` or re-run with --use-invite-hint (KEEPCOOKING_USE_HINT=1) to accept this hint.`,
+    );
+  }
+  return { base: LOCAL_DEV_BASE, source: 'default' };
+}
+
+/** True for loopback / local-development hostnames (http allowed). */
+function isLocalHost(host) {
+  const h = String(host).toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.local') || h.endsWith('.localhost');
+}
+
+/**
+ * Validate an unauthenticated hint URL for use as a server base: https, or
+ * http on a local host. Returns the unchanged input. Throws otherwise, so
+ * ftp://, public http://, and non-URL hints can never become a base.
+ */
+function checkHintUrl(hint) {
+  if (/[\s'"]/.test(hint)) {
+    throw new Error(`The invite names a server value that is not a plain URL (whitespace or quotes) — set BASE explicitly to a verified server.`);
+  }
+  let url;
+  try {
+    url = new URL(hint);
+  } catch {
+    throw new Error(`The invite names server ${shqHint(hint)}, which is not a valid URL — set BASE explicitly to a verified server.`);
+  }
+  if (url.protocol === 'https:') return checkedHint(hint, url);
+  if (url.protocol === 'http:' && isLocalHost(url.hostname)) return checkedHint(hint, url);
+  throw new Error(
+    `The invite names server ${shqHint(hint)}, which is not an acceptable base`
+    + ` (https required; http only for local hosts) — set BASE explicitly to a verified server.`,
+  );
+}
+
+/**
+ * Query strings and fragments are never part of a base: setupAgent would
+ * append /api to a malformed enrollment URL. Rejected here (shared
+ * validator) and again in quickstart's own base check (which also covers
+ * explicit --base values that never pass through here).
+ */
+function checkedHint(hint, url) {
+  if (url.search || url.hash) {
+    throw new Error(`The invite names a server with a query or fragment (${shqHint(hint)}) — set BASE explicitly to a verified server origin + /api path.`);
+  }
+  return hint;
+}
+
+/**
+ * Shell- and terminal-safe display of an unauthenticated value: control
+ * characters stripped (no ANSI spoofing / line-break injection), wrapped in
+ * POSIX single quotes with embedded quotes escaped — safe to print and, if
+ * the user verifies it, to paste.
+ */
+function shqHint(v) {
+  const clean = String(v).replace(/[\x00-\x1f\x7f]/g, '');
+  return `'${clean.replace(/'/g, `'\\''`)}'`;
+}
+
 async function hkdf(ikmStr, salt, info) {
   const ikm = await crypto.subtle.importKey('raw', enc.encode(ikmStr), 'HKDF', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
@@ -224,4 +411,24 @@ export function agentFetch(base, token) {
     }
     return { status: res.status, json, text };
   };
+}
+
+/**
+ * One-call key setup (the encryption-key simplification): from the syncCode
+ * + household label alone, derive kid/householdHash/token/verifier/dataKey,
+ * enroll, and verify with /agent/status. Returns everything the
+ * agent needs (token + dataKey + api helper). The syncCode never leaves the
+ * caller — the wire carries only derived values: householdHash +
+ * householdId label (enrollment binding), the verifier hash, and the token
+ * as the x-agent-token bearer. Never run this against an untrusted base URL.
+ */
+export async function setupAgent(base, syncCode, householdId) {
+  const derived = await deriveAll(syncCode, householdId);
+  const clean = String(base).replace(/\/$/, '');
+  const apiBase = clean.endsWith('/api') ? clean : `${clean}/api`;
+  await enroll(apiBase, { householdHash: derived.householdHash, householdId, verifier: derived.verifier });
+  const api = agentFetch(apiBase, derived.token);
+  const status = await api('GET', '/agent/status');
+  if (status.status !== 200) throw new Error(`agent status failed: ${status.status} ${status.text}`);
+  return { ...derived, householdId, apiBase, api, status: status.json };
 }

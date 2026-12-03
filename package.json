@@ -1,5 +1,8 @@
 {
   "name": "keep-cooking",
   "private": true,
-  "workspaces": ["api", "packages/contracts", "apps/web"]
+  "workspaces": ["api", "packages/contracts", "apps/web"],
+  "scripts": {
+    "agent:quickstart": "node docs/agents/quickstart.mjs"
+  }
 }

@@ -25,6 +25,32 @@ paths:
       responses:
         '200':
           description: OpenAPI JSON (must match packages/contracts/openapi.json)
+  /llms.txt:
+    get:
+      operationId: llmsTxt
+      description: >-
+        Curated LLM entry-point (llms.txt v2.1): auth, REST + MCP pointers, and
+        machine-readable contract links. Public, no auth. Same content as the
+        origin-root /llms.txt.
+      responses:
+        '200':
+          description: Markdown index for LLM agents
+          content:
+            text/markdown:
+              schema: { type: string }
+  /agent/card:
+    get:
+      operationId: agentCard
+      description: >-
+        JSON discovery card (NOT an A2A agent card): REST + MCP endpoints,
+        OpenAPI/llms.txt/api-catalog pointers, and the key-only auth flow.
+        Public, no auth.
+      responses:
+        '200':
+          description: agent discovery card
+          content:
+            application/json:
+              schema: { type: object }
   /agent/enroll:
     post:
       operationId: agentEnroll

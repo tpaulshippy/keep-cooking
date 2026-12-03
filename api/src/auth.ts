@@ -335,7 +335,21 @@ export function agentAttach(store: Store) {
     // Missing header → non-agent path. A PRESENT header (even empty) must
     // verify or 401 — an empty value is not "no header" (fail closed).
     if (tok === undefined) return next();
-    if (new URL(c.req.url).pathname === '/api/health') return next();
+    const path = new URL(c.req.url).pathname;
+    // Public discovery stays open for liveness/handshake even with a bad
+    // token (omit the header instead of guessing): health, OpenAPI, llms.txt,
+    // agent card, and root well-known aliases. MCP keeps its own per-method
+    // auth (initialize/discover public, calls need a valid token).
+    if (
+      path === '/api/health' ||
+      path === '/api/openapi.json' ||
+      path === '/api/llms.txt' ||
+      path === '/api/agent/card' ||
+      path === '/llms.txt' ||
+      path === '/.well-known/api-catalog' ||
+      path === '/.well-known/agent.json'
+    )
+      return next();
     const verifier = await agentVerifierFor(tok);
     const enr = verifier ? await store.agentGetByVerifier(verifier) : null;
     if (!enr) {

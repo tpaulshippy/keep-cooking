@@ -83,6 +83,46 @@ for (const f of ["index.html", "privacy.html", "support.html", "styles.css", "na
   "img/recipes-light.jpg", "img/recipes-dark.jpg", "img/clip-light.jpg", "img/clip-dark.jpg", "img/plan-light.jpg", "img/plan-dark.jpg", "img/shop-light.jpg", "img/shop-dark.jpg"]) {
   check(`asset ${f} exists`, existsSync(join(pub, f)));
 }
+// LLM discovery: readOpt owns existence + readability + content for these
+// files, so a missing asset yields exactly one FAIL (no double-recording).
+function readOpt(rel) {
+  try {
+    return readFileSync(join(pub, rel), "utf8");
+  } catch {
+    check(`asset ${rel} exists`, false);
+    return null;
+  }
+}
+{
+  const catalog = readOpt(".well-known/api-catalog");
+  if (catalog !== null) {
+    try {
+      JSON.parse(catalog);
+      check("api-catalog is JSON", true);
+    } catch { check("api-catalog is JSON", false); }
+  }
+}
+{
+  const agent = readOpt(".well-known/agent.json");
+  if (agent !== null) {
+    try {
+      const card = JSON.parse(agent);
+      check("agent.json points at api", typeof card?.interfaces?.rest?.base === "string" && card.interfaces.rest.base.includes("/api"));
+    } catch { check("agent.json points at api", false); }
+  }
+}
+{
+  const llms = readOpt("llms.txt");
+  if (llms !== null) {
+    check("llms.txt has H1 + Base URL + OpenAPI link", llms.startsWith("# ") && llms.includes("Base URL:") && llms.includes("/openapi.json"));
+  }
+}
+{
+  const headers = readOpt("_headers");
+  if (headers !== null) {
+    check("_headers advertises llms.txt + api-catalog", headers.includes('rel="describedby"') && headers.includes('rel="api-catalog"'));
+  }
+}
 
 // Build: clear dist/ first (no stale files), then copy public/ -> dist/
 rmSync(dist, { recursive: true, force: true });
