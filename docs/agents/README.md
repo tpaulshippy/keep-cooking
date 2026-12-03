@@ -7,22 +7,27 @@ clip/ingest, share, export, sync pull/push.
 
 ## 60-second quickstart (the key, simplified)
 
-Two inputs, one command — no manual KDF, no copy-paste of hashes:
+One invite, one command — no manual KDF, no copy-paste of hashes:
 
 ```bash
-read -rs -p 'syncCode: ' KEEPCOOKING_KEY && export KEEPCOOKING_KEY && echo
-export KEEPCOOKING_HOUSEHOLD='<householdId from the invite bundle>' BASE='https://<your-worker>/api'
+read -rs -p 'invite code: ' KEEPCOOKING_INVITE && export KEEPCOOKING_INVITE && echo
+export BASE='https://<your-worker>/api'
 npm run agent:quickstart
-# non-interactive: KEEPCOOKING_KEY='<syncCode>' KEEPCOOKING_HOUSEHOLD='<householdId>' BASE='https://<your-worker>/api' npm run agent:quickstart
-# (--syncCode/--household/--base flags exist but --syncCode lands in shell
-# history — prefer the env var. The household label is required; http://
-# bases are allowed only for local dev hosts.)
+# non-interactive: KEEPCOOKING_INVITE='<kc3.… or v2 JSON>' BASE='https://<your-worker>/api' npm run agent:quickstart
+# (--invite/--syncCode/--household/--base flags exist but secret-bearing flags
+# land in shell history — prefer the env vars. The kc3. copy code and legacy
+# v2 JSON bundle carry the household label + server hint; an explicit
+# --household must match the invite's label, an explicit --base wins,
+# otherwise the hint is used. Raw syncCode still works but then the household
+# label is required explicitly. http:// bases are allowed only for local dev.)
 ```
 
 It runs the single `setupAgent(base, syncCode, householdId)` call from
-[`lib.mjs`](./lib.mjs): derives kid/householdHash/token/verifier/dataKey
-locally, enrolls (sending householdHash + label + verifier — never the
-syncCode), checks `/agent/status`, and prints the token + REST/MCP probes.
+[`lib.mjs`](./lib.mjs) — after `parseInvite` accepts the `kc3.` copy code
+(Settings → Connect a new device), the legacy v2 JSON bundle, or a raw
+syncCode: derives kid/householdHash/token/verifier/dataKey locally, enrolls
+(sending householdHash + label + verifier — never the syncCode),
+checks `/agent/status`, and prints the token + REST/MCP probes.
 Crypto is unchanged (`smidgen-*` domain separators are frozen — renaming
 orphans buckets).
 

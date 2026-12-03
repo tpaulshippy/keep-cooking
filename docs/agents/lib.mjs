@@ -61,6 +61,95 @@ export function bytesToHex(bytes) {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Compact invite prefix (PR #74 transport): `kc3.<base64url-nopad(payload)>`. */
+export const INVITE_COMPACT_PREFIX = 'kc3.';
+const INVITE_COMPACT_VERSION = 0x03;
+
+/** Strict suffix alphabet: base64url, no padding. `+`, `/`, `=` reject. */
+const INVITE_COMPACT_ALPHABET = /^[A-Za-z0-9\-_]+$/;
+
+/** Parsers strip OUTER ASCII whitespace only (space, \t, \n, \r, \f, \v).
+ * Interior or non-ASCII whitespace is never stripped: it fails the strict
+ * alphabet above and the code is rejected — same rule as iOS
+ * (E2EInviteCompact.swift), Android (SyncCrypto.kt), and web (e2e.ts). */
+const OUTER_ASCII_WHITESPACE = /^[\t\n\f\r \v]+|[\t\n\f\r \v]+$/g;
+
+function notInvite() {
+  return new Error('That text is not a Keep Cooking invite code.');
+}
+
+/**
+ * Decode a compact `kc3.` invite into `{syncCode, householdId,
+ * endpointHint?}`. Payload bytes are `u8 version 0x03 || u8 hidLen || hid
+ * UTF-8 || 32 raw sync bytes || u8 hintLen || hint UTF-8`. kid/hash are NOT
+ * carried — callers recompute them via deriveAll(syncCode, householdId),
+ * exactly like the apps (which accept only through their verify gates).
+ * The returned syncCode is canonical standard-base64 (padded), so it feeds
+ * deriveAll directly. Throws on any structural failure.
+ */
+export function parseCompactInvite(text) {
+  const trimmed = String(text).replace(OUTER_ASCII_WHITESPACE, '');
+  if (!trimmed.startsWith(INVITE_COMPACT_PREFIX)) throw notInvite();
+  const suffix = trimmed.slice(INVITE_COMPACT_PREFIX.length);
+  if (!INVITE_COMPACT_ALPHABET.test(suffix)) throw notInvite();
+  let payload;
+  try {
+    const std = suffix.replace(/-/g, '+').replace(/_/g, '/');
+    payload = b64ToBytes(std + '='.repeat((4 - (std.length % 4)) % 4));
+  } catch {
+    throw notInvite();
+  }
+  if (payload.length < 1 + 1 + 1 + 32 + 1 || payload[0] !== INVITE_COMPACT_VERSION) throw notInvite();
+  const hidLen = payload[1];
+  if (hidLen === 0 || payload.length < 1 + 1 + hidLen + 32 + 1) throw notInvite();
+  let o = 2;
+  const hidBytes = payload.slice(o, o + hidLen); o += hidLen;
+  const rawSync = payload.slice(o, o + 32); o += 32;
+  const hintLen = payload[o++];
+  if (payload.length !== o + hintLen) throw notInvite();
+  const fatal = new TextDecoder('utf-8', { fatal: true });
+  let householdId;
+  let hint;
+  try {
+    householdId = fatal.decode(hidBytes);
+    hint = fatal.decode(payload.slice(o, o + hintLen));
+  } catch {
+    throw notInvite();
+  }
+  if (!householdId) throw notInvite();
+  const out = { syncCode: bytesToB64(rawSync), householdId };
+  if (hint) out.endpointHint = hint;
+  return out;
+}
+
+/**
+ * Accept any invite form and return `{syncCode, householdId|null,
+ * endpointHint?}`: a `kc3.` compact code, a legacy v2 JSON bundle
+ * (`{v:"2", householdId, syncCode, …}`), or a raw syncCode (householdId
+ * null — the caller must supply the label explicitly). Framing and UTF-8
+ * are strictly validated, but no crypto is checked: kc3 carries no kid/hash,
+ * wrong, empty bucket — enrollment itself is the capability check.
+ */
+export function parseInvite(input) {
+  const trimmed = String(input ?? '').replace(OUTER_ASCII_WHITESPACE, '');
+  if (!trimmed) throw notInvite();
+  if (trimmed.startsWith(INVITE_COMPACT_PREFIX)) return parseCompactInvite(trimmed);
+  if (trimmed.startsWith('{')) {
+    let obj;
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      throw notInvite();
+    }
+    if (!obj || obj.v !== '2' || typeof obj.householdId !== 'string' || !obj.householdId
+      || typeof obj.syncCode !== 'string' || !obj.syncCode) throw notInvite();
+    const out = { syncCode: obj.syncCode, householdId: obj.householdId };
+    if (typeof obj.endpointHint === 'string' && obj.endpointHint) out.endpointHint = obj.endpointHint;
+    return out;
+  }
+  return { syncCode: trimmed, householdId: null };
+}
+
 async function hkdf(ikmStr, salt, info) {
   const ikm = await crypto.subtle.importKey('raw', enc.encode(ikmStr), 'HKDF', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(

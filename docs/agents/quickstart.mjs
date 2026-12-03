@@ -2,24 +2,32 @@
 //
 // Before: derive kid, householdHash, token, verifier by hand (node -e x3),
 // POST /agent/enroll with the verifier, then GET /agent/status to confirm.
-// Now: one script, two inputs (syncCode + household label), zero secrets on
-// disk. The syncCode never leaves this machine: enrollment sends the derived
+// Now: one script, one invite (or syncCode + household label), zero secrets
+// on disk. The syncCode never leaves this machine: enrollment sends the derived
 // householdHash + householdId label + verifier hash, and the derived token is
 // presented as the x-agent-token bearer afterwards. It is still secret
 // material — treat the printed token like a password.
 //
-// Preferred usage (key stays out of shell history and process args):
-//   read -rs -p 'syncCode: ' KEEPCOOKING_KEY && export KEEPCOOKING_KEY && echo
-//   export KEEPCOOKING_HOUSEHOLD='<householdId from the invite bundle>'
+// Preferred usage (nothing secret in shell history or process args):
+//   read -rs -p 'invite code: ' KEEPCOOKING_INVITE && export KEEPCOOKING_INVITE && echo
 //   export BASE='https://<your-worker>/api'
 //   node docs/agents/quickstart.mjs
 //
-// Flags (--syncCode/--household/--base) are accepted for non-interactive use,
-// but --syncCode lands in shell history — prefer the env var. The household
-// label is required (no default): enrolling the wrong bucket prints success
-// and locks you out of the intended household. Bases must be https, except
-// local development hosts (localhost, 127.0.0.1, ::1, *.local).
-import { setupAgent } from './lib.mjs';
+// The invite can be the `kc3.` copy code from Settings → Connect a new device
+// or the legacy v2 JSON bundle — household label and server hint are read
+// from it. Raw-syncCode usage still works (then the household label is
+// required explicitly):
+//   read -rs -p 'syncCode: ' KEEPCOOKING_KEY && export KEEPCOOKING_KEY && echo
+//   export KEEPCOOKING_HOUSEHOLD='<householdId>' BASE='https://<your-worker>/api'
+//   node docs/agents/quickstart.mjs
+//
+// Flags (--invite/--syncCode/--household/--base) are accepted for non-interactive
+// use, but --syncCode/--invite land in shell history — prefer the env vars.
+// An explicit --household must match the invite's label (mismatch exits 2);
+// an explicit --base/BASE wins, otherwise the invite's endpoint hint is used,
+// otherwise the local-dev default. Bases must be https, except local
+// development hosts (localhost, 127.0.0.1, ::1, *.local).
+import { parseInvite, setupAgent } from './lib.mjs';
 
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
@@ -75,26 +83,59 @@ function requireValue(name, value) {
   return undefined;
 }
 
-const RAW_BASE = requireValue('base', arg('base')) || process.env.BASE || 'http://127.0.0.1:8787/api';
-const BASE = normalizeBase(RAW_BASE);
-const KEY = requireValue('syncCode', arg('syncCode')) || requireValue('key', arg('key')) || process.env.KEEPCOOKING_KEY;
-const HOUSEHOLD = requireValue('household', arg('household')) || process.env.KEEPCOOKING_HOUSEHOLD;
+const RAW_BASE = requireValue('base', arg('base')) || process.env.BASE || null;
+let BASE;
+let baseSource = 'default';
+// Key input: --invite/KEEPCOOKING_INVITE wins; a kc3./JSON value pasted as
+// the syncCode is auto-detected (pasting a copy code where the raw key was
+// expected used to enroll a wrong bucket — now it just works).
+let INVITE = requireValue('invite', arg('invite')) || process.env.KEEPCOOKING_INVITE || null;
+let KEY = requireValue('syncCode', arg('syncCode')) || requireValue('key', arg('key')) || process.env.KEEPCOOKING_KEY;
+let inviteParsed = null;
+if (!INVITE && KEY && /^\s*(kc3\.|\{)/.test(KEY)) {
+  INVITE = KEY;
+  KEY = null;
+}
+if (INVITE) {
+  try {
+    inviteParsed = parseInvite(INVITE);
+  } catch (e) {
+    console.error(`Invalid invite: ${e.message} (expected the kc3. copy code, the legacy v2 JSON bundle, or a raw syncCode).`);
+    process.exit(2);
+  }
+  KEY = inviteParsed.syncCode;
+}
+const EXPLICIT_HH = requireValue('household', arg('household')) || process.env.KEEPCOOKING_HOUSEHOLD || null;
+if (inviteParsed && EXPLICIT_HH && EXPLICIT_HH !== inviteParsed.householdId) {
+  console.error(`--household/KEEPCOOKING_HOUSEHOLD (${EXPLICIT_HH}) does not match the invite's label (${inviteParsed.householdId}) — refusing to enroll the wrong bucket.`);
+  process.exit(2);
+}
+const HOUSEHOLD = EXPLICIT_HH || (inviteParsed ? inviteParsed.householdId : null);
+if (RAW_BASE) {
+  BASE = normalizeBase(RAW_BASE);
+  baseSource = 'explicit';
+} else if (inviteParsed && inviteParsed.endpointHint) {
+  BASE = normalizeBase(inviteParsed.endpointHint);
+  baseSource = 'invite hint';
+} else {
+  BASE = normalizeBase('http://127.0.0.1:8787/api');
+}
 
-if (arg('syncCode') || arg('key')) {
-  console.error('warning: --syncCode puts the key in shell history and process args; prefer KEEPCOOKING_KEY (e.g. read -rs -p "syncCode: " KEEPCOOKING_KEY).');
+if (arg('syncCode') || arg('key') || arg('invite')) {
+  console.error('warning: --syncCode/--invite puts secrets in shell history and process args; prefer KEEPCOOKING_KEY / KEEPCOOKING_INVITE (e.g. read -rs -p "invite code: " KEEPCOOKING_INVITE).');
 }
 
 if (!KEY) {
-  console.error('Missing syncCode. Set KEEPCOOKING_KEY (e.g. read -rs -p "syncCode: " KEEPCOOKING_KEY && export KEEPCOOKING_KEY) — from the app recovery kit.');
+  console.error('Missing invite or syncCode. Paste the kc3. copy code (KEEPCOOKING_INVITE) or set KEEPCOOKING_KEY — from Settings → Connect a new device, or the app recovery kit.');
   process.exit(2);
 }
 if (!HOUSEHOLD) {
-  console.error('Missing household label. Pass --household <id> or KEEPCOOKING_HOUSEHOLD=<id> (from the invite bundle) — there is no default, enrolling the wrong bucket locks you out of the intended household.');
+  console.error('Missing household label. Pass --household <id> or KEEPCOOKING_HOUSEHOLD=<id> — there is no default, enrolling the wrong bucket locks you out of the intended household.');
   process.exit(2);
 }
 
 const s = await setupAgent(BASE, KEY, HOUSEHOLD);
-console.log(`ok enrolled household "${s.householdId}" (hashPrefix8=${s.hashPrefix8}, kid=${s.kid})`);
+console.log(`ok enrolled household "${s.householdId}" (hashPrefix8=${s.hashPrefix8}, kid=${s.kid}) via base from ${baseSource}`);
 console.log(`syncCode never sent — server stores the verifier hash plus the householdHash/label binding.`);
 console.log(``);
 console.log(`export TOKEN=${shq(s.token)}`);
