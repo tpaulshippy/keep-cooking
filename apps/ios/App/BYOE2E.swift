@@ -198,9 +198,15 @@ public func e2eInviteBundleCompact(householdId: String, endpointHint: String?) -
 /// passes through verbatim.
 struct InviteQRImage: View {
     let payload: String
+    /// Cached render: generating the CIContext + UIImage inside `body`
+    /// rebuilt the QR on EVERY state change in the sheet (e.g. tapping
+    /// Copy flips `inviteCopied` upstream), which visibly flickered and
+    /// read as "the QR changed". The payload itself is stable — so render
+    /// once per payload and reuse the image across re-renders.
+    @State private var cached: UIImage?
     var body: some View {
         Group {
-            if let img = makeQR(canonicalPayload) {
+            if let img = cached {
                 Image(uiImage: img)
                     .interpolation(.none)
                     .resizable()
@@ -216,6 +222,8 @@ struct InviteQRImage: View {
                     description: Text("Use manual copy instead."))
             }
         }
+        .onAppear { cached = makeQR(canonicalPayload) }
+        .onChange(of: payload) { cached = makeQR(canonicalPayload) }
     }
 
     /// Canonical payload for QR render: strip whitespace/grouping ONLY for

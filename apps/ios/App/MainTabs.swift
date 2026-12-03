@@ -2384,17 +2384,62 @@ fileprivate func inviteCanonicalString(_ s: String) -> String {
     return t.filter { !$0.isWhitespace }
 }
 
+/// Handed to the Connect sheet AT presentation so its first paint already
+/// carries the real bundle. (The old `showQR`-bool sheet snapshotted the
+/// previous empty/stale `inviteBundle` because code + flag were set in the
+/// same action, painting a bogus QR until a re-render corrected it.)
+/// Fresh `id` per tap also gives the sheet content fresh view identity.
+fileprivate struct InviteShare: Identifiable {
+    let id = UUID()
+    let code: String
+}
+
+/// Connect-sheet content. Takes the code as init input (never reads a
+/// parent-owned string that could lag the presentation), so the QR's first
+/// paint is the real bundle. `copied` lives here so it resets every open.
+fileprivate struct InviteShareSheet: View {
+    let code: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
+    var body: some View {
+        NavigationStack {
+            List {
+                InviteQRImage(payload: code)
+                    .frame(maxWidth: .infinity, minHeight: 280)
+                Section {
+                    Button(copied ? "Copied ✓" : "Copy code") {
+                        #if os(iOS)
+                        UIPasteboard.general.string = inviteCanonicalString(code)
+                        #endif
+                        copied = true
+                    }
+                    Text("Copies a short code — paste it on your second device under Devices → Join with code.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section {
+                    Text("Short code — send it to your second device out-of-band (Messages, Mail, AirDrop), then paste it there under Devices → Join with code.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Connect a new device")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var syncing = false
     // Devices sharing (E2E invite; the syncCode itself
     // lives only in the Keychain and never surfaces here)
     @State private var householdName: String = E2EKeyStore.loadMetadata()?.householdId ?? "hh-demo"
-    @State private var inviteBundle: String = ""
-    @State private var inviteCopied: Bool = false
+    @State private var inviteShare: InviteShare? = nil
     @State private var pasteInput: String = ""
     @State private var joinResult: String = ""
-    @State private var showQR = false
     @State private var devicePrefix: String? = E2EKeyStore.loadMetadata().map { String($0.hash.prefix(8)) }
     /// Join staged for explicit confirmation when this device already has a
     /// key that may hold synced data — joining replaces it.
@@ -2442,41 +2487,14 @@ struct SettingsView: View {
                     let hint = hasCustomServer ? effectiveBaseURL : nil
                     if let bundle = e2eInviteBundleCompact(householdId: householdName, endpointHint: hint)
                         ?? e2eInviteBundleJSON(householdId: householdName, endpointHint: hint) {
-                        inviteBundle = bundle
-                        inviteCopied = false
+                        inviteShare = InviteShare(code: bundle)
                         refreshE2EState()
-                        showQR = true
                     } else {
                         joinResult = "Could not access the Keychain — invite unavailable."
                     }
                 }
-                .sheet(isPresented: $showQR) {
-                    NavigationStack {
-                        List {
-                            InviteQRImage(payload: inviteBundle)
-                                .frame(maxWidth: .infinity, minHeight: 280)
-                            Section("Copy code") {
-                                Button(inviteCopied ? "Copied ✓" : "Copy code") {
-                                    #if os(iOS)
-                                    UIPasteboard.general.string = inviteCanonicalString(inviteBundle)
-                                    #endif
-                                    inviteCopied = true
-                                }
-                                Text("Copies a short code — paste it on your second device under Devices → Join with code.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Section {
-                                Text("Short code — send it to your second device out-of-band (Messages, Mail, AirDrop), then paste it there under Devices → Join with code.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        .navigationTitle("Connect a new device")
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { showQR = false }
-                            }
-                        }
-                    }
+                .sheet(item: $inviteShare) { share in
+                    InviteShareSheet(code: share.code)
                 }
                 TextField("Paste code to join", text: $pasteInput, axis: .vertical)
                     .textInputAutocapitalization(.never)
