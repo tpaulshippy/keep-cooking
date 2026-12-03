@@ -33,8 +33,30 @@ describe('resolveInviteBase (hint is unauthenticated — opt-in required)', () =
     expect(resolveInviteBase(null, 'https://h.example/api', true)).toEqual({
       base: 'https://h.example/api', source: 'invite hint',
     });
+    expect(resolveInviteBase(null, 'http://localhost:8787/api', true)).toEqual({
+      base: 'http://localhost:8787/api', source: 'invite hint',
+    });
     expect(() => resolveInviteBase(null, 'https://h.example/api', false)).toThrow(/h\.example/);
     expect(() => resolveInviteBase(undefined, 'https://h.example/api', undefined)).toThrow(/--use-invite-hint/);
+  });
+
+  it('rejects non-https / non-local hints even with opt-in (exported-consumer gate)', () => {
+    for (const bad of [
+      'http://evil.example/api', // public http
+      'ftp://h.example/x', // non-HTTP scheme
+      'not a url', // whitespace + not a URL
+      'https://h.example/api\nINJECTED: yes', // terminal line-break injection
+      "https://h.example/'", // quote (shell-unsafe)
+    ]) {
+      expect(() => resolveInviteBase(null, bad, true), bad).toThrow();
+    }
+    // The refusal message is shell- and terminal-safe (no raw control chars).
+    try {
+      resolveInviteBase(null, 'https://h.example/\x1b[31mRED', false);
+      expect.unreachable('must throw');
+    } catch (e) {
+      expect(e.message).not.toMatch(/[\x00-\x1f\x7f]/);
+    }
   });
 
   it('falls back to the local-dev default with no hint', () => {

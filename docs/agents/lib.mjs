@@ -171,21 +171,68 @@ export const LOCAL_DEV_BASE = 'http://127.0.0.1:8787/api';
  * (quickstart: --use-invite-hint / KEEPCOOKING_USE_HINT=1) after showing
  * the user exactly which server the hint names.
  *
+ * The hint is validated HERE (not just in quickstart): https only, http
+ * only for local hosts — exported consumers may pass the result straight
+ * to setupAgent, so an http:// or ftp:// hint must never come back, even
+ * with opt-in. quickstart re-validates (query/fragment/whitespace) as a
+ * second gate.
+ *
  * Returns `{base, source}` where source is 'explicit' | 'invite hint' |
  * 'default'. Throws when a decision cannot be made safely.
  */
 export function resolveInviteBase(explicitBase, endpointHint, allowHint) {
   if (explicitBase) return { base: explicitBase, source: 'explicit' };
   if (endpointHint) {
-    if (allowHint) return { base: endpointHint, source: 'invite hint' };
+    const hint = checkHintUrl(endpointHint);
+    if (allowHint) return { base: hint, source: 'invite hint' };
     throw new Error(
-      `The invite names server ${endpointHint}, but no explicit base was given.`
+      `The invite names server ${shqHint(hint)}, but no explicit base was given.`
       + ` The hint is unauthenticated — a tampered invite could redirect your credentials`
-      + ` elsewhere. Verify it, then either set BASE='${endpointHint}' (or --base) explicitly`
+      + ` elsewhere. Verify it, then either set BASE=${shqHint(hint)} (or --base) explicitly`
       + ` or re-run with --use-invite-hint (KEEPCOOKING_USE_HINT=1) to accept this hint.`,
     );
   }
   return { base: LOCAL_DEV_BASE, source: 'default' };
+}
+
+/** True for loopback / local-development hostnames (http allowed). */
+function isLocalHost(host) {
+  const h = String(host).toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.local') || h.endsWith('.localhost');
+}
+
+/**
+ * Validate an unauthenticated hint URL for use as a server base: https, or
+ * http on a local host. Returns the unchanged input. Throws otherwise, so
+ * ftp://, public http://, and non-URL hints can never become a base.
+ */
+function checkHintUrl(hint) {
+  if (/[\s'"]/.test(hint)) {
+    throw new Error(`The invite names a server value that is not a plain URL (whitespace or quotes) — set BASE explicitly to a verified server.`);
+  }
+  let url;
+  try {
+    url = new URL(hint);
+  } catch {
+    throw new Error(`The invite names server ${shqHint(hint)}, which is not a valid URL — set BASE explicitly to a verified server.`);
+  }
+  if (url.protocol === 'https:') return hint;
+  if (url.protocol === 'http:' && isLocalHost(url.hostname)) return hint;
+  throw new Error(
+    `The invite names server ${shqHint(hint)}, which is not an acceptable base`
+    + ` (https required; http only for local hosts) — set BASE explicitly to a verified server.`,
+  );
+}
+
+/**
+ * Shell- and terminal-safe display of an unauthenticated value: control
+ * characters stripped (no ANSI spoofing / line-break injection), wrapped in
+ * POSIX single quotes with embedded quotes escaped — safe to print and, if
+ * the user verifies it, to paste.
+ */
+function shqHint(v) {
+  const clean = String(v).replace(/[\x00-\x1f\x7f]/g, '');
+  return `'${clean.replace(/'/g, `'\\''`)}'`;
 }
 
 async function hkdf(ikmStr, salt, info) {
