@@ -79,9 +79,29 @@ for (const s of ["recipes", "clip", "plan", "shop"]) {
   check(`screenshot pair ${s} light+dark`, existsSync(join(pub, `img/${s}-light.jpg`)) && existsSync(join(pub, `img/${s}-dark.jpg`)));
 }
 check("no legacy single-theme screenshots", !existsSync(join(pub, "img/recipes.jpg")) && !existsSync(join(pub, "img/clip.jpg")) && !existsSync(join(pub, "img/plan.jpg")) && !existsSync(join(pub, "img/shop.jpg")));
-for (const f of ["index.html", "privacy.html", "support.html", "styles.css", "nav.js", "favicon.svg", "og-image.svg", "og-image.png", "robots.txt", "sitemap.xml",
+for (const f of ["index.html", "privacy.html", "support.html", "styles.css", "nav.js", "favicon.svg", "og-image.svg", "og-image.png", "robots.txt", "sitemap.xml", "llms.txt", "_headers",
   "img/recipes-light.jpg", "img/recipes-dark.jpg", "img/clip-light.jpg", "img/clip-dark.jpg", "img/plan-light.jpg", "img/plan-dark.jpg", "img/shop-light.jpg", "img/shop-dark.jpg"]) {
   check(`asset ${f} exists`, existsSync(join(pub, f)));
+}
+// LLM discovery: well-known files resolve, JSON parses, Link relations present.
+for (const f of [".well-known/api-catalog", ".well-known/agent.json"]) {
+  check(`asset ${f} exists`, existsSync(join(pub, f)));
+}
+try {
+  JSON.parse(readFileSync(join(pub, ".well-known/api-catalog"), "utf8"));
+  check("api-catalog is JSON", true);
+} catch { check("api-catalog is JSON", false); }
+try {
+  const card = JSON.parse(readFileSync(join(pub, ".well-known/agent.json"), "utf8"));
+  check("agent.json points at api", typeof card?.interfaces?.rest?.base === "string" && card.interfaces.rest.base.includes("/api"));
+} catch { check("agent.json points at api", false); }
+{
+  const llms = readFileSync(join(pub, "llms.txt"), "utf8");
+  check("llms.txt has H1 + Base URL + OpenAPI link", llms.startsWith("# ") && llms.includes("Base URL:") && llms.includes("/openapi.json"));
+}
+{
+  const headers = readFileSync(join(pub, "_headers"), "utf8");
+  check("_headers advertises llms.txt + api-catalog", headers.includes('rel="describedby"') && headers.includes('rel="api-catalog"'));
 }
 
 // Build: clear dist/ first (no stale files), then copy public/ -> dist/

@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /.well-known/
+Allow: /llms.txt
 Disallow: /api/
 Disallow: /app/
 Sitemap: https://keepcooking.app/sitemap.xml

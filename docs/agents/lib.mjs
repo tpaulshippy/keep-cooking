@@ -225,3 +225,21 @@ export function agentFetch(base, token) {
     return { status: res.status, json, text };
   };
 }
+
+/**
+ * One-call key setup (the encryption-key simplification): from the syncCode
+ * + household label alone, derive kid/householdHash/token/verifier/dataKey,
+ * enroll the verifier, and verify with /agent/status. Returns everything the
+ * agent needs (token + dataKey + api helper). The syncCode never leaves the
+ * caller — only the derived verifier touches the wire.
+ */
+export async function setupAgent(base, syncCode, householdId) {
+  const derived = await deriveAll(syncCode, householdId);
+  const clean = String(base).replace(/\/$/, '');
+  const apiBase = clean.endsWith('/api') ? clean : `${clean}/api`;
+  await enroll(apiBase, { householdHash: derived.householdHash, householdId, verifier: derived.verifier });
+  const api = agentFetch(apiBase, derived.token);
+  const status = await api('GET', '/agent/status');
+  if (status.status !== 200) throw new Error(`agent status failed: ${status.status} ${status.text}`);
+  return { ...derived, householdId, apiBase, api, status: status.json };
+}

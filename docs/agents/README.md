@@ -5,6 +5,35 @@ Settings → End-to-end encryption, no password, no login, no Apple ID) can do
 everything the app can: recipes, lists, pantry, plans, menus, photos,
 clip/ingest, share, export, sync pull/push.
 
+## 60-second quickstart (the key, simplified)
+
+Two inputs, one command — no manual KDF, no copy-paste of hashes:
+
+```bash
+node docs/agents/quickstart.mjs --syncCode '<from Settings → End-to-end encryption>' --household hh-demo --base https://<your-worker>/api
+# or: KEEPCOOKING_KEY='<syncCode>' KEEPCOOKING_HOUSEHOLD=hh-demo BASE=https://<your-worker>/api node docs/agents/quickstart.mjs
+```
+
+It runs the single `setupAgent(base, syncCode, householdId)` call from
+[`lib.mjs`](./lib.mjs): derives kid/householdHash/token/verifier/dataKey
+locally, enrolls the verifier, checks `/agent/status`, and prints the token +
+REST/MCP probes. The syncCode never leaves the machine. Crypto is unchanged
+(`smidgen-*` domain separators are frozen — renaming orphans buckets).
+
+## Discoverability (how LLMs find this API)
+
+| File | Answers | URL |
+|---|---|---|
+| `llms.txt` (proposal v2.1) | LLM-readable index: auth, REST+MCP, contracts | `/api/llms.txt` (also `/llms.txt` at the origin root) |
+| API catalog (RFC 9727, standard) | Machine-readable "here are my APIs" linkset | `/.well-known/api-catalog` |
+| Agent card (compat pointer, NOT A2A) | REST+MCP endpoints + docs links as JSON | `/api/agent/card` (also `/.well-known/agent.json` at the origin root) |
+| OpenAPI | Every route + schema | `/api/openapi.json` (linked from `llms.txt` via `rel="describedby"`) |
+| MCP `server/discover` | Live handshake + cache hints | `POST /mcp` |
+
+`GET /api/openapi.json` sends `Link: </api/llms.txt>; rel="describedby"`;
+the site root sends `Link: </llms.txt>; rel="describedby", </.well-known/api-catalog>; rel="api-catalog"`.
+Prefer MCP (`tools/list` → `tools/call`) over hand-writing REST.
+
 Two interfaces, one Worker, no new infra:
 
 | Interface | Endpoint | Best for |

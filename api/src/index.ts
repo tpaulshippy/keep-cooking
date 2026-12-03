@@ -26,6 +26,7 @@ import { z } from 'zod';
 import { E2E_HASH_RE, HASH_LOG_PREFIX_LEN, validateE2EPushBatch, type EncryptedEnvelope } from './e2e';
 import { agentEnrollSchema, agentShortHash, agentVerifierFor, AGENT_TOKEN_HEADER } from './agent';
 import { handleMcp } from './mcp';
+import { buildAgentCard, buildApiBase, buildApiCatalog, buildBaseUrl, buildLlmsTxt } from './discover';
 import openApiJson from '../../packages/contracts/openapi.json';
 
 export interface Env {
@@ -169,9 +170,23 @@ export function createApp(
   // fail all later writes with 401 via authenticateDevice.
   api.post('/v2/devices/:id/revoke', async (c) => devicesRevoke(c, getStore()));
 
-  // ---------- health / openapi ----------
+  // ---------- health / openapi / discovery ----------
   api.get('/health', (c) => c.json({ ok: true, version }));
-  api.get('/openapi.json', (c) => c.json(openApiJson));
+  api.get('/openapi.json', (c) => {
+    c.header('Link', '</api/llms.txt>; rel="describedby"; type="text/markdown"');
+    return c.json(openApiJson);
+  });
+  // LLM entry-points (public, no auth — they describe how to authenticate).
+  // Single source of truth lives in api/src/discover.ts; the marketing site
+  // serves byte-identical copies at the origin root (see sites/marketing).
+  api.get('/llms.txt', (c) => {
+    const apiBase = buildApiBase(baseUrl);
+    c.header('Link', `<${apiBase}/openapi.json>; rel="describedby"; type="application/vnd.oai.openapi+json"`);
+    return c.text(buildLlmsTxt(apiBase, buildBaseUrl(baseUrl)), 200, {
+      'content-type': 'text/markdown; charset=utf-8',
+    });
+  });
+  api.get('/agent/card', (c) => c.json(buildAgentCard(buildApiBase(baseUrl), buildBaseUrl(baseUrl))));
 
   // ---------- key-only agent auth (#26) ----------
   // POST /agent/enroll binds {householdHash, householdId, verifier}. Open for
@@ -987,6 +1002,24 @@ export function createApp(
   // single tester. Clients sign exactly what they send (full /api path+query).
   // Still 1 Worker + 1 D1 + 1 R2, no new infra.
   app.route('/api', api);
+
+  // Root discovery aliases (workers.dev / local dev only — in prod the custom
+  // domain routes /.well-known/* and /llms.txt to the marketing site, which
+  // serves byte-identical copies; see sites/marketing/public).
+  app.get('/llms.txt', (c) => {
+    const apiBase = buildApiBase(baseUrl);
+    return c.text(buildLlmsTxt(apiBase, buildBaseUrl(baseUrl)), 200, {
+      'content-type': 'text/markdown; charset=utf-8',
+    });
+  });
+  app.get('/.well-known/api-catalog', (c) =>
+    c.json(buildApiCatalog(buildApiBase(baseUrl), buildBaseUrl(baseUrl)), 200, {
+      'content-type': 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"',
+    }),
+  );
+  app.get('/.well-known/agent.json', (c) =>
+    c.json(buildAgentCard(buildApiBase(baseUrl), buildBaseUrl(baseUrl))),
+  );
 
   return app;
 }

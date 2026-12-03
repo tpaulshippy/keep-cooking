@@ -1,0 +1,31 @@
+# Keep Cooking API
+
+> Keep Cooking is an MIT open-source recipe backend (recipes, plans, grocery lists, pantry, menus, clip/ingest, share, export). Agents holding ONLY the device encryption key (syncCode, no password/login) can do everything the app can via plain REST (x-agent-token) or MCP (POST /mcp).
+
+Base URL: https://keepcooking.app/api/
+
+## Start here (2 minutes)
+
+- [Agent quickstart (one command, key-only auth)](https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/quickstart.mjs): derive from syncCode + enroll + status with a single script call (single setupAgent call in lib.mjs)
+- [REST examples (curl)](https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/rest.md): enroll, recipes → plan → list, blind sync pipe
+- [MCP usage](https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/mcp.md): initialize, server/discover, tools/list, tools/call (32 tools)
+- [Agent auth + blindness scope](https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/README.md): what the server ever sees in plaintext
+
+## Machine-readable contracts
+
+- [OpenAPI (this API)](https://keepcooking.app/api/openapi.json): every REST route, schema, and auth header
+- [MCP tools/list](https://keepcooking.app/api/mcp): POST {"jsonrpc":"2.0","id":1,"method":"tools/list"} with x-agent-token
+- [Agent discovery card](https://keepcooking.app/api/agent/card): JSON pointers to REST, MCP, OpenAPI, llms.txt
+- [API catalog (RFC 9727)](https://keepcooking.app/.well-known/api-catalog): linkset to this API
+
+## Auth (key-only, no login)
+
+- [Enroll](https://github.com/tpaulshippy/keep-cooking/blob/main/docs/agents/rest.md#enroll-once-per-household-reenroll-to-rotate): POST /agent/enroll {householdHash, householdId, verifier} — server stores only the verifier hash
+- The syncCode NEVER leaves the agent machine. Derive kid / householdHash / token / verifier locally with docs/agents/lib.mjs deriveAll(syncCode, householdId). Present the token as x-agent-token.
+- Private content uses the blind pipe: encrypt locally with encryptEnvelope(dataKey, …), then PUT /v2/sync/:hash. The server stores opaque bytes only.
+
+## Rules for agents
+
+- Prefer MCP (tools/list → tools/call) over hand-writing REST; it carries the same Store validation.
+- v1 routes (/recipes, /lists, /pantry, /plans, /menus) are plaintext (legacy, out-of-scope for zero-knowledge). Use /v2/sync for private recipe content.
+- Reads are scoped to the enrolled household (out-of-scope reads are 404, never confirming existence); writes require an explicit matching householdId (403 otherwise); unknown tokens are 401.
