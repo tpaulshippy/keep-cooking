@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Context.prefsDataStore by preferencesDataStore(name = "keepcooking")
 
@@ -76,8 +77,11 @@ class AppContainer(private val context: Context) {
 
     /**
      * Opt-in demo content for the empty-state button. Idempotent (fixed seed
-     * IDs skip when present). Must be called off the main thread.
+     * IDs skip when present; tombstoned demos revive). Main-safe: blocking
+     * asset I/O runs on Dispatchers.IO.
      */
     suspend fun loadDemoSeeds(deviceId: String = "seed"): SeedLoader.Result =
-        SeedLoader(context, db, deviceId).seedIfNeeded()
+        withContext(Dispatchers.IO) {
+            SeedLoader(context, db, deviceId).seedIfNeeded()
+        }
 }

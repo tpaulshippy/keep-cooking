@@ -200,16 +200,19 @@ export class Store {
 
   /**
    * Opt-in demo content for the empty-state button. Unions the frozen
-   * contract seeds with existing records (fixed IDs skip when present).
-   * Returns the number of recipes added.
+   * contract seeds with existing records; user-deleted demos (tombstones)
+   * are revived with a fresh timestamp so the revive beats the deletion.
+   * Routed through upsert so revives enqueue for sync. Returns recipes added.
    */
   loadDemoSeeds(): number {
-    const ids = new Set(this.state.recipes.map((e) => e.id));
-    const seeds = seedRecipes().filter((s) => !ids.has(s.id));
-    if (!seeds.length) return 0;
-    this.state.recipes = [...this.state.recipes, ...seeds];
-    this.persist();
-    return seeds.length;
+    let added = 0;
+    for (const s of seedRecipes()) {
+      const cur = this.state.recipes.find((e) => e.id === s.id);
+      if (cur && !cur.deleted) continue;
+      this.upsert('recipe', s.id, s.payload);
+      added++;
+    }
+    return added;
   }
 
   collectionKey(entity: EntityKind): CollectionKey {

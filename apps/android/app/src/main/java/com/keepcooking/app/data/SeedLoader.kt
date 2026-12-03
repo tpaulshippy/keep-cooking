@@ -1,8 +1,10 @@
 package com.keepcooking.app.data
 
 import android.content.Context
+import android.util.Log
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -44,7 +46,10 @@ class SeedLoader(
             try {
                 val text = context.assets.open("seed/$file").bufferedReader().use { it.readText() }
                 if (insertSeed(text)) loaded++ else skipped++
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("SeedLoader", "seed skipped for $file", e)
                 skipped++
             }
         }
@@ -67,8 +72,10 @@ class SeedLoader(
                 val id = root.string("id") ?: continue
                 val existing = db.recipes().byId(id) ?: continue
                 repairSeedChildren(id, root, existing.deviceId)
-            } catch (_: Exception) {
-                // Healing is best-effort; a bad asset must not break launch.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("SeedLoader", "heal skipped for $file", e)
             }
         }
     }
@@ -76,8 +83,18 @@ class SeedLoader(
     private suspend fun insertSeed(text: String): Boolean {
         val root = json.parseToJsonElement(text).jsonObject
         val id = root.string("id") ?: UUID.randomUUID().toString()
+        val now = root.string("updatedAt")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+            ?: System.currentTimeMillis()
         val existing = db.recipes().byId(id)
         if (existing != null) {
+            if (existing.deleted) {
+                // Explicit opt-in reload revives user-deleted demos: clear
+                // the tombstone with a fresh timestamp so the revive wins
+                // LWW over the deletion on the next sync.
+                db.recipes().upsert(existing.copy(deleted = false, updatedAt = System.currentTimeMillis()))
+                repairSeedChildren(id, root, existing.deviceId)
+                return true
+            }
             // A crash between the parent write and the child writes used to
             // leave a parent with no children forever (the early skip below).
             // Room @Transaction can't span these DAOs from here, so heal the
@@ -85,8 +102,6 @@ class SeedLoader(
             repairSeedChildren(id, root, existing.deviceId)
             return false
         }
-        val now = root.string("updatedAt")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-            ?: System.currentTimeMillis()
 
         val recipe = RecipeEntity(
             id = id,

@@ -99,6 +99,8 @@ Order for the product page (uses existing captures 1:1 where possible):
 
 1. **Library, full of real food** — `01-offline-launch-recipes.png`.
    Caption idea: "Your recipes, offline from first launch."
+   (Captured pre-opt-in: fresh installs now start empty with a
+   **Load demo recipes** button that loads this same seeded library.)
 2. **Ingest: paste → review → saved** — `02a` + `02b` + `02c` (pick two;
    review + saved tell the story fastest). Caption: "Paste text, check the
    parse, save — no account, no waiting."
@@ -119,7 +121,7 @@ iOS 26.5 — see `docs/demos/NOTES.md` for the honest 18.5 deviation note):
 
 | File | Length | Size | Story beat |
 |---|---|---|---|
-| `offline-launch.mp4` | ~11s | 0.4 MB | Fresh install → 15 seeded recipes with photos (dark, ember), kill + relaunch persists |
+| `offline-launch.mp4` | ~11s | 0.4 MB | Fresh install → 15 seeded recipes with photos (dark, ember), kill + relaunch persists (recorded pre-opt-in; fresh installs now start empty with a Load demo recipes button) |
 | `ingest-save.mp4` | ~34s | 1.6 MB | Scan/OCR path: type → Parse → Save, fully local (dark, ember) |
 | `plan-to-list.mp4` | ~37s | 1.7 MB | Plan week → Add week to list → aisle-sorted list → check-off → Cook (dark, ember) |
 

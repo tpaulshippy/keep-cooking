@@ -81,6 +81,7 @@ fun RecipesScreen(
     var rows by remember { mutableStateOf(listOf<LibraryRecipeRow>()) }
     var query by remember { mutableStateOf("") }
     var seeding by remember { mutableStateOf(false) }
+    var seedMsg by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { rows = loadLibraryRows(container) }
     val shown = remember(rows, query) {
         val q = query.trim().lowercase()
@@ -118,9 +119,15 @@ fun RecipesScreen(
                         onClick = {
                             scope.launch {
                                 seeding = true
+                                seedMsg = ""
                                 try {
-                                    withContext(Dispatchers.IO) { container.loadDemoSeeds() }
+                                    val res = container.loadDemoSeeds()
                                     rows = loadLibraryRows(container)
+                                    // Revive covers deleted demos, so zero
+                                    // with a still-empty list means failure.
+                                    if (res.loaded == 0 && rows.isEmpty()) {
+                                        seedMsg = "Couldn't load demo recipes — try again."
+                                    }
                                 } finally {
                                     seeding = false
                                 }
@@ -129,6 +136,13 @@ fun RecipesScreen(
                         enabled = !seeding,
                     ) {
                         Text(if (seeding) "Loading…" else "Load demo recipes")
+                    }
+                    if (seedMsg.isNotEmpty()) {
+                        Text(
+                            seedMsg,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
                     }
                 } else {
                     Text(

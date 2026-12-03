@@ -32,12 +32,13 @@ final class DemoFlowsUITests: XCTestCase {
     }
 
     /// Demo seeds are opt-in: fresh installs show an empty library with a
-    /// "Load demo recipes" button. Tap it when the test needs seeded data;
-    /// no-op when recipes already exist.
+    /// "Load demo recipes" button. Tap it when the test needs seeded data.
+    /// Fast when seeds already exist (returns as soon as the list appears);
+    /// loads them when the empty state shows.
     private func ensureDemoSeeds(_ app: XCUIApplication) {
-        if id(app, "load-demo-seeds").waitForExistence(timeout: 5) {
-            id(app, "load-demo-seeds").tap()
-        }
+        if id(app, "recipe-list").waitForExistence(timeout: 10) { return }
+        wait(id(app, "load-demo-seeds"), "demo seeds opt-in missing")
+        id(app, "load-demo-seeds").tap()
         wait(id(app, "recipe-list"), "seeded recipe list missing")
     }
 
@@ -69,10 +70,13 @@ final class DemoFlowsUITests: XCTestCase {
         app.launch()
 
         // Drawer shell launches into Recipes with no tab bar. Fresh installs
-        // show the empty state (demo seeds are opt-in, never auto-loaded).
+        // show the empty state (demo seeds are opt-in, never auto-loaded);
+        // shared simulators may already have seeds from an earlier test.
         XCTAssertEqual(app.tabBars.count, 0, "drawer shell must not show a tab bar")
-        wait(id(app, "load-demo-seeds"), "demo seeds opt-in button missing")
-        id(app, "load-demo-seeds").tap()
+        if id(app, "load-demo-seeds").waitForExistence(timeout: 5) {
+            XCTAssertFalse(id(app, "recipe-list").exists, "fresh install should start empty")
+            id(app, "load-demo-seeds").tap()
+        }
         wait(id(app, "recipe-list"), "seeded recipe list missing")
         XCTAssertGreaterThan(app.cells.count + app.buttons.count, 3,
             "expected seeded recipes")

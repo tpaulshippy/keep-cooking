@@ -313,6 +313,7 @@ public enum E2EKeyStore {
     private static let hashKey = "smidgen.e2ee.householdHash"
     private static let endpointHintKey = "smidgen.e2ee.endpointHint"
     private static let householdIdKey = "smidgen.e2ee.householdId"
+    private static let migratedBackupEligibleKey = "smidgen.e2ee.migratedBackupEligible"
 
     /// Keychain account for a household bucket: "smidgen.e2ee.<hashPrefix8>".
     public static func keychainAccount(hash: String) -> String {
@@ -341,9 +342,10 @@ public enum E2EKeyStore {
         var add = query
         add[kSecValueData as String] = Data(syncCode.utf8)
         // Backup-eligible, available after first unlock (background sync
-        // safe): included in encrypted iCloud/device backups so restoring a
-        // backup onto a new phone recovers the household with no second
-        // device. Still E2E — backups hold only ciphertext. Keychain SYNC
+        // safe): included in encrypted backups so restoring a backup onto a
+        // new phone recovers the household with no second device. The backup
+        // holds the plaintext sync code (the household secret itself) — the
+        // SERVER still only ever sees ciphertext. Keychain SYNC
         // (kSecAttrSynchronizable) opt-in is deferred for a later pass.
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
@@ -437,7 +439,7 @@ public enum E2EKeyStore {
     /// the Keychain, re-verifying hash == derive before returning.
     public static func loadActive(defaults: UserDefaults = .standard) -> E2ECredential? {
         guard let metadata = loadMetadata(defaults: defaults) else { return nil }
-        migrateSyncCodeToBackupEligible(hash: metadata.hash)
+        migrateSyncCodeToBackupEligible(hash: metadata.hash, defaults: defaults)
         guard let code = loadSyncCode(hash: metadata.hash) else { return nil }
         guard householdHash(syncCode: code, householdId: metadata.householdId) == metadata.hash else { return nil }
         return E2ECredential(metadata: metadata, syncCode: code)
@@ -445,9 +447,12 @@ public enum E2EKeyStore {
 
     /// One-time migration for pre-existing ThisDeviceOnly sync codes (see
     /// KeychainMigration): in-place class flip, secret bytes never rewritten.
-    /// No-op after one pass.
-    public static func migrateSyncCodeToBackupEligible(hash: String) {
+    /// Guarded by a UserDefaults flag so post-migration syncs skip the
+    /// Keychain attribute lookup entirely.
+    public static func migrateSyncCodeToBackupEligible(hash: String, defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: migratedBackupEligibleKey) else { return }
         KeychainMigration.makeBackupEligible(service: service, account: keychainAccount(hash: hash))
+        defaults.set(true, forKey: migratedBackupEligibleKey)
     }
 
     /// Removes both the Keychain code and the UserDefaults metadata.
