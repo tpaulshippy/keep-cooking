@@ -70,6 +70,8 @@ class SyncEngine(
         val KEY_BASE_URL = stringPreferencesKey("api_base_url")
         val KEY_USER_ID = stringPreferencesKey("user_id")
         val KEY_LAST_SYNC = stringPreferencesKey("last_sync_at")
+        val KEY_LAST_STATUS = stringPreferencesKey("last_sync_status")
+        val KEY_LAST_STATUS_AT = stringPreferencesKey("last_sync_status_at")
         const val PROD_BASE_URL = "https://keepcooking.app/api"
     }
 

@@ -97,6 +97,19 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit = {}) {
         household = E2EKeyStore.loadMetadata(container.e2eMetaStore)?.householdId ?: "hh-demo"
         hasCustomServer = container.appDataStore.data
             .map { it[SyncEngine.KEY_BASE_URL]?.trim().orEmpty() }.first().isNotEmpty()
+        // Restore persisted Status (survives restarts — never show blank/
+        // "never synced" after a real sync). Seeding is not a sync.
+        runCatching {
+            val prefs = container.appDataStore.data.first()
+            val saved = prefs[SyncEngine.KEY_LAST_STATUS].orEmpty()
+            val atMillis = prefs[SyncEngine.KEY_LAST_STATUS_AT]?.toLongOrNull()
+            status = if (saved.isNotEmpty() && atMillis != null) {
+                val fmt = java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.US)
+                "Last synced ${fmt.format(java.util.Date(atMillis))} · $saved"
+            } else {
+                saved
+            }
+        }
         // Auto-generate the E2E identity on first launch so there is always a
         // key to share — the user never sees key setup, only Devices sharing.
         runCatching { ensureE2EIdentity(container.e2eMetaStore, container.e2eSecretStore, household) }
@@ -117,8 +130,24 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit = {}) {
                 } else {
                     "Synced ${res.pulled} down · ${res.pushed} up"
                 }
+                // Persist for accurate Status across restarts (never "never synced"
+                // after a real sync). Cursor KEY_LAST_SYNC stays separate.
+                runCatching {
+                    container.appDataStore.edit {
+                        it[SyncEngine.KEY_LAST_STATUS] = status
+                        it[SyncEngine.KEY_LAST_STATUS_AT] = System.currentTimeMillis().toString()
+                    }
+                }
             } catch (t: Throwable) {
                 status = "Sync failed (${t.message ?: "unknown error"})"
+                // Drop the success timestamp too: the restored label must
+                // match the session ("Sync failed …" with no stale date).
+                runCatching {
+                    container.appDataStore.edit {
+                        it[SyncEngine.KEY_LAST_STATUS] = status
+                        it.remove(SyncEngine.KEY_LAST_STATUS_AT)
+                    }
+                }
             } finally {
                 syncing = false
             }
@@ -145,7 +174,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit = {}) {
             DevicesCard(container, onHintStaged = { hint ->
                 pendingHint = hint
                 hintHealth = ""
-            })
+            }, onSyncStateCleared = { status = "" })
             Spacer(Modifier.height(12.dp))
             AdvancedCard(
                 container,
@@ -153,6 +182,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit = {}) {
                 hintHealth = hintHealth,
                 onHintHealth = { hintHealth = it },
                 onHintResolved = { pendingHint = null; hintHealth = "" },
+                onSyncStateCleared = { status = "" },
                 onServerChanged = { custom ->
                     hasCustomServer = custom
                     if (!custom) doSync()
@@ -177,7 +207,7 @@ private fun SyncCard(status: String, syncing: Boolean, hasCustomServer: Boolean,
         Column(Modifier.padding(16.dp)) {
             Text("Sync", style = MaterialTheme.typography.titleMedium)
             Text(
-                if (status.isEmpty()) "Offline-ready" else status,
+                if (status.isEmpty()) "Never synced — tap Sync now" else status,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp),
@@ -196,7 +226,11 @@ private fun SyncCard(status: String, syncing: Boolean, hasCustomServer: Boolean,
 }
 
 @Composable
-private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit) {
+private fun DevicesCard(
+    container: AppContainer,
+    onHintStaged: (String) -> Unit,
+    onSyncStateCleared: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -241,7 +275,15 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
                         // household uploads under the new hash. Same-hash
                         // re-joins skip this.
                         withContext(Dispatchers.IO) { container.db.clearAllTables() }
-                        container.appDataStore.edit { it.remove(SyncEngine.KEY_LAST_SYNC) }
+                        container.appDataStore.edit {
+                            it.remove(SyncEngine.KEY_LAST_SYNC)
+                            it.remove(SyncEngine.KEY_LAST_STATUS)
+                            it.remove(SyncEngine.KEY_LAST_STATUS_AT)
+                        }
+                        // The persisted Status is gone: clear the remembered
+                        // Compose state too, or this screen keeps showing the
+                        // previous household's status after the join.
+                        onSyncStateCleared()
                     }
                     household = bundle.householdId
                     devicePrefix = bundle.hash.take(8)
@@ -418,6 +460,7 @@ private fun AdvancedCard(
     hintHealth: String,
     onHintHealth: (String) -> Unit,
     onHintResolved: () -> Unit,
+    onSyncStateCleared: () -> Unit,
     onServerChanged: (Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -494,9 +537,13 @@ private fun AdvancedCard(
                                     // New server, new history: a stale cursor
                                     // would skip envelopes older than the old
                                     // server's last sync. LWW handles replay.
+                                    // Persisted + remembered Status reset too.
                                     it.remove(SyncEngine.KEY_LAST_SYNC)
+                                    it.remove(SyncEngine.KEY_LAST_STATUS)
+                                    it.remove(SyncEngine.KEY_LAST_STATUS_AT)
                                 }
                                 healthResult = "Server saved — tap Sync now."
+                                onSyncStateCleared()
                                 onServerChanged(trimmed.isNotEmpty())
                             } finally {
                                 saving = false
@@ -511,9 +558,12 @@ private fun AdvancedCard(
                             container.appDataStore.edit {
                                 it.remove(SyncEngine.KEY_BASE_URL)
                                 it.remove(SyncEngine.KEY_LAST_SYNC)
+                                it.remove(SyncEngine.KEY_LAST_STATUS)
+                                it.remove(SyncEngine.KEY_LAST_STATUS_AT)
                             }
                             customUrl = ""
                             healthResult = "Using the built-in server."
+                            onSyncStateCleared()
                             onServerChanged(false)
                         }
                     },
@@ -555,9 +605,12 @@ private fun AdvancedCard(
                                     container.appDataStore.edit {
                                         it[SyncEngine.KEY_BASE_URL] = hint
                                         it.remove(SyncEngine.KEY_LAST_SYNC)
+                                        it.remove(SyncEngine.KEY_LAST_STATUS)
+                                        it.remove(SyncEngine.KEY_LAST_STATUS_AT)
                                     }
                                     customUrl = hint
                                     onHintResolved()
+                                    onSyncStateCleared()
                                     onServerChanged(true)
                                 } catch (t: Throwable) {
                                     onHintHealth("Unreachable: ${t.message ?: "unknown error"} — keeping current server.")

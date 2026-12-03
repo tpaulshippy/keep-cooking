@@ -89,7 +89,44 @@ const webTransport: PushTransport = {
 
 // ---- Settings → Sync UI state (survives render() rebuilds) ----
 
-let syncStatus = '';
+let syncStatus = (() => {
+  try { return localStorage.getItem('kc.sync.lastResult') ?? ''; } catch { return ''; }
+})();
+let lastSyncedAt: string | null = (() => {
+  try { return localStorage.getItem('kc.sync.lastAt'); } catch { return null; }
+})();
+function persistedSyncLabel(): string {
+  if (syncStatus && lastSyncedAt) {
+    const d = new Date(lastSyncedAt);
+    if (!isNaN(d.getTime())) return `Last synced ${d.toLocaleString()} · ${syncStatus}`;
+    return syncStatus;
+  }
+  return syncStatus;
+}
+function recordSyncStatus(result: string, succeeded: boolean) {
+  syncStatus = result;
+  if (succeeded) {
+    lastSyncedAt = new Date().toISOString();
+  }
+  try {
+    localStorage.setItem('kc.sync.lastResult', result);
+    if (succeeded && lastSyncedAt) {
+      localStorage.setItem('kc.sync.lastAt', lastSyncedAt);
+    } else if (!succeeded) {
+      localStorage.removeItem('kc.sync.lastAt');
+    }
+  } catch { /* private mode: in-memory state above still applies */ }
+}
+
+/** Drops persisted + in-memory sync status (household/server switch). */
+function clearSyncStatus() {
+  syncStatus = '';
+  lastSyncedAt = null;
+  try {
+    localStorage.removeItem('kc.sync.lastResult');
+    localStorage.removeItem('kc.sync.lastAt');
+  } catch { /* private mode: nothing persisted */ }
+}
 let syncingNow = false;
 let inviteCode: string | null = null;
 let inviteCopied = false;
@@ -2559,28 +2596,31 @@ async function doSyncNow(): Promise<void> {
         await enrollDevice('web');
       } catch { /* offline: reads may still work */ }
       const res = await syncE2E(store, cred.metadata, cred.syncCode);
-      syncStatus = res.conflicts > 0
-        ? `Synced ${res.pulled} down · ${res.pushed} up · ${res.conflicts} server-won`
-        : `Synced ${res.pulled} down · ${res.pushed} up`;
+      recordSyncStatus(res.conflicts > 0
+        ? `${res.pulled} down · ${res.pushed} up · ${res.conflicts} server-won`
+        : `${res.pulled} down · ${res.pushed} up`, true);
     } else {
-      syncStatus = await doLegacySync();
+      const legacy = await doLegacySync();
+      recordSyncStatus(legacy.text, legacy.ok);
     }
   } catch (err) {
-    syncStatus = `Sync failed (${err instanceof Error ? err.message : 'unknown error'})`;
+    recordSyncStatus(`Sync failed (${err instanceof Error ? err.message : 'unknown error'})`, false);
   } finally {
     syncingNow = false;
     render();
   }
 }
 
-/** Legacy plaintext REST sync (pre-E2E fallback: no WebCrypto / no key). */
-async function doLegacySync(): Promise<string> {
+/** Legacy plaintext REST sync (pre-E2E fallback: no WebCrypto / no key).
+ * Returns an explicit success flag — failure strings must never be recorded
+ * as successful syncs with a fresh timestamp. */
+async function doLegacySync(): Promise<{ text: string; ok: boolean }> {
   try {
     await enrollDevice('web');
   } catch { /* offline: reads may still work */ }
   const pushResult = await pushOutbox(store, webTransport);
   if (pushResult.failed && store.state.outbox.length > 0) {
-    return `Pushed ${pushResult.pushed} envelope(s); ${store.state.outbox.length} retained offline — will retry.`;
+    return { text: `Pushed ${pushResult.pushed} envelope(s); ${store.state.outbox.length} retained offline — will retry.`, ok: false };
   }
   try {
     const [recipes, lists, pantry, plans, menus] = await Promise.all([
@@ -2602,9 +2642,9 @@ async function doLegacySync(): Promise<string> {
     for (const m of menus) {
       store.applyRemote({ id: m.id, updatedAt: m.updatedAt ?? now, deviceId: (m.deviceId as string | undefined) ?? 'server', entity: 'menu', payload: m } as SyncEnvelope);
     }
-    return `Synced ${recipes.length + lists.length + pantry.length + plans.length + menus.length} down · ${pushResult.pushed} up`;
+    return { text: `Synced ${recipes.length + lists.length + pantry.length + plans.length + menus.length} down · ${pushResult.pushed} up`, ok: true };
   } catch (err) {
-    return `Sync failed (offline?): ${err instanceof Error ? err.message : err}`;
+    return { text: `Sync failed (offline?): ${err instanceof Error ? err.message : err}`, ok: false };
   }
 }
 
@@ -2738,9 +2778,11 @@ async function finishJoin(bundle: InviteBundle): Promise<void> {
     inviteCode = null;
     if (!prev || prev.metadata.hash !== bundle.hash) {
       // New household, new local state: old records and queued edits must
-      // neither show under nor upload into the joined household.
+      // neither show under nor upload into the joined household. The old
+      // household's sync status goes with them.
       store.clearAll();
       resetPullCursor();
+      clearSyncStatus();
     }
     pendingHint = null;
     hintHealth = '';
@@ -2870,7 +2912,7 @@ function viewSettings(): void {
   const exportRecipes = visible(store.state.recipes);
   shell(`<h1>Settings</h1>
   <h2>Sync</h2>
-  <p id="syncstatus" role="status" aria-live="polite">${esc(syncStatus || 'Offline-ready')}</p>
+  <p id="syncstatus" role="status" aria-live="polite">${esc(persistedSyncLabel() || 'Never synced — tap Sync now')}</p>
   <p>Outbox: ${store.state.outbox.length} pending envelope(s).</p>
   <p><button type="button" id="syncnow"${syncingNow ? ' disabled' : ''}>${syncingNow ? 'Syncing…' : 'Sync now'}</button></p>
   <p class="muted">${hasCustomServer ? 'Using a custom server (see Advanced).' : 'Using the built-in server.'}</p>

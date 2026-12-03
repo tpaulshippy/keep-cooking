@@ -2703,7 +2703,8 @@ struct SettingsView: View {
     /// local-only by design and is intentionally preserved. Called on
     /// household hash change only, so the next `sync()` — which enqueues ALL
     /// local rows each run — cannot upload old-household rows into the new
-    /// hash bucket.
+    /// hash bucket. Also resets persisted sync status so Settings stops
+    /// showing the old household's "Last synced".
     private func clearLocalDataForHouseholdSwitch() {
         try? modelContext.delete(model: Ingredient.self)
         try? modelContext.delete(model: Step.self)
@@ -2715,6 +2716,10 @@ struct SettingsView: View {
         try? modelContext.delete(model: Menu.self)
         try? modelContext.delete(model: Cookbook.self)
         try? modelContext.save()
+        // Household switch also resets persisted sync status (owned by
+        // SyncCoordinator.resetAfterHouseholdSwitch) so Settings stops
+        // showing the old household's "Last synced".
+        SyncCoordinator.shared.resetAfterHouseholdSwitch()
     }
 
     private func useBuiltInServer() {
