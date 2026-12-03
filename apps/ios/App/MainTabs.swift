@@ -239,7 +239,9 @@ struct RecipeLibraryView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .accessibilityIdentifier("load-demo-seeds")
-                            ActionsCTA()
+                            Text("Clip a recipe from the + menu above to add your own.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     } else if filtered.isEmpty {
                         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -899,20 +901,6 @@ struct RecipeLibraryView: View {
             filtered[i].updatedAt = Date()
         }
         try? context.save()
-    }
-}
-
-private struct ActionsCTA: View {
-    var body: some View {
-        VStack(spacing: 8) {
-            NavigationLink("Clip a recipe URL") { ClipView() }
-                .buttonStyle(.borderedProminent)
-            NavigationLink("Paste recipe text") { PasteImportView() }
-                .buttonStyle(.bordered)
-            NavigationLink("Scan a cookbook") { OCRScanView() }
-                .buttonStyle(.bordered)
-        }
-        .padding(.top, 8)
     }
 }
 
