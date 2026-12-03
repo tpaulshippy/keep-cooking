@@ -340,9 +340,12 @@ public enum E2EKeyStore {
         guard updateStatus == errSecItemNotFound else { return false }
         var add = query
         add[kSecValueData as String] = Data(syncCode.utf8)
-        // Device-only, available after first unlock (background sync safe);
-        // Keychain SYNC opt-in is deferred for pass 1.
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        // Backup-eligible, available after first unlock (background sync
+        // safe): included in encrypted iCloud/device backups so restoring a
+        // backup onto a new phone recovers the household with no second
+        // device. Still E2E — backups hold only ciphertext. Keychain SYNC
+        // (kSecAttrSynchronizable) opt-in is deferred for a later pass.
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
@@ -434,9 +437,51 @@ public enum E2EKeyStore {
     /// the Keychain, re-verifying hash == derive before returning.
     public static func loadActive(defaults: UserDefaults = .standard) -> E2ECredential? {
         guard let metadata = loadMetadata(defaults: defaults) else { return nil }
+        migrateSyncCodeToBackupEligible(hash: metadata.hash)
         guard let code = loadSyncCode(hash: metadata.hash) else { return nil }
         guard householdHash(syncCode: code, householdId: metadata.householdId) == metadata.hash else { return nil }
         return E2ECredential(metadata: metadata, syncCode: code)
+    }
+
+    /// One-time migration for pre-existing ThisDeviceOnly sync codes (see
+    /// DeviceAuth.migrateToBackupEligible): re-adds the code backup-eligible
+    /// so encrypted backups recover the household. No-op after one pass.
+    public static func migrateSyncCodeToBackupEligible(hash: String) {
+        let account = keychainAccount(hash: hash)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        var attrsItem: CFTypeRef?
+        let attrsQuery = query.merging([
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]) { _, new in new }
+        guard SecItemCopyMatching(attrsQuery as CFDictionary, &attrsItem) == errSecSuccess,
+              let attrs = attrsItem as? [String: Any],
+              (attrs[kSecAttrAccessible as String] as? String)
+                == (kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        else { return }
+        var dataItem: CFTypeRef?
+        let dataQuery = query.merging([
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]) { _, new in new }
+        guard SecItemCopyMatching(dataQuery as CFDictionary, &dataItem) == errSecSuccess,
+              let data = dataItem as? Data
+        else { return }
+        guard SecItemDelete(query as CFDictionary) == errSecSuccess else { return }
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        if SecItemAdd(add as CFDictionary, nil) != errSecSuccess {
+            // Roll back: restore the old item rather than lose the key.
+            var restore = query
+            restore[kSecValueData as String] = data
+            restore[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            SecItemAdd(restore as CFDictionary, nil)
+        }
     }
 
     /// Removes both the Keychain code and the UserDefaults metadata.
