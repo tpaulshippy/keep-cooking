@@ -19,3 +19,8 @@ sites/marketing/dist/
 .slim/worktrees/
 .slim/worktrees.json
 # END oh-my-opencode-slim worktrees
+
+# Local wrangler state (regenerable)
+**/.wrangler/
+# Stray nested lockfile (root package-lock.json is canonical)
+apps/web/package-lock.json
