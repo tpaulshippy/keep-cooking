@@ -11,6 +11,7 @@ import {
   hashPrefix8,
   headerAD,
   householdHash,
+  inviteBundleCompact,
   inviteBundleJson,
   kidOf,
   parseInviteBundle,
@@ -132,6 +133,188 @@ describe('invite bundles', () => {
   it('rejects tampered hashes and kids', async () => {
     await expect(parseInviteBundle(inviteBundleJson({ ...bundle, hash: '0'.repeat(64) }))).rejects.toThrow('mistyped or tampered');
     await expect(parseInviteBundle(inviteBundleJson({ ...bundle, kid: 'AAAAAAAAAAAA' }))).rejects.toThrow('Key ID mismatch');
+  });
+});
+
+describe('compact invites (kc3.)', () => {
+  // hh-demo fixture: syncCode is standard-base64 of bytes 0x00..0x1f.
+  const COMPACT_CODE = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
+  const COMPACT_HH = 'hh-demo';
+  const COMPACT_EXAMPLE = 'kc3.AwdoaC1kZW1vAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8A';
+
+  async function compactBundle(hint?: string): Promise<InviteBundle> {
+    const kid = await kidOf(COMPACT_CODE);
+    const hash = await householdHash(COMPACT_CODE, COMPACT_HH);
+    const bundle: InviteBundle = { householdId: COMPACT_HH, syncCode: COMPACT_CODE, kid, hash };
+    if (hint !== undefined) bundle.endpointHint = hint;
+    return bundle;
+  }
+
+  function mustCompact(bundle: InviteBundle): string {
+    const compact = inviteBundleCompact(bundle);
+    expect(compact).not.toBeNull();
+    return compact!;
+  }
+
+  it('encodes the documented hh-demo vector (60 chars, no hint)', async () => {
+    const compact = mustCompact(await compactBundle());
+    expect(compact).toBe(COMPACT_EXAMPLE);
+    expect(compact).toHaveLength(60);
+    expect(inviteBundleJson(await compactBundle())).toHaveLength(186);
+  });
+
+  it('round-trips encode→parse with recomputed kid/hash', async () => {
+    const bundle = await compactBundle();
+    const parsed = await parseInviteBundle(mustCompact(bundle));
+    expect(parsed).toEqual(bundle);
+  });
+
+  it('round-trips random codes (base64url -/_ in the suffix decode)', async () => {
+    for (let i = 0; i < 8; i++) {
+      const code = b64encode(crypto.getRandomValues(new Uint8Array(32)));
+      const kid = await kidOf(code);
+      const hash = await householdHash(code, COMPACT_HH);
+      const bundle: InviteBundle = { householdId: COMPACT_HH, syncCode: code, kid, hash };
+      await expect(parseInviteBundle(mustCompact(bundle))).resolves.toEqual(bundle);
+    }
+  });
+
+  it('strips outer ASCII whitespace only', async () => {
+    const bundle = await compactBundle();
+    const compact = mustCompact(bundle);
+    // Outer ASCII whitespace (spaces, tabs, newlines, CR) pastes cleanly.
+    await expect(parseInviteBundle(`  \t\n${compact}\r\n `)).resolves.toEqual(bundle);
+    // Interior whitespace is never stripped: strict alphabet rejects it.
+    const suffix = compact.slice('kc3.'.length);
+    const grouped = 'kc3.' + suffix.slice(0, 4) + ' ' + suffix.slice(4);
+    await expect(parseInviteBundle(grouped)).rejects.toThrow('not a Keep Cooking invite code');
+    await expect(parseInviteBundle(`kc3.\n${suffix}`)).rejects.toThrow('not a Keep Cooking invite code');
+    // Non-ASCII whitespace is not stripped either (falls through to legacy → not an invite).
+    await expect(parseInviteBundle(' ' + compact + ' ')).rejects.toThrow('not a Keep Cooking invite code');
+  });
+
+  it('rejects non-base64url suffix bytes (+, /, padding)', async () => {
+    const bundle = await compactBundle();
+    const compact = mustCompact(bundle);
+    const suffix = compact.slice('kc3.'.length);
+    const plus = 'kc3.' + '+' + suffix.slice(1);
+    await expect(parseInviteBundle(plus)).rejects.toThrow('not a Keep Cooking invite code');
+    const slash = 'kc3.' + '/' + suffix.slice(1);
+    await expect(parseInviteBundle(slash)).rejects.toThrow('not a Keep Cooking invite code');
+    await expect(parseInviteBundle(compact + '=')).rejects.toThrow('not a Keep Cooking invite code');
+    await expect(parseInviteBundle('kc3.')).rejects.toThrow('not a Keep Cooking invite code');
+  });
+
+  it('rejects short payloads with the controlled error (kc3.Aw fails closed)', async () => {
+    // "Aw" is base64url for a single 0x03 (version) byte: no hidLen byte.
+    // JS payload[1] is undefined (not a throw) — still fail closed here.
+    await expect(parseInviteBundle('kc3.Aw')).rejects.toThrow('not a Keep Cooking invite code');
+    await expect(parseInviteBundle('  kc3.Aw  ')).rejects.toThrow('not a Keep Cooking invite code');
+  });
+
+  it('rejects non-canonical base64url (altered pad bits)', async () => {
+    // 8-char householdId → 43-byte payload (43 % 3 === 1): the final suffix
+    // char carries 4 pad bits, so a last-char mutation can decode to
+    // identical bytes with a different (non-canonical) spelling.
+    const kid = await kidOf(COMPACT_CODE);
+    const hash = await householdHash(COMPACT_CODE, 'hh-demo8');
+    const bundle: InviteBundle = { householdId: 'hh-demo8', syncCode: COMPACT_CODE, kid, hash };
+    const compact = mustCompact(bundle);
+    const suffix = compact.slice('kc3.'.length);
+    const std = suffix.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(Buffer.from(std, 'base64'));
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    let evil: string | null = null;
+    for (const c of alphabet) {
+      if (c === suffix[suffix.length - 1]) continue;
+      const candidate = suffix.slice(0, -1) + c;
+      let decoded: Uint8Array;
+      try {
+        const s = candidate.replace(/-/g, '+').replace(/_/g, '/');
+        decoded = Uint8Array.from(Buffer.from(s, 'base64'));
+      } catch {
+        continue;
+      }
+      if (decoded.length === bytes.length && decoded.every((b, i) => b === bytes[i])) {
+        evil = 'kc3.' + candidate;
+        break;
+      }
+    }
+    expect(evil).not.toBeNull();
+    await expect(parseInviteBundle(evil!)).rejects.toThrow('not a Keep Cooking invite code');
+  });
+
+  it('encoder rejects whitespace-padded syncCodes (legacy-JSON-only)', async () => {
+    const bundle = await compactBundle();
+    expect(inviteBundleCompact({ ...bundle, syncCode: ` ${COMPACT_CODE} ` })).toBeNull();
+    expect(inviteBundleCompact({ ...bundle, syncCode: `\n${COMPACT_CODE}\n` })).toBeNull();
+  });
+
+  it('rejects malformed UTF-8 in the payload', async () => {
+    const suffix = mustCompact(await compactBundle()).slice('kc3.'.length);
+    const std = suffix.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = Uint8Array.from(Buffer.from(std, 'base64'));
+    payload[2] = 0xff; // first householdId byte: not valid UTF-8
+    const evil = 'kc3.' + Buffer.from(payload).toString('base64url');
+    await expect(parseInviteBundle(evil)).rejects.toThrow('not a Keep Cooking invite code');
+  });
+
+  it('encoder falls back to null for non-compact-encodable bundles', async () => {
+    const bundle = await compactBundle();
+    // Historical passphrase syncCode (not base64 at all) → legacy JSON only.
+    const legacy: InviteBundle = { householdId: HH, syncCode: CODE, kid: KID, hash: HASH };
+    expect(inviteBundleCompact(legacy)).toBeNull();
+    // Unpadded standard-base64 (not canonical) → null.
+    expect(inviteBundleCompact({ ...bundle, syncCode: COMPACT_CODE.slice(0, -1) })).toBeNull();
+    // URL-variant base64 (not canonical standard-base64) → null.
+    let urlVariant = '';
+    for (let i = 0; i < 100 && !urlVariant; i++) {
+      const code = b64encode(crypto.getRandomValues(new Uint8Array(32)));
+      if (/[+/]/.test(code)) urlVariant = code.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    expect(urlVariant).not.toBe('');
+    expect(inviteBundleCompact({ ...bundle, syncCode: urlVariant })).toBeNull();
+    // Over-255-byte householdId / hint → null (legacy JSON fallback).
+    expect(inviteBundleCompact({ ...bundle, householdId: 'x'.repeat(256) })).toBeNull();
+    expect(inviteBundleCompact({ ...bundle, endpointHint: 'y'.repeat(256) })).toBeNull();
+  });
+
+  it('still parses legacy v2 JSON bundles', async () => {
+    const bundle = await compactBundle();
+    await expect(parseInviteBundle(inviteBundleJson(bundle))).resolves.toEqual(bundle);
+    // The historical passphrase fixture (non-base64 syncCode) keeps working.
+    const legacy: InviteBundle = { householdId: HH, syncCode: CODE, kid: KID, hash: HASH };
+    await expect(parseInviteBundle(inviteBundleJson(legacy))).resolves.toEqual(legacy);
+  });
+
+  it('rejects tampered compact codes', async () => {
+    const bundle = await compactBundle();
+    const compact = mustCompact(bundle);
+    // Flip the first suffix char: corrupts the version byte → not an invite.
+    const badVersion = 'kc3.' + (compact.charAt(4) === 'B' ? 'C' : 'B') + compact.slice(5);
+    await expect(parseInviteBundle(badVersion)).rejects.toThrow('not a Keep Cooking invite code');
+    // Truncation breaks the length framing → not an invite.
+    await expect(parseInviteBundle(compact.slice(0, -1))).rejects.toThrow('not a Keep Cooking invite code');
+    // Garbage suffix → not an invite.
+    await expect(parseInviteBundle('kc3.!!!')).rejects.toThrow('not a Keep Cooking invite code');
+    // A parsed-then-tampered bundle still fails the crypto gates.
+    const parsed = await parseInviteBundle(compact);
+    const otherCode = b64encode(crypto.getRandomValues(new Uint8Array(32)));
+    expect(await acceptInvite({ ...parsed, syncCode: otherCode })).toBe(false);
+  });
+
+  it('round-trips the endpoint hint, omits it when empty', async () => {
+    const withHint = await compactBundle('https://api.example.com');
+    const parsedHint = await parseInviteBundle(mustCompact(withHint));
+    expect(parsedHint.endpointHint).toBe('https://api.example.com');
+    expect(parsedHint).toEqual(withHint);
+
+    const noHint = await parseInviteBundle(mustCompact(await compactBundle()));
+    expect(noHint.endpointHint).toBeUndefined();
+
+    const emptyHint = await compactBundle('');
+    const parsedEmpty = await parseInviteBundle(mustCompact(emptyHint));
+    expect(parsedEmpty.endpointHint).toBeUndefined();
   });
 });
 

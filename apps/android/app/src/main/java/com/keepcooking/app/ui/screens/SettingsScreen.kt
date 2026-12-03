@@ -44,6 +44,7 @@ import com.keepcooking.app.sync.SyncEngine
 import com.keepcooking.app.sync.SyncInviteBundle
 import com.keepcooking.app.sync.SyncRoute
 import com.keepcooking.app.sync.ensureE2EIdentity
+import com.keepcooking.app.sync.inviteBundleCompact
 import com.keepcooking.app.sync.inviteBundleJson
 import com.keepcooking.app.sync.parseInviteBundle
 import com.keepcooking.app.sync.resolveSyncRoute
@@ -201,6 +202,7 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
     val context = LocalContext.current
     var household by remember { mutableStateOf("hh-demo") }
     var inviteCode by remember { mutableStateOf<String?>(null) }
+    var inviteCopied by remember { mutableStateOf(false) }
     var pasteInput by remember { mutableStateOf("") }
     var joinResult by remember { mutableStateOf("") }
     var pendingJoin by remember { mutableStateOf<SyncInviteBundle?>(null) }
@@ -288,40 +290,58 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
                             .first().ifEmpty { null }
                         devicePrefix = cred?.metadata?.hash?.take(8) ?: devicePrefix
                         inviteCode = cred?.let {
-                            inviteBundleJson(
-                                SyncInviteBundle(
-                                    householdId = it.metadata.householdId,
-                                    syncCode = it.syncCode,
-                                    kid = it.metadata.kid,
-                                    hash = it.metadata.hash,
-                                    endpointHint = hint,
-                                ),
+                            val bundle = SyncInviteBundle(
+                                householdId = it.metadata.householdId,
+                                syncCode = it.syncCode,
+                                kid = it.metadata.kid,
+                                hash = it.metadata.hash,
+                                endpointHint = hint,
                             )
+                            // Compact (~60 chars) preferred for QR + manual
+                            // copy; legacy JSON fallback when not encodable.
+                            inviteBundleCompact(bundle) ?: inviteBundleJson(bundle)
                         }
+                        inviteCopied = false
                         if (inviteCode == null) joinResult = "Could not access secure storage — code unavailable."
                     } finally {
                         working = false
                     }
                 }
             }, enabled = !working) { Text("Connect a new device") }
-            inviteCode?.let { code ->
+            val code = inviteCode
+            if (code == null) {
                 Text(
-                    code,
+                    "Tap “Connect a new device” above to show a short code, then copy or share it to your second device.",
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
+            } else {
+                // The key itself is never rendered as text. Copy / share
+                // strips grouping whitespace ONLY for compact `kc3.`
+                // bundles; legacy JSON passes through verbatim (its
+                // syncCode may contain spaces).
+                val trimmed = code.trim()
+                val canonical = if (trimmed.startsWith("kc3.")) {
+                    trimmed.filter { !it.isWhitespace() }
+                } else {
+                    code
+                }
                 Row {
-                    Button(onClick = { clipboard.setText(AnnotatedString(code)) }) { Text("Copy code") }
+                    Button(onClick = {
+                        clipboard.setText(AnnotatedString(canonical))
+                        inviteCopied = true
+                    }) { Text(if (inviteCopied) "Copied ✓" else "Copy code") }
                     TextButton(onClick = {
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, code)
+                            putExtra(Intent.EXTRA_TEXT, canonical)
                         }
                         context.startActivity(Intent.createChooser(send, "Share code"))
                     }) { Text("Share") }
                 }
                 Text(
-                    "Enter it on your second device under Devices → Join with code.",
+                    "Copies a short code — paste it on your second device under Devices → Join with code.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

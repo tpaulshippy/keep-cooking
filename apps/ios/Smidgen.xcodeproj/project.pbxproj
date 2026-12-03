@@ -46,6 +46,9 @@
 		614CBF813B016FD69E868D9E /* SyncCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A8CBC7B0252EEA4661CB9D /* SyncCrypto.swift */; };
 		B0E2E515CA1E4B1FA2E20002 /* BYOE2E.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E2E515CA1E4B1FA2E20001 /* BYOE2E.swift */; };
 		B0E2E515CA1E4B1FA2E20003 /* BYOE2E.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E2E515CA1E4B1FA2E20001 /* BYOE2E.swift */; };
+		E2E11E5C01FAC7001EC0002 /* E2EInviteCompact.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E11E5C01FAC7001EC0001 /* E2EInviteCompact.swift */; };
+		E2E11E5C01FAC7001EC0003 /* E2EInviteCompact.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E11E5C01FAC7001EC0001 /* E2EInviteCompact.swift */; };
+		E2E11E5C01FAC7001EC0005 /* E2EInviteCompactTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E11E5C01FAC7001EC0004 /* E2EInviteCompactTests.swift */; };
 		723BC5F8FED26ECCD3C508AA /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29A1009A84B444254CD7415 /* Models.swift */; };
 		72CA7C1D0663A5B300E5267B /* IngestStepsHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8153F56D9470B193FABE198B /* IngestStepsHeader.swift */; };
 		74B07327301878C41EADB0D7 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 081C173788EB54C1887C759B /* PrivacyInfo.xcprivacy */; };
@@ -187,6 +190,8 @@
 		58C98BED44DCA47F717AD78C /* ShareStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareStore.swift; sourceTree = "<group>"; };
 		5DFAC576FA69697C63244F82 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
 		B0E2E515CA1E4B1FA2E20001 /* BYOE2E.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BYOE2E.swift; sourceTree = "<group>"; };
+		E2E11E5C01FAC7001EC0001 /* E2EInviteCompact.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = E2EInviteCompact.swift; sourceTree = "<group>"; };
+		E2E11E5C01FAC7001EC0004 /* E2EInviteCompactTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = E2EInviteCompactTests.swift; sourceTree = "<group>"; };
 		B3A8CBC7B0252EEA4661CB9D /* SyncCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncCrypto.swift; sourceTree = "<group>"; };
 		64208EF15E7B5BC7A25C6337 /* LibraryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModels.swift; sourceTree = "<group>"; };
 		65D092DB92EA97B27D1195A9 /* KeepCooking.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KeepCooking.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -374,6 +379,8 @@
 			children = (
 				AB13E4BF125192FE69877AD1 /* Assets.xcassets */,
 				B0E2E515CA1E4B1FA2E20001 /* BYOE2E.swift */,
+				E2E11E5C01FAC7001EC0001 /* E2EInviteCompact.swift */,
+				E2E11E5C01FAC7001EC0004 /* E2EInviteCompactTests.swift */,
 				131B72E0EC3EB6EC5CC0F146 /* MainTabs.swift */,
 				A7F3C91D2B4E48F0A1C5D7E22 /* MenusPaprikaViews.swift */,
 				78CF752BEB5799714C262738 /* KeepCookingApp.swift */,
@@ -713,6 +720,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				B0E2E515CA1E4B1FA2E20003 /* BYOE2E.swift in Sources */,
+				E2E11E5C01FAC7001EC0003 /* E2EInviteCompact.swift in Sources */,
+				E2E11E5C01FAC7001EC0005 /* E2EInviteCompactTests.swift in Sources */,
 				FB245E8234405CC7638D4FA4 /* ClipModels.swift in Sources */,
 				2B20935642F9BED4293DF27A /* ClipboardBanner.swift in Sources */,
 				AF6EAE9A96B3786B457342CD /* CookTests.swift in Sources */,
@@ -758,6 +767,7 @@
 				A8BEC4E8A4C9CF994EAEBDF5 /* BarcodeScannerStub.swift in Sources */,
 				F5BDA5F1314BD0CAF1EE7302 /* ShopNetwork.swift in Sources */,
 				B0E2E515CA1E4B1FA2E20002 /* BYOE2E.swift in Sources */,
+				E2E11E5C01FAC7001EC0002 /* E2EInviteCompact.swift in Sources */,
 				E22F6B1A7E63A2926DFA1F6E /* CaptionsImportView.swift in Sources */,
 				934D962D9B2A3B30E32D0DE9 /* ClipModels.swift in Sources */,
 				A7C35EFE2191605FB3A42A60 /* ClipView.swift in Sources */,

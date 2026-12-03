@@ -67,6 +67,12 @@ function b64urlNoPad(bytes: Uint8Array<ArrayBuffer>): string {
   return b64encode(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+function b64urlDecode(s: string): Uint8Array<ArrayBuffer> {
+  const std = s.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = std + '='.repeat((4 - (std.length % 4)) % 4);
+  return b64decode(padded);
+}
+
 // ---- hashes / ids ----
 
 async function sha256(data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
@@ -208,7 +214,117 @@ export function inviteBundleJson(bundle: InviteBundle): string {
   return JSON.stringify(obj);
 }
 
+// ---- compact invite transport (preferred: QR + manual copy) ----
+
+export const INVITE_COMPACT_PREFIX = 'kc3.';
+const INVITE_COMPACT_VERSION = 0x03;
+/** Strict suffix alphabet: base64url, no padding. `+`, `/`, `=` reject. */
+const INVITE_COMPACT_ALPHABET = /^[A-Za-z0-9\-_]+$/;
+/** Parsers strip OUTER ASCII whitespace only (space, \t, \n, \r, \f, \v).
+ * Interior or non-ASCII whitespace is never stripped: it fails the strict
+ * alphabet above and the code is rejected. The UI layer must remove any
+ * display grouping before calling the parser / rendering the QR. */
+const OUTER_ASCII_WHITESPACE = /^[\t\n\f\r \v]+|[\t\n\f\r \v]+$/g;
+
+export function stripInviteWhitespace(s: string): string {
+  return s.replace(OUTER_ASCII_WHITESPACE, '');
+}
+
+/**
+ * Compact invite encoding: `kc3.<base64url-nopad(payload)>` where payload
+ * bytes are `u8 version 0x03 || u8 hidLen || hid UTF-8 || 32 raw sync bytes
+ * (base64-std-decoded from the bundle syncCode) || u8 hintLen || hint UTF-8`
+ * (empty when no hint). kid/hash are NOT carried — the receiver recomputes
+ * them from the syncCode (make-equivalent) and accepts only through the
+ * existing verify gates. Returns null when the bundle is not compact-
+ * encodable (non-canonical syncCode, hid/hint over 255 UTF-8 bytes): the
+ * caller falls back to the legacy v2 JSON transport.
+ */
+export function inviteBundleCompact(bundle: InviteBundle): string | null {
+  const hid = new TextEncoder().encode(bundle.householdId);
+  const hint = new TextEncoder().encode(bundle.endpointHint ?? '');
+  if (hid.length === 0 || hid.length > 255) return null;
+  if (hint.length > 255) return null;
+  let raw: Uint8Array<ArrayBuffer>;
+  try {
+    raw = b64decode(bundle.syncCode);
+  } catch {
+    return null;
+  }
+  if (raw.length !== 32) return null;
+  // Canonical syncCode only: decode→re-encode must be identity
+  // (standard-base64, padded, exactly as generated). Unpadded, URL-variant,
+  // or whitespace-padded codes are legacy-JSON-only.
+  if (b64encode(raw) !== bundle.syncCode) return null;
+  const payload = new Uint8Array(1 + 1 + hid.length + 32 + 1 + hint.length);
+  let o = 0;
+  payload[o++] = INVITE_COMPACT_VERSION;
+  payload[o++] = hid.length;
+  payload.set(hid, o); o += hid.length;
+  payload.set(raw, o); o += 32;
+  payload[o++] = hint.length;
+  payload.set(hint, o);
+  return INVITE_COMPACT_PREFIX + b64urlNoPad(payload);
+}
+
+async function parseCompactInvite(trimmed: string): Promise<InviteBundle> {
+  const suffix = trimmed.slice(INVITE_COMPACT_PREFIX.length);
+  if (!INVITE_COMPACT_ALPHABET.test(suffix)) {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  let payload: Uint8Array<ArrayBuffer>;
+  try {
+    payload = b64urlDecode(suffix);
+  } catch {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  // Canonical encoding only: re-encode must be identity. Rejects
+  // non-canonical base64url (altered pad bits decoding to the same bytes).
+  if (b64urlNoPad(payload) !== suffix) {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  // Explicit short-payload guard (fail closed before reading payload[1]).
+  if (payload.length < 2) {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  if (payload.length < 1 + 1 + 1 + 32 + 1 || payload[0] !== INVITE_COMPACT_VERSION) {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  const hidLen = payload[1];
+  if (hidLen === 0 || payload.length < 1 + 1 + hidLen + 32 + 1) {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  let o = 2;
+  const hidBytes = payload.slice(o, o + hidLen); o += hidLen;
+  const rawSync = payload.slice(o, o + 32); o += 32;
+  const hintLen = payload[o++];
+  if (payload.length !== o + hintLen) {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  const hintBytes = payload.slice(o, o + hintLen);
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let householdId: string;
+  let hint: string;
+  try {
+    householdId = decoder.decode(hidBytes);
+    hint = decoder.decode(hintBytes);
+  } catch {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  if (!householdId) throw new Error('That text is not a Keep Cooking invite code.');
+  const syncCode = b64encode(rawSync);
+  const kid = await kidOf(syncCode);
+  const hash = await householdHash(syncCode, householdId);
+  const bundle: InviteBundle = { householdId, syncCode, kid, hash };
+  if (hint) bundle.endpointHint = hint;
+  return bundle;
+}
+
 export async function parseInviteBundle(pasted: string): Promise<InviteBundle> {
+  const trimmed = stripInviteWhitespace(pasted);
+  if (trimmed.startsWith(INVITE_COMPACT_PREFIX)) {
+    return parseCompactInvite(trimmed);
+  }
   let obj: Record<string, unknown>;
   try {
     obj = JSON.parse(pasted.trim()) as Record<string, unknown>;
