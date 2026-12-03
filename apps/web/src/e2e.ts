@@ -278,6 +278,15 @@ async function parseCompactInvite(trimmed: string): Promise<InviteBundle> {
   } catch {
     throw new Error('That text is not a Keep Cooking invite code.');
   }
+  // Canonical encoding only: re-encode must be identity. Rejects
+  // non-canonical base64url (altered pad bits decoding to the same bytes).
+  if (b64urlNoPad(payload) !== suffix) {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
+  // Explicit short-payload guard (fail closed before reading payload[1]).
+  if (payload.length < 2) {
+    throw new Error('That text is not a Keep Cooking invite code.');
+  }
   if (payload.length < 1 + 1 + 1 + 32 + 1 || payload[0] !== INVITE_COMPACT_VERSION) {
     throw new Error('That text is not a Keep Cooking invite code.');
   }

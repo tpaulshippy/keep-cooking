@@ -394,7 +394,11 @@ private fun parseCompactInvite(trimmed: String): SyncInviteBundle {
     val payload: ByteArray = runCatching {
         JavaBase64.getUrlDecoder().decode(suffix)
     }.getOrNull() ?: notInvite()
-    if (payload.isEmpty() || payload[0] != INVITE_COMPACT_VERSION) notInvite()
+    // Canonical encoding only: re-encode must be identity. Rejects
+    // non-canonical base64url (altered pad bits decoding to the same bytes).
+    if (JavaBase64.getUrlEncoder().withoutPadding().encodeToString(payload) != suffix) notInvite()
+    // Explicit short-payload guard: fail closed before indexing payload[1].
+    if (payload.size < 2 || payload[0] != INVITE_COMPACT_VERSION) notInvite()
     val hidLen = payload[1].toInt() and 0xFF
     if (hidLen == 0 || payload.size < 1 + 1 + hidLen + 32 + 1) notInvite()
     var o = 2

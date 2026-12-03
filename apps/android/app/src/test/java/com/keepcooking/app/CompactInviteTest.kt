@@ -153,4 +153,44 @@ class CompactInviteTest {
         assertNull(parseInviteBundle(mustCompact(bundle())).endpointHint)
         assertNull(parseInviteBundle(mustCompact(bundle(""))).endpointHint)
     }
+
+    @Test
+    fun `one-byte payload fails closed with E2EJoinException`() {
+        // "Aw" is base64url for a single 0x03 (version) byte: no hidLen byte.
+        // Must raise E2EJoinException, not IndexOutOfBoundsException.
+        assertThrows(E2EJoinException::class.java) { parseInviteBundle("kc3.Aw") }
+        assertThrows(E2EJoinException::class.java) { parseInviteBundle("  kc3.Aw  ") }
+    }
+
+    @Test
+    fun `non-canonical base64url is rejected`() {
+        // 8-char householdId -> 43-byte payload (43 % 3 == 1): the final
+        // suffix char carries 4 pad bits, so a last-char mutation can decode
+        // to identical bytes with a different (non-canonical) spelling.
+        val hh8 = "hh-demo8"
+        val b = SyncInviteBundle(hh8, code, kid(code), householdHash(code, hh8))
+        val suffix = mustCompact(b).removePrefix("kc3.")
+        val bytes = JavaBase64.getUrlDecoder().decode(suffix)
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        var evil: String? = null
+        for (ch in alphabet) {
+            if (ch == suffix.last()) continue
+            val candidate = suffix.dropLast(1) + ch
+            val decoded = runCatching { JavaBase64.getUrlDecoder().decode(candidate) }.getOrNull()
+                ?: continue
+            if (decoded.contentEquals(bytes)) {
+                evil = "kc3.$candidate"
+                break
+            }
+        }
+        assertNotNull("need a non-canonical same-bytes spelling", evil)
+        assertThrows(E2EJoinException::class.java) { parseInviteBundle(evil!!) }
+    }
+
+    @Test
+    fun `encoder rejects whitespace-padded syncCodes`() {
+        val b = bundle()
+        assertNull(inviteBundleCompact(b.copy(syncCode = " $code ")))
+        assertNull(inviteBundleCompact(b.copy(syncCode = "\n$code\n")))
+    }
 }

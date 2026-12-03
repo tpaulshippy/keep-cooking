@@ -165,4 +165,60 @@ final class E2EInviteCompactTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(e2eParseCompact(
             XCTUnwrap(e2eInviteCompact(bundle: bundle(hint: ""))))).endpointHint)
     }
+
+    func testWhitespacePaddedSyncCodeFallsBackToNil() throws {
+        let expected = bundle()
+        // Whitespace-padded codes are legacy-JSON-only: the compact encoder
+        // must see the UNCHANGED syncCode and return nil (no re-encoding as
+        // different credentials).
+        XCTAssertNil(e2eInviteCompact(bundle: SyncInviteBundle(
+            householdId: hh, syncCode: " " + code + " ",
+            kid: expected.kid, hash: expected.hash)))
+        XCTAssertNil(e2eInviteCompact(bundle: SyncInviteBundle(
+            householdId: hh, syncCode: "\n" + code + "\n",
+            kid: expected.kid, hash: expected.hash)))
+    }
+
+    func testOneBytePayloadFailsClosed() {
+        // "Aw" is base64url for a single 0x03 (version) byte: no hidLen byte.
+        // Must return nil / throw the controlled error, never trap.
+        XCTAssertNil(e2eParseCompact("kc3.Aw"))
+        XCTAssertNil(e2eParseCompact("  kc3.Aw  "))
+        XCTAssertThrowsError(try e2eParseInvite("kc3.Aw"))
+    }
+
+    func testRejectsNonCanonicalBase64URL() throws {
+        // 8-char householdId → 43-byte payload (43 % 3 == 1): the final
+        // suffix char carries 4 pad bits, so a last-char mutation can decode
+        // to identical bytes with a different (non-canonical) spelling.
+        let hh8 = "hh-demo8"
+        let b = SyncInviteBundle(
+            householdId: hh8, syncCode: code,
+            kid: kid(syncCode: code),
+            hash: householdHash(syncCode: code, householdId: hh8))
+        let compact = try XCTUnwrap(e2eInviteCompact(bundle: b))
+        let suffix = String(compact.dropFirst(e2eInviteCompactPrefix.count))
+        func stdDecode(_ s: String) -> Data? {
+            var std = s.replacingOccurrences(of: "-", with: "+")
+                .replacingOccurrences(of: "_", with: "/")
+            std += String(repeating: "=", count: (4 - std.count % 4) % 4)
+            return Data(base64Encoded: std)
+        }
+        guard let original = stdDecode(suffix) else {
+            return XCTFail("fixture must decode")
+        }
+        let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        var evil: String?
+        for ch in alphabet {
+            if String(ch) == String(suffix.suffix(1)) { continue }
+            let candidate = String(suffix.dropLast()) + String(ch)
+            if let decoded = stdDecode(candidate), decoded == original {
+                evil = e2eInviteCompactPrefix + candidate
+                break
+            }
+        }
+        let bad = try XCTUnwrap(evil, "need a non-canonical same-bytes spelling")
+        XCTAssertNil(e2eParseCompact(bad))
+        XCTAssertThrowsError(try e2eParseInvite(bad))
+    }
 }

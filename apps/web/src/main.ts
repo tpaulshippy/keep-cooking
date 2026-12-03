@@ -2680,11 +2680,13 @@ async function doShareInvite(): Promise<void> {
   await doCopyInvite();
 }
 
-/** Canonical invite string: ALL whitespace/grouping stripped. Copy, QR,
- * share, and parse must all use this (parsers strip outer ASCII only).
- * The key itself is never rendered as text anywhere in the UI. */
+/** Canonical invite string for copy/share: whitespace/grouping stripped
+ * ONLY for compact `kc3.` bundles. Legacy v2 JSON fallback bundles pass
+ * through VERBATIM — their `syncCode` may contain spaces. */
 function canonicalInvite(s: string): string {
-  return s.replace(/\s+/g, '');
+  const t = s.trim();
+  if (!t.startsWith('kc3.')) return s;
+  return t.replace(/\s+/g, '');
 }
 
 async function doJoin(): Promise<void> {

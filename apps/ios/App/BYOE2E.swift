@@ -192,9 +192,10 @@ public func e2eInviteBundleCompact(householdId: String, endpointHint: String?) -
 /// Renders an invite bundle string as a QR code (CoreImage, no deps).
 /// Falls back to an empty placeholder when the payload exceeds QR capacity.
 ///
-/// UI contract: the caller passes the CANONICAL bundle. Any display
-/// grouping whitespace is stripped here (defense in depth) so the QR
-/// always encodes exactly what copy/paste carry.
+/// UI contract: the caller passes the bundle. Display grouping whitespace
+/// is stripped here for compact `kc3.` bundles only (defense in depth)
+/// so the QR always encodes exactly what copy/paste carry; legacy JSON
+/// passes through verbatim.
 struct InviteQRImage: View {
     let payload: String
     var body: some View {
@@ -217,10 +218,13 @@ struct InviteQRImage: View {
         }
     }
 
-    /// Strip ALL whitespace/grouping before QR render so the code scans to
-    /// the canonical bundle (parsers only strip outer ASCII whitespace).
+    /// Canonical payload for QR render: strip whitespace/grouping ONLY for
+    /// compact `kc3.` bundles. Legacy v2 JSON passes through VERBATIM —
+    /// its `syncCode` may contain spaces that stripping would corrupt.
     private var canonicalPayload: String {
-        payload.filter { !$0.isWhitespace }
+        let t = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.hasPrefix("kc3.") else { return payload }
+        return t.filter { !$0.isWhitespace }
     }
 
     private func makeQR(_ string: String) -> UIImage? {

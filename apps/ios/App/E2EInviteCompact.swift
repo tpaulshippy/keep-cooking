@@ -65,9 +65,11 @@ public func e2eInviteCompact(bundle: SyncInviteBundle) -> String? {
     let hid = Array(bundle.householdId.utf8)
     let hintBytes = Array((bundle.endpointHint ?? "").utf8)
     guard !hid.isEmpty, hid.count <= 255, hintBytes.count <= 255 else { return nil }
-    let trimmedCode = bundle.syncCode.trimmingCharacters(in: e2eInviteOuterWhitespace)
-    guard let raw = Data(base64Encoded: trimmedCode), raw.count == 32,
-          raw.base64EncodedString() == trimmedCode
+    // Canonical syncCode only: decode→re-encode must be identity on the
+    // UNCHANGED syncCode (no trimming). Whitespace-padded codes are
+    // legacy-JSON-only: the caller falls back to the v2 JSON transport.
+    guard let raw = Data(base64Encoded: bundle.syncCode), raw.count == 32,
+          raw.base64EncodedString() == bundle.syncCode
     else { return nil }
     var payload = Data()
     payload.append(e2eInviteCompactVersion)
@@ -86,8 +88,14 @@ public func e2eInviteCompact(bundle: SyncInviteBundle) -> String? {
 public func e2eParseCompact(_ text: String) -> SyncInviteBundle? {
     let trimmed = text.trimmingCharacters(in: e2eInviteOuterWhitespace)
     guard trimmed.hasPrefix(e2eInviteCompactPrefix) else { return nil }
-    guard let payload = e2eBase64URLDecode(String(trimmed.dropFirst(e2eInviteCompactPrefix.count))) else { return nil }
+    let suffix = String(trimmed.dropFirst(e2eInviteCompactPrefix.count))
+    guard let payload = e2eBase64URLDecode(suffix) else { return nil }
+    // Canonical encoding only: re-encode must be identity. Rejects
+    // non-canonical base64url (altered pad bits decoding to the same bytes).
+    guard e2eBase64URLEncode(payload) == suffix else { return nil }
     let bytes = [UInt8](payload)
+    // Explicit short-payload guard (fail closed, no indexing past the end).
+    guard bytes.count >= 2 else { return nil }
     guard bytes.count >= 1 + 1 + 1 + 32 + 1, bytes[0] == e2eInviteCompactVersion else { return nil }
     let hidLen = Int(bytes[1])
     guard hidLen > 0, bytes.count >= 1 + 1 + hidLen + 32 + 1 else { return nil }

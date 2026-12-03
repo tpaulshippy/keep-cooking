@@ -205,6 +205,51 @@ describe('compact invites (kc3.)', () => {
     await expect(parseInviteBundle('kc3.')).rejects.toThrow('not a Keep Cooking invite code');
   });
 
+  it('rejects short payloads with the controlled error (kc3.Aw fails closed)', async () => {
+    // "Aw" is base64url for a single 0x03 (version) byte: no hidLen byte.
+    // JS payload[1] is undefined (not a throw) — still fail closed here.
+    await expect(parseInviteBundle('kc3.Aw')).rejects.toThrow('not a Keep Cooking invite code');
+    await expect(parseInviteBundle('  kc3.Aw  ')).rejects.toThrow('not a Keep Cooking invite code');
+  });
+
+  it('rejects non-canonical base64url (altered pad bits)', async () => {
+    // 8-char householdId → 43-byte payload (43 % 3 === 1): the final suffix
+    // char carries 4 pad bits, so a last-char mutation can decode to
+    // identical bytes with a different (non-canonical) spelling.
+    const kid = await kidOf(COMPACT_CODE);
+    const hash = await householdHash(COMPACT_CODE, 'hh-demo8');
+    const bundle: InviteBundle = { householdId: 'hh-demo8', syncCode: COMPACT_CODE, kid, hash };
+    const compact = mustCompact(bundle);
+    const suffix = compact.slice('kc3.'.length);
+    const std = suffix.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(Buffer.from(std, 'base64'));
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    let evil: string | null = null;
+    for (const c of alphabet) {
+      if (c === suffix[suffix.length - 1]) continue;
+      const candidate = suffix.slice(0, -1) + c;
+      let decoded: Uint8Array;
+      try {
+        const s = candidate.replace(/-/g, '+').replace(/_/g, '/');
+        decoded = Uint8Array.from(Buffer.from(s, 'base64'));
+      } catch {
+        continue;
+      }
+      if (decoded.length === bytes.length && decoded.every((b, i) => b === bytes[i])) {
+        evil = 'kc3.' + candidate;
+        break;
+      }
+    }
+    expect(evil).not.toBeNull();
+    await expect(parseInviteBundle(evil!)).rejects.toThrow('not a Keep Cooking invite code');
+  });
+
+  it('encoder rejects whitespace-padded syncCodes (legacy-JSON-only)', async () => {
+    const bundle = await compactBundle();
+    expect(inviteBundleCompact({ ...bundle, syncCode: ` ${COMPACT_CODE} ` })).toBeNull();
+    expect(inviteBundleCompact({ ...bundle, syncCode: `\n${COMPACT_CODE}\n` })).toBeNull();
+  });
+
   it('rejects malformed UTF-8 in the payload', async () => {
     const suffix = mustCompact(await compactBundle()).slice('kc3.'.length);
     const std = suffix.replace(/-/g, '+').replace(/_/g, '/');

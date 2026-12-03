@@ -318,8 +318,15 @@ private fun DevicesCard(container: AppContainer, onHintStaged: (String) -> Unit)
                 )
             } else {
                 // The key itself is never rendered as text. Copy / share
-                // always use the canonical ungrouped string.
-                val canonical = code.filter { !it.isWhitespace() }
+                // strips grouping whitespace ONLY for compact `kc3.`
+                // bundles; legacy JSON passes through verbatim (its
+                // syncCode may contain spaces).
+                val trimmed = code.trim()
+                val canonical = if (trimmed.startsWith("kc3.")) {
+                    trimmed.filter { !it.isWhitespace() }
+                } else {
+                    code
+                }
                 Row {
                     Button(onClick = {
                         clipboard.setText(AnnotatedString(canonical))

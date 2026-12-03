@@ -2372,11 +2372,16 @@ struct MenusTabView: View {
 
 // MARK: - Settings (sync status, devices sharing, advanced BYO backend)
 
-/// Canonical invite string: ALL whitespace/grouping stripped. Copy and QR
-/// must use this (parsers strip outer ASCII only). The key itself is never
+/// Canonical invite string for copy/share: whitespace/grouping is stripped
+/// ONLY for compact `kc3.` bundles (grouped manual copy). Legacy v2 JSON
+/// fallback bundles pass through VERBATIM — their `syncCode` may
+/// legitimately contain spaces (historical passphrases) and stripping them
+/// corrupts the bundle so the receiver rejects it. The key itself is never
 /// rendered as text anywhere in the UI.
 fileprivate func inviteCanonicalString(_ s: String) -> String {
-    s.filter { !$0.isWhitespace }
+    let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard t.hasPrefix("kc3.") else { return s }
+    return t.filter { !$0.isWhitespace }
 }
 
 struct SettingsView: View {
