@@ -61,10 +61,10 @@ class AppContainer(private val context: Context) {
     val e2eMetaStore by lazy { context.e2eMetaDataStore }
     val e2eSecretStore by lazy { context.e2eSecretDataStore }
 
-    /** One-shot offline seed load — mirrors SyncCoordinator.seedIfNeeded. */
+    /** Launch-time healing only — demo inserts are opt-in (empty-state button). */
     fun seedIfNeeded() {
         scope.launch(Dispatchers.IO) {
-            SeedLoader(context, db).seedIfNeeded()
+            SeedLoader(context, db).healExisting()
         }
         // Device identity enroll-once (unsigned, idempotent, best-effort):
         // warms the interceptor state so the first sync/clip is already
@@ -73,4 +73,11 @@ class AppContainer(private val context: Context) {
             runCatching { DeviceAuth.ensure(appDataStore, SyncEngine.PROD_BASE_URL) }
         }
     }
+
+    /**
+     * Opt-in demo content for the empty-state button. Idempotent (fixed seed
+     * IDs skip when present). Must be called off the main thread.
+     */
+    suspend fun loadDemoSeeds(deviceId: String = "seed"): SeedLoader.Result =
+        SeedLoader(context, db, deviceId).seedIfNeeded()
 }

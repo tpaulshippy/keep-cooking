@@ -177,9 +177,13 @@ describe('legacy demo-seed migration', () => {
     expect(seedIds(store).some((id) => id.startsWith('demo-'))).toBe(false);
   });
 
-  it('leaves a clean contract-seeded store untouched on reload', () => {
+  it('starts empty; demo seeds are opt-in via loadDemoSeeds', () => {
     const first = new Store();
+    expect(first.state.recipes).toHaveLength(0);
+    expect(first.loadDemoSeeds()).toBe(15);
     expect(first.state.recipes).toHaveLength(15);
+    // Idempotent: second call adds nothing.
+    expect(first.loadDemoSeeds()).toBe(0);
     const second = new Store();
     expect(seedIds(second)).toEqual(seedIds(first));
   });

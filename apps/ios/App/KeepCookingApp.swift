@@ -234,8 +234,15 @@ struct RecipeListPlaceholder: View {
     var body: some View {
         Group {
             if recipes.isEmpty {
-                ContentUnavailableView("No recipes yet", systemImage: "book.pages",
-                    description: Text("Seeds load on first launch — airplane mode works."))
+                VStack(spacing: 8) {
+                    ContentUnavailableView("No recipes yet", systemImage: "book.pages",
+                        description: Text("Start fresh, or load demo recipes to explore — works offline."))
+                    Button("Load demo recipes") {
+                        Task { await SyncCoordinator.shared.loadDemoSeeds() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("load-demo-seeds")
+                }
             } else {
                 List(recipes, id: \.id, selection: $selectionId) { recipe in
                     VStack(alignment: .leading) {
@@ -424,20 +431,28 @@ final class SyncCoordinator {
         modelContext = context
         guard !seeded else { return }
         seeded = true
-        let count = (try? context.fetchCount(FetchDescriptor<Recipe>())) ?? 0
-        if count == 0 {
-            let loader = SeedLoader(deviceId: currentDeviceId())
-            _ = loader.loadBundledSeeds(into: context)
-            // NOTE: seeding is offline demo data, not a sync — lastResult /
-            // lastSyncedAt stay untouched so Status stays "never synced"
-            // until a real sync succeeds.
-        }
-        // Demo week plans (idempotent) so Plan → list records deterministically.
+        // Demo seeds are opt-in (empty-state button → loadDemoSeeds), never
+        // auto-loaded: fresh installs start empty and stay empty until the
+        // user asks for demo content. Healing of previously-seeded installs
+        // is intentionally absent here — existing rows are never touched.
+        // Demo week plans are idempotent and need ≥3 recipes, so they no-op
+        // until demos (or real recipes) exist.
         DemoSeeds.seedDemoPlans(context: context, deviceId: currentDeviceId())
         // E2E identity is auto-generated on first launch so there is always a
         // key to share — the user never sees key setup, only Devices sharing.
         let household = E2EKeyStore.loadMetadata()?.householdId ?? "hh-demo"
         _ = e2eEnsureIdentity(householdId: household)
+    }
+
+    /// Opt-in demo content: loads the bundled seed recipes + demo week plans.
+    /// Idempotent (fixed seed IDs skip when present). Returns recipes loaded.
+    func loadDemoSeeds() async -> Int {
+        guard let ctx = modelContext else { return 0 }
+        let loader = SeedLoader(deviceId: currentDeviceId())
+        let res = loader.loadBundledSeeds(into: ctx)
+        DemoSeeds.seedDemoPlans(context: ctx, deviceId: currentDeviceId())
+        try? ctx.save()
+        return res.loaded
     }
 
     func sync() async {

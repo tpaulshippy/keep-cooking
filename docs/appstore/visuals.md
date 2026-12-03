@@ -48,8 +48,9 @@ present, all pixel sizes correct (checked with `sips` — see table below).
   `project.yml` KeepCooking `info.properties` (`UILaunchScreen: {}`) so
   `xcodegen generate` cannot drop it.
 - There is no `LaunchScreen.storyboard` and no custom splash view — first
-  paint is `AdaptiveShell`, which seeds 15 recipes offline on first launch
-  (`SyncCoordinator.seedIfNeeded`). No blocking spinner, no network wait.
+  paint is `AdaptiveShell`, which shows the empty library with a
+  **Load demo recipes** button (opt-in; nothing auto-loads).
+  No blocking spinner, no network wait.
 - Nothing to fix for review. If we ever want branded launch, add
   `UILaunchScreen` background-color + image keys — not required now.
 

@@ -51,6 +51,28 @@ class SeedLoader(
         return Result(loaded, skipped)
     }
 
+    /**
+     * Launch-time healing only: repairs children/photos of seed recipes that
+     * already exist, but never inserts a missing recipe. Fresh installs stay
+     * empty — demo content is opt-in via [seedIfNeeded] from the empty-state
+     * button. Parity with iOS (no auto-seed in seedIfNeeded).
+     */
+    suspend fun healExisting() {
+        val files = (context.assets.list("seed") ?: emptyArray()).sorted()
+        for (file in files) {
+            if (!file.endsWith(".json")) continue
+            try {
+                val text = context.assets.open("seed/$file").bufferedReader().use { it.readText() }
+                val root = json.parseToJsonElement(text).jsonObject
+                val id = root.string("id") ?: continue
+                val existing = db.recipes().byId(id) ?: continue
+                repairSeedChildren(id, root, existing.deviceId)
+            } catch (_: Exception) {
+                // Healing is best-effort; a bad asset must not break launch.
+            }
+        }
+    }
+
     private suspend fun insertSeed(text: String): Boolean {
         val root = json.parseToJsonElement(text).jsonObject
         val id = root.string("id") ?: UUID.randomUUID().toString()

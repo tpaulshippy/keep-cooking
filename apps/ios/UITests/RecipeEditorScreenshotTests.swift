@@ -38,6 +38,10 @@ final class RecipeEditorScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
+        // Demo seeds are opt-in: load them when the empty state shows.
+        if id(app, "load-demo-seeds").waitForExistence(timeout: 5) {
+            id(app, "load-demo-seeds").tap()
+        }
         let list = id(app, "recipe-list")
         XCTAssertTrue(list.waitForExistence(timeout: 30), "seeded recipe list missing")
 

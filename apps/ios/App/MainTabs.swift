@@ -233,7 +233,12 @@ struct RecipeLibraryView: View {
                     } else if section != .trash && recipes.isEmpty {
                         VStack(spacing: 8) {
                             ContentUnavailableView("No recipes yet", systemImage: "book.pages",
-                                description: Text("Seeds load on first launch — airplane mode works."))
+                                description: Text("Start fresh, or load demo recipes to explore — works offline."))
+                            Button("Load demo recipes") {
+                                Task { await SyncCoordinator.shared.loadDemoSeeds() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("load-demo-seeds")
                             ActionsCTA()
                         }
                     } else if filtered.isEmpty {
