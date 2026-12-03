@@ -1,0 +1,22 @@
+apps/android/app/src/main/java/com/keepcooking/app/sync/SyncEngine.kt
+  h_6bbd00fe0a456a 73-74
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/SettingsScreen.kt
+  h_6bbd00fe0a456a 100-112,133-140,143-145,204,268-270,524-525,542-543,588-589
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 364,369,384-387,391-418,426-429,441,445,478,480,485,487,489,492,496
+apps/ios/App/MainTabs.swift
+  h_6bbd00fe0a456a 2692-2693,2705-2707
+apps/web/src/main.ts
+  h_6bbd00fe0a456a 92-115,2585-2587,2589,2592,2896
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a3beebbf2a87bf94932dbc76bb485352e00717b",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
