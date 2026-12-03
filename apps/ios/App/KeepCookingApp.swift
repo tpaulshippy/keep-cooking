@@ -235,13 +235,16 @@ struct RecipeListPlaceholder: View {
         Group {
             if recipes.isEmpty {
                 VStack(spacing: 8) {
+                    Spacer()
                     ContentUnavailableView("No recipes yet", systemImage: "book.pages",
                         description: Text("Start fresh, or load demo recipes to explore — works offline."))
+                    .fixedSize(horizontal: false, vertical: true)
                     Button("Load demo recipes") {
                         Task { await SyncCoordinator.shared.loadDemoSeeds() }
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("load-demo-seeds")
+                    Spacer()
                 }
             } else {
                 List(recipes, id: \.id, selection: $selectionId) { recipe in
