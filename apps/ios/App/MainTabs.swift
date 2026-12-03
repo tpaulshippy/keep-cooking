@@ -2705,6 +2705,7 @@ struct SettingsView: View {
         UserDefaults.standard.removeObject(forKey: "smidgen.sync.lastAt")
         UserDefaults.standard.removeObject(forKey: "smidgen.sync.lastResult")
         SyncCoordinator.shared.resetAfterHouseholdSwitch()
+    }
 
     private func useBuiltInServer() {
         UserDefaults.standard.removeObject(forKey: "smidgen.apiBaseURL")
