@@ -1,0 +1,36 @@
+.ignore
+  h_6bbd00fe0a456a 1-6
+apps/android/app/src/main/java/com/keepcooking/app/AppContainer.kt
+  h_6bbd00fe0a456a 22,80-81,84-86
+apps/android/app/src/main/java/com/keepcooking/app/data/SeedLoader.kt
+  h_6bbd00fe0a456a 4,7,49-52,75-78,86-87,90-97
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/RecipesScreen.kt
+  h_6bbd00fe0a456a 84,122,124,126-130,140-146
+apps/ios/Core/SeedLoader.swift
+  h_6bbd00fe0a456a 91-93,108-114,133-134
+apps/ios/SYNC_TEST.md
+  h_6bbd00fe0a456a 73
+apps/ios/Sync/DeviceAuth.swift
+  h_6bbd00fe0a456a 336-340,375-378,385-388
+apps/ios/Sync/SyncCrypto.swift
+  h_6bbd00fe0a456a 316,345-348,442,450-453,455
+apps/ios/UITests/DemoFlowsUITests.swift
+  h_6bbd00fe0a456a 35-37,39-41,73-74,76-79
+apps/web/README.md
+  h_6bbd00fe0a456a 70
+apps/web/src/store.ts
+  h_6bbd00fe0a456a 203-205,208-215
+docs/appstore/visuals.md
+  h_6bbd00fe0a456a 102-103,124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9e47ce8f09cae0f12e7d200fa1049ccd4a82eb7",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
