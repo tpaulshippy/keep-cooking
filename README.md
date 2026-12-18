@@ -6,6 +6,7 @@
 [![iOS](https://img.shields.io/badge/iOS-SwiftUI-black?logo=apple)](apps/ios/)
 [![Android](https://img.shields.io/badge/Android-Kotlin_Compose-green?logo=android)](apps/android/)
 [![Cloudflare](https://img.shields.io/badge/Backend-Cloudflare_Workers-orange?logo=cloudflare)](api/)
+[![Listed on Open Source Alternative](https://opensourcealternative.dev/badges/listed.svg)](https://opensourcealternative.dev/)
 
 *Keywords: recipe-manager · paprika-alternative · meal-planner · grocery-list · cookbook · self-hosted · ios · android · cloudflare · open-source · mit-license*
 
