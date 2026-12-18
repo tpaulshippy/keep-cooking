@@ -1,0 +1,22 @@
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/ShopScreen.kt
+  h_6bbd00fe0a456a 96-97,284-288,352,366,374,394,466,480
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 1664-1677
+apps/ios/Features/Shop/ShopViews.swift
+  h_6bbd00fe0a456a 595-596,636-673,826-832,847,906,909,919,1076,1156-1174,1269,1272,1282
+apps/ios/Sync/SyncEngineTests.swift
+  h_6bbd00fe0a456a 759-760,768,784-785,793
+apps/ios/UITests/DemoFlowsUITests.swift
+  h_6bbd00fe0a456a 45-54,275-281,287-296,300-394,396-429,432-460,462-466
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "67f88edb4bf180def91e09e41010b201d2c4ad0f",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

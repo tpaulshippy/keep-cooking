@@ -1,0 +1,102 @@
+api/drizzle/0008_shop_notes.sql
+  h_6bbd00fe0a456a 1-10
+api/package.json
+  h_6bbd00fe0a456a 13-14
+api/src/aisles.ts
+  h_6bbd00fe0a456a 9,12-13,16,28-32,34-37,39-44,46-50
+api/src/d1store.ts
+  h_6bbd00fe0a456a 22,146,150-151,153-157,159,175-176,178,180-182,185-187,621-622,632-633,672-673,688-689
+api/src/drizzle-schema.ts
+  h_6bbd00fe0a456a 80,93-95
+api/src/index.ts
+  h_6bbd00fe0a456a 459,463-473
+api/src/mcp.ts
+  h_6bbd00fe0a456a 314,318-327
+api/src/store.ts
+  h_6bbd00fe0a456a 60,85-87,490,506-525,560-562,574-589,864-872,993,1015-1017
+api/src/zod.ts
+  h_6bbd00fe0a456a 77-81,85-89,99-103,106-108,110-114
+api/test/agent.test.ts
+  h_6bbd00fe0a456a 1160-1161,1163-1164
+api/test/shop.test.ts
+  h_6bbd00fe0a456a 16-41,70,82-83,114-173
+apps/android/app/src/main/java/com/keepcooking/app/AppContainer.kt
+  h_6bbd00fe0a456a 11,35
+apps/android/app/src/main/java/com/keepcooking/app/data/AppDatabase.kt
+  h_6bbd00fe0a456a 21-30,44
+apps/android/app/src/main/java/com/keepcooking/app/data/Daos.kt
+  h_6bbd00fe0a456a 41,43-50,93,112,115-122
+apps/android/app/src/main/java/com/keepcooking/app/data/Models.kt
+  h_6bbd00fe0a456a 159-160,184-188
+apps/android/app/src/main/java/com/keepcooking/app/network/ApiService.kt
+  h_6bbd00fe0a456a 163
+apps/android/app/src/main/java/com/keepcooking/app/shop/ShopHelpers.kt
+  h_6bbd00fe0a456a 6-8,18,25,43-46,48-50,54-63,66-94,97-120,186-263
+apps/android/app/src/main/java/com/keepcooking/app/shortcuts/AppShortcuts.kt
+  h_6bbd00fe0a456a 300-301
+apps/android/app/src/main/java/com/keepcooking/app/sync/SyncEngine.kt
+  h_6bbd00fe0a456a 439,452-454,467-469
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/ShopScreen.kt
+  h_6bbd00fe0a456a 53,73,77,81,92,110-112,119,259,283,319,353,365,445-447,451,453-454,456,458-459,465,587-597,600,602-605,607,625,696,701,715,727,732,742,754,769,802-808,830,866-870,926,938,965,968-969,971,985,1025,1030,1035,1040,1082-1083,1152-1153,1165-1173,1182,1184,1186,1190,1216-1233,1241-1262,1264,1282-1290,1292,1296,1310,1315,1328-1340,1360,1369,1374,1404,1409-1411
+apps/android/app/src/test/java/com/keepcooking/app/Migration23Test.kt
+  h_6bbd00fe0a456a 10,39,67-69,79-88,116-117,120,129-130,139,149,194-211
+apps/android/app/src/test/java/com/keepcooking/app/Migration45Test.kt
+  h_6bbd00fe0a456a 1-174
+apps/android/app/src/test/java/com/keepcooking/app/PlanAggregationTest.kt
+  h_6bbd00fe0a456a 159,164-200
+apps/android/app/src/test/java/com/keepcooking/app/ShopHelpersTest.kt
+  h_6bbd00fe0a456a 1-68
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 1772,1775-1776,1782,1786-1790,1794,1805,1811,1817,1819,1841,1849,1887,1892,1895,1901,2056,2060-2062,2080,2102,2105,2109
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 611,622,783-788,793-805
+apps/ios/Config/Info-App.plist
+  h_6bbd00fe0a456a 29
+apps/ios/Features/Cook/CookTests.swift
+  h_6bbd00fe0a456a 143-144,151-152,160-161,166-190,202-206,216-219,221-222,231,234,237,243-244
+apps/ios/Features/Shop/BarcodeScannerStub.swift
+  h_6bbd00fe0a456a 155-158,171-186,192-194,203-206
+apps/ios/Features/Shop/ShopHelpers.swift
+  h_6bbd00fe0a456a 14,40-41,43-44,67-78,81-85,87-133,135-140,151
+apps/ios/Features/Shop/ShopNetwork.swift
+  h_6bbd00fe0a456a 66-68,110,117-122
+apps/ios/Features/Shop/ShopViews.swift
+  h_6bbd00fe0a456a 78-80,87-90,94-96,102-103,107,117,126-128,131,153-162,174,204-217,219-242,246-252,570-572,577,585,594,602,657,664,680-686,696-704,838-839,845-850,899-901,903,905,936,939-941,951,965-978,1055-1057,1059,1061
+apps/ios/project.yml
+  h_6bbd00fe0a456a 127
+apps/web/src/aggregate.test.ts
+  h_6bbd00fe0a456a 41-55
+apps/web/src/aggregate.ts
+  h_6bbd00fe0a456a 28,30-38,40-42
+apps/web/src/api.ts
+  h_6bbd00fe0a456a 25,332-334,380,385,409,414,436-437
+apps/web/src/main.ts
+  h_6bbd00fe0a456a 2,841-842,1044,1047-1048,1135-1136,1178,1198-1199,1209,1222,1315-1317,1418,1424-1425,1566
+apps/web/src/store.test.ts
+  h_6bbd00fe0a456a 219-220
+apps/web/src/sync.test.ts
+  h_6bbd00fe0a456a 88-93,99-105
+packages/contracts/CHANGELOG.md
+  h_6bbd00fe0a456a 2-9
+packages/contracts/mcp-tools.json
+  h_6bbd00fe0a456a 150-151,194,198-200,216,220-222
+packages/contracts/openapi.json
+  h_6bbd00fe0a456a 501-503,536-538,637-641,650-652,662-664,681-685,694-696,706-708,2971
+packages/contracts/openapi.yaml
+  h_6bbd00fe0a456a 1166,1178,1193-1195,1208-1210
+packages/contracts/schema.sql
+  h_6bbd00fe0a456a 60-61,68
+scripts/deploy-backend.sh
+  h_6bbd00fe0a456a 93-99,102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "311e493dbe7b6c6d9eafccc652c3f4c52908369f",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

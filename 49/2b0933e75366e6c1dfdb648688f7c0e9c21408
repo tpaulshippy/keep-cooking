@@ -1,0 +1,30 @@
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 98-100,103-104,111,115-118,123-125,127-129,134-137,139-144
+apps/ios/Config/Info-Share.plist
+  h_6bbd00fe0a456a 25-28
+apps/ios/Features/Ingest/ClipSaver.swift
+  h_6bbd00fe0a456a 36,39,46
+apps/ios/ShareExtension/ShareConfig.swift
+  h_6bbd00fe0a456a 27-29,31-34
+apps/ios/ShareExtension/ShareReviewFormView.swift
+  h_6bbd00fe0a456a 126-139,188-190,223,234,243,256,260,304,350-351,353-354
+apps/ios/ShareExtension/ShareStore.swift
+  h_6bbd00fe0a456a 19-27,80-84,86-87,96,98,114-142
+apps/ios/ShareExtension/ShareViewController.swift
+  h_6bbd00fe0a456a 247,376-381,537-542,561-567
+apps/ios/Smidgen.xcodeproj/project.pbxproj
+  h_6bbd00fe0a456a 86,695
+apps/ios/project.yml
+  h_6bbd00fe0a456a 177-178,193-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "492b0933e75366e6c1dfdb648688f7c0e9c21408",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

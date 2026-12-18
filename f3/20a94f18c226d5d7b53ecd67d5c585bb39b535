@@ -1,0 +1,16 @@
+apps/ios/App/BYOE2E.swift
+  h_6bbd00fe0a456a 201-206,209,225-226
+apps/ios/App/MainTabs.swift
+  h_6bbd00fe0a456a 2387-2433,2440,2490,2496-2497
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f320a94f18c226d5d7b53ecd67d5c585bb39b535",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

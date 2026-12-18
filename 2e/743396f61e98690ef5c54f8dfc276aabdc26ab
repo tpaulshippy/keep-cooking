@@ -1,0 +1,16 @@
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 238,241,247
+apps/ios/App/MainTabs.swift
+  h_6bbd00fe0a456a 235,238,247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e743396f61e98690ef5c54f8dfc276aabdc26ab",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 31-32,834,1064
+apps/ios/Features/Library/RecipeEditorView.swift
+  h_6bbd00fe0a456a 457-466,533-536,986-991,1147-1149,1196-1200,1202-1213,1219-1220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1cd9f81c7ff5b764f744705bd0bef535184ba3d",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

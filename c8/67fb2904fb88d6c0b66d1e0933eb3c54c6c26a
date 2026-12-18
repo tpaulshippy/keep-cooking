@@ -1,0 +1,38 @@
+apps/android/app/src/main/java/com/keepcooking/app/sync/SyncCrypto.kt
+  h_6bbd00fe0a456a 331-416,422-423
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/SettingsScreen.kt
+  h_6bbd00fe0a456a 47,205,293-298,300-302,304,311-312,314,316,319-322,324-327,331,337
+apps/android/app/src/test/java/com/keepcooking/app/CompactInviteTest.kt
+  h_6bbd00fe0a456a 1-156
+apps/ios/App/BYOE2E.swift
+  h_6bbd00fe0a456a 73-76,78-90,176-191,194-197,202,207-211,220-225
+apps/ios/App/E2EInviteCompact.swift
+  h_6bbd00fe0a456a 1-119
+apps/ios/App/E2EInviteCompactTests.swift
+  h_6bbd00fe0a456a 1-168
+apps/ios/App/MainTabs.swift
+  h_6bbd00fe0a456a 2375-2381,2389,2437-2441,2452-2454,2456,2458,2460-2461,2464
+apps/ios/Smidgen.xcodeproj/project.pbxproj
+  h_6bbd00fe0a456a 49-51,193-194,382-383,723-724,770
+apps/ios/project.yml
+  h_6bbd00fe0a456a 231,247
+apps/web/src/e2e.test.ts
+  h_6bbd00fe0a456a 14,139-275
+apps/web/src/e2e.ts
+  h_6bbd00fe0a456a 70-75,217-313,315-318
+apps/web/src/main.ts
+  h_6bbd00fe0a456a 8,95,2624-2625,2627,2633-2635,2664-2666,2672,2676,2683-2689,2839,2841-2842
+docs/e2e-v1.md
+  h_6bbd00fe0a456a 89-108,122-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c867fb2904fb88d6c0b66d1e0933eb3c54c6c26a",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+apps/ios/ShareExtension/ShareReviewFormView.swift
+  h_6bbd00fe0a456a 278
+apps/ios/Smidgen.xcodeproj/project.pbxproj
+  h_6bbd00fe0a456a 72,81-84,158-159,182,307-308,422,690-693,795
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0392fc37bee763124d8562b866da4c8b83178cb",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

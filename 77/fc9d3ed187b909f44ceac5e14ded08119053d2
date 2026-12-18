@@ -1,0 +1,16 @@
+apps/android/app/src/main/java/com/keepcooking/app/navigation/NavGraph.kt
+  h_6bbd00fe0a456a 489-491,494-495,508-510
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/RecipeEditorScreen.kt
+  h_6bbd00fe0a456a 315-330,367,379-382,384,386-392,394-396,402,409-413,424-425,429-430,432-434,1112-1113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77fc9d3ed187b909f44ceac5e14ded08119053d2",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

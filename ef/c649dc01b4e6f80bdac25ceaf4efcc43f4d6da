@@ -1,0 +1,16 @@
+apps/ios/Export/RecipeExporter.swift
+  h_6bbd00fe0a456a 37-49,366-369,378
+docs/appstore/checklist.md
+  h_6bbd00fe0a456a 61-62,73-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efc649dc01b4e6f80bdac25ceaf4efcc43f4d6da",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

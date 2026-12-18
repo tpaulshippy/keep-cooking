@@ -1,0 +1,18 @@
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 49,52-55,58-64,78-97,104-108,113-115
+apps/ios/Features/Ingest/ClipPendingBanner.swift
+  h_6bbd00fe0a456a 1-52
+apps/ios/ShareExtension/ShareViewController.swift
+  h_6bbd00fe0a456a 125,133,177,179-180,202,381-382
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d1a827fd9c16437f12079d6b9f8dcc3ef5e6d91",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

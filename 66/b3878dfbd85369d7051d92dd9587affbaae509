@@ -1,0 +1,18 @@
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/SettingsScreen.kt
+  h_6bbd00fe0a456a 351
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 2176,2226,2228-2232
+apps/web/src/main.ts
+  h_6bbd00fe0a456a 2041
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66b3878dfbd85369d7051d92dd9587affbaae509",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

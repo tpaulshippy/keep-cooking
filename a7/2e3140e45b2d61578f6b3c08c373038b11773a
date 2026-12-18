@@ -1,0 +1,14 @@
+apps/ios/UITests/RecipeEditorScreenshotTests.swift
+  h_6bbd00fe0a456a 144-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a72e3140e45b2d61578f6b3c08c373038b11773a",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

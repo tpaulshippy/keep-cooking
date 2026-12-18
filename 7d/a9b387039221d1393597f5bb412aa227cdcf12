@@ -1,0 +1,32 @@
+api/src/clip.ts
+  h_6bbd00fe0a456a 152-309,313,315,318,327-328,331-370,372-375,377-382,384,394-404
+api/test/clip.test.ts
+  h_6bbd00fe0a456a 142-246
+apps/android/app/src/main/java/com/keepcooking/app/ingest/IngredientParser.kt
+  h_6bbd00fe0a456a 39-49,61-62,92
+apps/android/app/src/main/java/com/keepcooking/app/ingest/OcrSplitter.kt
+  h_6bbd00fe0a456a 14-16,18-23,28-31,34-48,51-52,56-91
+apps/android/app/src/test/java/com/keepcooking/app/IngredientParserTest.kt
+  h_6bbd00fe0a456a 105-162,167-194
+apps/ios/Features/Ingest/IngredientParser.swift
+  h_6bbd00fe0a456a 51-62,76,81,105
+apps/ios/Features/Ingest/IngredientParserTests.swift
+  h_6bbd00fe0a456a 119-205
+apps/ios/Features/Ingest/OCRScanView.swift
+  h_6bbd00fe0a456a 89-94,100-105,108-125,129,131-134,139-174
+apps/web/src/ingest.test.ts
+  h_6bbd00fe0a456a 66-132
+apps/web/src/ingest.ts
+  h_6bbd00fe0a456a 26-93,96-181,186-187,189-191,201,203,205-206,209-212,217-249,254-255,258-259,262,272-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7da9b387039221d1393597f5bb412aa227cdcf12",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

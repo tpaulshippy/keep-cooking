@@ -1,0 +1,38 @@
+apps/ios/Smidgen.xcodeproj/project.pbxproj
+  h_6bbd00fe0a456a 594,598,603,607,611,615,839,876,928,956,1009,1113,1148,1167
+apps/ios/project.yml
+  h_6bbd00fe0a456a 66-68,70,164,213,254
+docs/appstore/checklist.md
+  h_6bbd00fe0a456a 1-81
+docs/appstore/data-collection.md
+  h_6bbd00fe0a456a 1-63
+docs/appstore/listing.md
+  h_6bbd00fe0a456a 1-158
+docs/appstore/privacy-policy.md
+  h_6bbd00fe0a456a 1-142
+docs/appstore/review-notes.md
+  h_6bbd00fe0a456a 1-131
+docs/appstore/visuals.md
+  h_6bbd00fe0a456a 1-175
+sites/marketing/public/index.html
+  h_6bbd00fe0a456a 226
+sites/marketing/public/privacy.html
+  h_6bbd00fe0a456a 52,76,88,95,101,110
+sites/marketing/public/sitemap.xml
+  h_6bbd00fe0a456a 5
+sites/marketing/public/support.html
+  h_6bbd00fe0a456a 1-76
+sites/marketing/scripts/build.mjs
+  h_6bbd00fe0a456a 45-46,70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b110f68247dc478faf20d29941f5085b62954409",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

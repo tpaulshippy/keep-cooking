@@ -1,0 +1,20 @@
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/SettingsScreen.kt
+  h_6bbd00fe0a456a 143-144,146-149,177,185,229-233,278-286,463,540,542-543,546,561-562,566,608-609,613
+apps/ios/App/KeepCookingApp.swift
+  h_6bbd00fe0a456a 414-415,419-420
+apps/ios/App/MainTabs.swift
+  h_6bbd00fe0a456a 2705-2707
+apps/web/src/main.ts
+  h_6bbd00fe0a456a 108-110,113,115-116,118-128,2603-2604,2614-2617,2623,2645,2647,2781-2782,2785
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71852b27a222dadf0a686512d2815af5420d9d0c",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

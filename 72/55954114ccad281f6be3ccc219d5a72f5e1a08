@@ -1,0 +1,102 @@
+apps/android/app/src/main/assets/seed/recipe-01.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-02.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-03.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-04.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-05.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-06.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-07.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-08.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-09.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-10.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-11.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-12.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-13.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-14.json
+  h_6bbd00fe0a456a 8
+apps/android/app/src/main/assets/seed/recipe-15.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-01.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-02.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-03.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-04.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-05.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-06.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-07.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-08.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-09.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-10.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-11.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-12.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-13.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-14.json
+  h_6bbd00fe0a456a 8
+apps/ios/Seed/recipe-15.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-01.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-02.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-03.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-04.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-05.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-06.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-07.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-08.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-09.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-10.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-11.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-12.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-13.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-14.json
+  h_6bbd00fe0a456a 8
+packages/contracts/seed/recipe-15.json
+  h_6bbd00fe0a456a 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7255954114ccad281f6be3ccc219d5a72f5e1a08",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

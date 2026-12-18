@@ -1,0 +1,14 @@
+docs/appstore/review-notes.md
+  h_6bbd00fe0a456a 15,23-26,33-38,57-59,108,110-116,124-125,134-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3221599ffe4ed728051cf7a9fba7b9236db43a7",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

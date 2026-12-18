@@ -1,0 +1,14 @@
+apps/ios/Features/Library/RecipeEditorView.swift
+  h_6bbd00fe0a456a 218,235-238,240-243,255,257-258,260-263,272,273,275-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6acc6c4f444de009cf932421e52532863036be8",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

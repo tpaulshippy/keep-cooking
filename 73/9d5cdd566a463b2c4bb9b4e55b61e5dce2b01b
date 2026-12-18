@@ -1,0 +1,16 @@
+docs/appstore/visuals.md
+  h_6bbd00fe0a456a 131-132,194
+docs/demos/NOTES.md
+  h_6bbd00fe0a456a 6,11,49,52-63,67-71,73-75,115-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "739d5cdd566a463b2c4bb9b4e55b61e5dce2b01b",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

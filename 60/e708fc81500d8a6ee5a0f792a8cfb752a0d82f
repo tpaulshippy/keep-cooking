@@ -1,0 +1,48 @@
+api/drizzle/seed.sql
+  h_6bbd00fe0a456a 87,191-192,204-206
+apps/android/app/src/main/assets/seed/recipe-06.json
+  h_6bbd00fe0a456a 76
+apps/android/app/src/main/assets/seed/recipe-14.json
+  h_6bbd00fe0a456a 79-96
+apps/android/app/src/main/assets/seed/recipe-15.json
+  h_6bbd00fe0a456a 70-96
+apps/android/app/src/main/java/com/keepcooking/app/data/SeedLoader.kt
+  h_6bbd00fe0a456a 108-110,114-118,120-121,125-176
+apps/android/app/src/main/java/com/keepcooking/app/ui/theme/Color.kt
+  h_6bbd00fe0a456a 9-10
+apps/android/app/src/test/java/com/keepcooking/app/DuplicateFinderTest.kt
+  h_6bbd00fe0a456a 118-150
+apps/ios/Core/SeedLoader.swift
+  h_6bbd00fe0a456a 106-114,119,121-124,165-224,247-253,257,264,273,278
+apps/ios/Features/Library/DuplicateFinderTests.swift
+  h_6bbd00fe0a456a 151-190
+apps/ios/Features/Library/README.md
+  h_6bbd00fe0a456a 20,22,24-25,27,30-31,64
+apps/ios/Seed/recipe-06.json
+  h_6bbd00fe0a456a 76
+apps/ios/Seed/recipe-14.json
+  h_6bbd00fe0a456a 79-96
+apps/ios/Seed/recipe-15.json
+  h_6bbd00fe0a456a 70-96
+docs/appstore/visuals.md
+  h_6bbd00fe0a456a 38,142
+packages/contracts/PHOTO_VARIANTS.md
+  h_6bbd00fe0a456a 15-20
+packages/contracts/seed/recipe-06.json
+  h_6bbd00fe0a456a 76
+packages/contracts/seed/recipe-14.json
+  h_6bbd00fe0a456a 79-96
+packages/contracts/seed/recipe-15.json
+  h_6bbd00fe0a456a 70-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60e708fc81500d8a6ee5a0f792a8cfb752a0d82f",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,144 @@
+README.md
+  h_6bbd00fe0a456a 84
+api/drizzle/seed.sql
+  h_6bbd00fe0a456a 6-21,33,45,57,69,81,87,94,106,118,124-125,132,138,145,157,163-164,171-207
+api/seed.ts
+  h_6bbd00fe0a456a 82-89
+apps/android/app/src/main/assets/seed/recipe-01.json
+  h_6bbd00fe0a456a 21,23
+apps/android/app/src/main/assets/seed/recipe-02.json
+  h_6bbd00fe0a456a 21,23
+apps/android/app/src/main/assets/seed/recipe-03.json
+  h_6bbd00fe0a456a 21,23
+apps/android/app/src/main/assets/seed/recipe-04.json
+  h_6bbd00fe0a456a 21,23
+apps/android/app/src/main/assets/seed/recipe-05.json
+  h_6bbd00fe0a456a 21,23
+apps/android/app/src/main/assets/seed/recipe-06.json
+  h_6bbd00fe0a456a 21,23,70-78
+apps/android/app/src/main/assets/seed/recipe-07.json
+  h_6bbd00fe0a456a 21,23
+apps/android/app/src/main/assets/seed/recipe-08.json
+  h_6bbd00fe0a456a 21,23
+apps/android/app/src/main/assets/seed/recipe-09.json
+  h_6bbd00fe0a456a 21,23,70-87
+apps/android/app/src/main/assets/seed/recipe-10.json
+  h_6bbd00fe0a456a 21,23,70-78
+apps/android/app/src/main/assets/seed/recipe-11.json
+  h_6bbd00fe0a456a 21,23
+apps/android/app/src/main/assets/seed/recipe-12.json
+  h_6bbd00fe0a456a 21,23,70-87
+apps/android/app/src/main/assets/seed/recipe-13.json
+  h_6bbd00fe0a456a 7-8,10-12,14,16-17,21-23,28-72,77,85-130
+apps/android/app/src/main/assets/seed/recipe-14.json
+  h_6bbd00fe0a456a 7-8,10-11,14,16-17,21-23,28-64,68-77,85-118
+apps/android/app/src/main/assets/seed/recipe-15.json
+  h_6bbd00fe0a456a 7-8,10-11,14,16-17,21-23,28,30-31,34-69,76-116
+apps/android/app/src/main/java/com/keepcooking/app/data/SeedLoader.kt
+  h_6bbd00fe0a456a 105-128
+apps/android/app/src/main/java/com/keepcooking/app/ui/screens/LibraryScreen.kt
+  h_6bbd00fe0a456a 41,655-656,670,674,676
+apps/android/app/src/main/java/com/keepcooking/app/ui/theme/Color.kt
+  h_6bbd00fe0a456a 9,15
+apps/android/app/src/test/java/com/keepcooking/app/DuplicateFinderTest.kt
+  h_6bbd00fe0a456a 36-38,41-50,52-54,58-59
+apps/ios/App/Assets.xcassets/AccentColor.colorset/Contents.json
+  h_6bbd00fe0a456a 26-28
+apps/ios/App/DemoFlows.swift
+  h_6bbd00fe0a456a 108,826-828
+apps/ios/Core/SeedLoader.swift
+  h_6bbd00fe0a456a 105-114,144-154
+apps/ios/Features/Ingest/ClipModels.swift
+  h_6bbd00fe0a456a 202,204-209,212-214,219-229
+apps/ios/Features/Ingest/IngestStepsHeader.swift
+  h_6bbd00fe0a456a 19,35-37
+apps/ios/Features/Library/DuplicateFinder.swift
+  h_6bbd00fe0a456a 7-14,22-23
+apps/ios/Features/Library/DuplicateFinderTests.swift
+  h_6bbd00fe0a456a 5-7,9-13,40-41,58-60,65-74,78-80,84-86
+apps/ios/Seed/recipe-01.json
+  h_6bbd00fe0a456a 21,23
+apps/ios/Seed/recipe-02.json
+  h_6bbd00fe0a456a 21,23
+apps/ios/Seed/recipe-03.json
+  h_6bbd00fe0a456a 21,23
+apps/ios/Seed/recipe-04.json
+  h_6bbd00fe0a456a 21,23
+apps/ios/Seed/recipe-05.json
+  h_6bbd00fe0a456a 21,23
+apps/ios/Seed/recipe-06.json
+  h_6bbd00fe0a456a 21,23,70-78
+apps/ios/Seed/recipe-07.json
+  h_6bbd00fe0a456a 21,23
+apps/ios/Seed/recipe-08.json
+  h_6bbd00fe0a456a 21,23
+apps/ios/Seed/recipe-09.json
+  h_6bbd00fe0a456a 21,23,70-87
+apps/ios/Seed/recipe-10.json
+  h_6bbd00fe0a456a 21,23,70-78
+apps/ios/Seed/recipe-11.json
+  h_6bbd00fe0a456a 21,23
+apps/ios/Seed/recipe-12.json
+  h_6bbd00fe0a456a 21,23,70-87
+apps/ios/Seed/recipe-13.json
+  h_6bbd00fe0a456a 7-8,10-12,14,16-17,21-23,28-72,77,85-130
+apps/ios/Seed/recipe-14.json
+  h_6bbd00fe0a456a 7-8,10-11,14,16-17,21-23,28-64,68-77,85-118
+apps/ios/Seed/recipe-15.json
+  h_6bbd00fe0a456a 7-8,10-11,14,16-17,21-23,28,30-31,34-69,76-116
+apps/ios/Smidgen.xcodeproj/project.pbxproj
+  h_6bbd00fe0a456a 28,33,109,172,206,217,465-467,679-681
+docs/appstore/visuals.md
+  h_6bbd00fe0a456a 67,81-83,104
+docs/brand.md
+  h_6bbd00fe0a456a 10-11,13,20,26,29,38
+packages/contracts/PHOTO_VARIANTS.md
+  h_6bbd00fe0a456a 7-18
+packages/contracts/seed/ATTRIBUTION.md
+  h_6bbd00fe0a456a 3,5-8,12,20,24-26,28
+packages/contracts/seed/recipe-01.json
+  h_6bbd00fe0a456a 21,23
+packages/contracts/seed/recipe-02.json
+  h_6bbd00fe0a456a 21,23
+packages/contracts/seed/recipe-03.json
+  h_6bbd00fe0a456a 21,23
+packages/contracts/seed/recipe-04.json
+  h_6bbd00fe0a456a 21,23
+packages/contracts/seed/recipe-05.json
+  h_6bbd00fe0a456a 21,23
+packages/contracts/seed/recipe-06.json
+  h_6bbd00fe0a456a 21,23,70-78
+packages/contracts/seed/recipe-07.json
+  h_6bbd00fe0a456a 21,23
+packages/contracts/seed/recipe-08.json
+  h_6bbd00fe0a456a 21,23
+packages/contracts/seed/recipe-09.json
+  h_6bbd00fe0a456a 21,23,70-87
+packages/contracts/seed/recipe-10.json
+  h_6bbd00fe0a456a 21,23,70-78
+packages/contracts/seed/recipe-11.json
+  h_6bbd00fe0a456a 21,23
+packages/contracts/seed/recipe-12.json
+  h_6bbd00fe0a456a 21,23,70-87
+packages/contracts/seed/recipe-13.json
+  h_6bbd00fe0a456a 7-8,10-12,14,16-17,21-23,28-72,77,85-130
+packages/contracts/seed/recipe-14.json
+  h_6bbd00fe0a456a 7-8,10-11,14,16-17,21-23,28-64,68-77,85-118
+packages/contracts/seed/recipe-15.json
+  h_6bbd00fe0a456a 7-8,10-11,14,16-17,21-23,28,30-31,34-69,76-116
+sites/marketing/public/index.html
+  h_6bbd00fe0a456a 46
+sites/marketing/scripts/build.mjs
+  h_6bbd00fe0a456a 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d081e7666df5348c06fa197aadfa6557433b48c9",
+  "prompts": {},
+  "humans": {
+    "h_6bbd00fe0a456a": {
+      "author": "Paul Shippy <pshippy@gmail.com>"
+    }
+  }
+}
